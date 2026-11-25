@@ -1,5 +1,6 @@
 using InstaDataApp.Application.Common.Interfaces;
 using InstaDataApp.Application.Common.Models;
+using InstaDataApp.Application.Modules.DataDefinitions;
 using InstaDataApp.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -39,12 +40,9 @@ public class GetMetricDetailsQueryHandler(IApplicationDbContext context, ILogger
         if (source is null)
             return new MetricDetailDto { Key = request.Key, Title = metric.MetricName, IsStale = true };
 
-        // כל השדות, כולל כאלה שאינם מסומנים פעילים — כדי ששדה התאריך של המקור יימצא גם אז.
-        // הסינון לתצוגה (IsVisible + קיום בטבלה בפועל) נעשה ב-BuildColumnsAsync.
         var fields = await context.CtrlDataSourceFields.AsNoTracking()
             .ToListAsync(ct);
 
-        // עמודת המערכת — לפי GroupFieldID במסגרת אותו מקור בלבד
         var groupField = fields.FirstOrDefault(f => f.FieldID == metric.GroupFieldID
                                                  && f.SourceID == metric.SourceID);
         var sumField = fields.FirstOrDefault(f => f.FieldID == metric.SumFieldID
@@ -64,13 +62,11 @@ public class GetMetricDetailsQueryHandler(IApplicationDbContext context, ILogger
 
         var connection = await OpenAsync(ct);
 
-        // שדה התאריך של המקור — לסינון תקופה כמו בכרטיס.
-        // מאומת מול העמודות האמיתיות: רק עמודה קיימת ומטיפוס תאריך
         var sourceColumns = await ActualColumnsAsync(connection, source.ObjectName,
             source.SchemaName ?? "dbo", ct);
-        // לא מסתמכים על רשימת השדות הפעילים: שדה התאריך של המקור מפורש ב-CTRL_DataSources
+        var dateFieldId = metric.DateFieldID ?? source.DateFieldID;
         var dateFieldName = await context.CtrlDataSourceFields.AsNoTracking()
-            .Where(f => f.SourceID == source.SourceID && f.FieldID == source.DateFieldID)
+            .Where(f => f.SourceID == source.SourceID && f.FieldID == dateFieldId)
             .Select(f => f.FieldName)
             .FirstOrDefaultAsync(ct);
         var dateExpr = dateFieldName is not null
@@ -79,12 +75,15 @@ public class GetMetricDetailsQueryHandler(IApplicationDbContext context, ILogger
             ? $"[{dateFieldName}]"
             : null;
 
+        var (fromDate, toDate) = await ResolvePeriodAsync(
+            connection, source, metric, dateFieldName, sourceColumns, request, ct);
+
         // טווח התקופה של הקובייה — מוחל על הקוביות, על טבלת הקבוצות ועל טבלת הרשומות
-        var (periodWhere, periodParams) = PeriodWhere(dateExpr, request.FromDate, request.ToDate);
+        var (periodWhere, periodParams) = PeriodWhere(dateExpr, fromDate, toDate);
 
         logger.LogInformation(
             "DETAIL PERIOD: metric={Metric} from={From} to={To} dateField={DateField} dateExpr={DateExpr} where={Where}",
-            metricId, request.FromDate, request.ToDate, dateFieldName, dateExpr, periodWhere);
+            metricId, fromDate, toDate, dateFieldName, dateExpr, periodWhere);
 
         dto.DataValue = await CardValueAsync(connection, source, metric, sumField?.FieldName, groupField?.FieldName,
             periodWhere, periodParams, ct);
@@ -101,13 +100,10 @@ public class GetMetricDetailsQueryHandler(IApplicationDbContext context, ILogger
             dto.TotalValue = (dto.TotalValue ?? 0) + (row.TotalValue ?? 0);
         }
 
-        // אין שדה קיבוץ — טבלת הקבוצות ריקה, ולכן הסה"כ מחושב ישירות על אותן רשומות מסוננות
         if (groupFieldName is null || dto.Systems.Count == 0)
             dto.TotalRecords = await CountAsync(connection, source, periodWhere, periodParams, ct);
 
         dto.Columns = await BuildColumnsAsync(connection, source, fields, metric, ct);
-
-        // מיון דטרמיניסטי — כדי שמנות (עמודים / ייצוא) לא יחפפו זו לזו
         var order = await OrderBySqlAsync(connection, source, dto.Columns, dateExpr, ct);
 
         dto.Records = await RecordsAsync(connection, source, groupFieldName,
@@ -119,8 +115,6 @@ public class GetMetricDetailsQueryHandler(IApplicationDbContext context, ILogger
     }
 
 
-    // ---------- עמודות הרשומות: מזהה, תאריך, מערכת, סכום, ואז השאר ----------
-    // מסנן רק שדות שבאמת קיימים בטבלה (CTRL_DataSourceFields לא תמיד מסונכרן)
     private async Task<List<DetailColumnDto>> BuildColumnsAsync(DbConnection conn, CtrlDataSource source,
         List<CtrlDataSourceField> fields, CtrlMetric metric, CancellationToken ct)
     {
@@ -300,6 +294,27 @@ ORDER BY COUNT_BIG(*) DESC";
         return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
     }
     
+    // ---------- קביעת הטווח בפועל ----------
+    // תקופה מוגדרת / מסנן הלוח: הטווח מגיע מהבקשה.
+    // "מהמוקדם למאוחר": הטווח נגזר מהנתונים עצמם בכל חישוב, כי הנתונים משתנים.
+    private static async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
+        DbConnection conn, CtrlDataSource source, CtrlMetric metric, string? dateFieldName,
+        Dictionary<string, string> sourceColumns, GetMetricDetailsQuery request, CancellationToken ct)
+    {
+        if (!DateRangeResolver.IsExplicitRange(metric.DateRangeType))
+        {
+            return (request.FromDate, request.ToDate);
+        }
+
+        var explicitRange = await ExplicitDateRangeResolver.ResolveAsync(
+            conn, source, dateFieldName, column => IsDateColumn(sourceColumns, column), ct);
+
+        // העמודה אינה זמינה / ריקה — אין על מה להגביל, והחישוב נשאר ללא סינון תקופה
+        return explicitRange is null
+            ? (null, null)
+            : (explicitRange.Value.From, explicitRange.Value.To);
+    }
+
     // ---------- תנאי התקופה — לפי התאריכים שהתקבלו (אותו טווח של הקובייה) ----------
     // הטווח נסגר בחצות של יום הסיום, ולכן הסוף הוא "לפני יום המחרת" ולא עד חצות היום עצמו
     private static (string Where, Dictionary<string, object?> Params) PeriodWhere(

@@ -2,16 +2,12 @@
 
 export type CalculationTypeId = number;
 
-/** ערך מתוך רשימה נפתחת (מקור נתונים, סמל כרטיס, תקופה וכו') */
 export interface LookupOption {
   value: string;
   label: string;
 
   icon?: string;
-  /**
-   * לסוגי חישוב בלבד — הקוד הקנוני COUNT / SUM / DIRECT.
-   * לפיו הטופס מזהה SUM; אין להסיק זאת מהתווית.
-   */
+ 
   code?: string | null;
  
   requiresSumField?: boolean;
@@ -26,6 +22,8 @@ export interface DataSourceField {
   dataType: string;
   isSummable: boolean;
   isGroupable: boolean;
+  /** האם השדה מוצג בכלל — שדה מוסתר בקטלוג אינו מוצע לפירוט, לסינון וכו' */
+  isVisible?: boolean | null;
   /** האם השדה זמין לסינון — נקבע בקטלוג */
   isFilterable: boolean;
   /** TEXT / NUMBER / DATE / LIST — קובע את רכיב הקלט של המסנן */
@@ -64,7 +62,6 @@ export interface DataSource {
   fields: DataSourceField[];
 }
 
-/* ------------------------------------------------------------------ סינון */
 
 export type FilterLogic = 'AND' | 'OR';
 
@@ -104,6 +101,17 @@ export interface MetricDraft {
    * `null` = נבחר טווח תאריכים מפורש בשני השדות שלמטה.
    */
   dateRangeType: string | null;
+  /**
+   * מפתח זר ל-CTRL_CalculationDays.Id — נכתב בשרת בזמן השמירה.
+   * `null` = "לפי מסנן הלוח", ערך היסטורי, או טווח תאריכים מפורש.
+   * נקרא מן השרת ברשומת הנתונים; אינו נשלח מהטופס.
+   */
+  dataRangingType?: number | null;
+  /**
+   * עמודת התאריך של הנתון (CTRL_Metrics.DateFieldID) — עליה נקבעת התקופה,
+   * בין "N ימים" ובין טווח "מהמוקדם למאוחר". `null` = ברירת המחדל של המקור.
+   */
+  dateFieldId?: number | null;
   /** שדה התאריך שממנו מתחיל הטווח — רלוונטי רק כשקיים טווח מפורש */
   dateFromFieldId: number | null;
   /** שדה התאריך שבו נגמר הטווח — יחד עם dateFromFieldId */
@@ -115,10 +123,16 @@ export interface MetricDraft {
   /** האם להציג את הנתון במערכת הניהול והבקרה (נשמר ב-IsActive) */
   displayInDashboard: boolean;
   /**
-   * עץ תנאי הסינון (JSON). `undefined` = לא נשלח בעריכה, והשרת משאיר את הערך השמור;
-   * `null` = מפורש "אין תנאים" ומנקה את הישן.
+   * תנאי הסינון — צומת שורש יחיד (קבוצה) או `null` כשאין תנאי סינון.
+   * השרת מאמת ומנרמל, ולכן תנאי שלא מולא נשלח כפי שהוא ומושלך שם.
    */
-  filtersJson?: string | null;
+  filters: FilterNode | null;
+}
+
+/** ערך בבורר של שדה סינון מסוג LIST */
+export interface FilterValueOption {
+  value: string;
+  label: string;
 }
 
 export interface PreviewResult {

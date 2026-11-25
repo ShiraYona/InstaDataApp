@@ -30,15 +30,6 @@ public class GetCardIconsQueryHandler : IRequestHandler<GetCardIconsQuery, List<
     }
 }
 
-/// <summary>
-/// מספר הימים לחישוב — נקראים מ-CTRL_CalculationDays בלבד.
-/// ה-Name הוא הטקסט שמוצג ("30 ימים"), וה-Value הוא מספר הימים (INT) —
-/// הוא הערך שנשמר ב-CTRL_Metrics.DateRangeType, ולכן מוחזר כמחרוזת בטופס.
-/// </summary>
-/// <remarks>
-/// "לפי מסנן הלוח" אינו מוצע יותר בטופס. הערך <c>DASHBOARD</c> נשאר חוקי בשמירה
-/// (<see cref="MetricConstants.IsDashboard"/>) — נתונים קיימים שנשמרו כך ממשיכים לעבוד.
-/// </remarks>
 public record GetDateRangeTypesQuery : IRequest<List<LookupOptionDto>>;
 
 public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQuery, List<LookupOptionDto>>
@@ -49,7 +40,7 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
 
     public async Task<List<LookupOptionDto>> Handle(GetDateRangeTypesQuery request, CancellationToken cancellationToken)
     {
-        return await _context.CalculationDays
+        var periods = await _context.CalculationDays
             .OrderBy(period => period.Value)
             .Select(period => new LookupOptionDto
             {
@@ -58,13 +49,18 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
                 Label = period.Name
             })
             .ToListAsync(cancellationToken);
+
+
+        periods.Insert(0, new LookupOptionDto
+        {
+            Value = MetricConstants.DateRangeDashboard,
+            Label = MetricConstants.DateRangeDashboardLabel
+        });
+
+        return periods;
     }
 }
 
-/// <summary>
-/// סוגי החישוב — נקראים מ-CTRL_CalculationTypes.
-/// הערך בטופס הוא ה-ID (מפתח לטבלה), כי הוא זה שנשמר ב-CTRL_Metrics.CalculationTypeID.
-/// </summary>
 public record GetCalculationTypesQuery : IRequest<List<LookupOptionDto>>;
 
 public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTypesQuery, List<LookupOptionDto>>
@@ -81,8 +77,6 @@ public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTyp
             .AsNoTracking()
             .OrderBy(type => type.ID)
             .ToListAsync(cancellationToken);
-
-        // הקוד הקנוני (COUNT / SUM / DIRECT) נקבע כאן, כדי שהלקוח לא יסיק אותו מהתווית.
         return types
             .Select(type =>
             {
@@ -99,17 +93,9 @@ public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTyp
     }
 }
 
-/// <summary>
-/// המרה בין שורת הקטלוג לבין הקוד הקנוני (COUNT / SUM / DIRECT).
-/// הקוד אינו נשמר במדד — נשמר ה-ID — אך הוא משמש לזיהוי סוג החישוב בכל מקום שבו
-/// צריך לדעת אם מדובר בסכימה (למשל החובה לבחור שדה סיכום).
-/// </summary>
 public static class CalculationTypeMap
 {
-    /// <summary>
-    /// הופך שורת CTRL_CalculationTypes לקוד קנוני. העמודה Value היא המקור (COUNT / SUM),
-    /// כפי שקוראים אותה גם הפרוצדורות ו-GetMetricDetails; ה-Name בעברית הוא גיבוי בלבד.
-    /// </summary>
+
     public static string ToCode(Domain.Entities.CtrlCalculationType type)
     {
         var fromValue = Normalize(type.Value);

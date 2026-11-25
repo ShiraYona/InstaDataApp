@@ -100,69 +100,49 @@ public static class MetricCatalogCheck
             ?? throw Fail(nameof(MetricDraftDto.CalculationTypeId), "סוג החישוב שנבחר אינו מוכר.");
     }
 
-    /// <summary>
-    /// תקופת החישוב — הערך שנשמר הוא ה-Value של CTRL_CalculationDays (מספר הימים כמחרוזת),
-    /// כי ממנו נגזר טווח התאריכים בזמן החישוב. "לפי מסנן הלוח" נשמר כ-<c>DASHBOARD</c>,
-    /// והערך ההיסטורי <c>BOARD_FILTER</c> מזוהה כמוהו בקריאה.
-    /// </summary>
-    /// <param name="requested">ריק = המשתמש בחר טווח תאריכים — אין תקופה, מוחזר null.</param>
-    /// <remarks>
-    /// ערך היסטורי שנשמר בעבר ואינו קיים ב-CTRL_CalculationDays (למשל <c>MONTH</c>)
-    /// מוחזר כפי שהוא ולא נדחה — אחרת עריכת נתון ישן הייתה נכשלת בשמירה חוזרת.
-    /// </remarks>
-    public static async Task<string?> ResolveDateRangeAsync(
+
+    public static async Task<ResolvedDateRange> ResolveDateRangeAsync(
         IApplicationDbContext context,
         string? requested,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(requested))
         {
-            return null;
+            return ResolvedDateRange.None;
         }
 
         var trimmed = requested.Trim();
 
         if (MetricConstants.IsDashboard(trimmed))
         {
-            return MetricConstants.DateRangeDashboard;
+            return new ResolvedDateRange(MetricConstants.DateRangeDashboard, null);
         }
 
         var periods = await context.CalculationDays
             .AsNoTracking()
-            .Select(period => new PeriodCode(period.Name, period.Value.ToString()))
+            .Select(period => new PeriodCode(period.Id, period.Name, period.Value.ToString()))
             .ToListAsync(cancellationToken);
 
-        // קודם לפי ה-Value: הערך שמגיע מהטופס הוא מספר הימים, ולא ה-Name.
         var match = periods.FirstOrDefault(period => period.Value == trimmed)
             ?? periods.FirstOrDefault(period => period.Name == trimmed);
 
         if (match is not null)
         {
-            return match.Value;
+            return new ResolvedDateRange(match.Value, match.Id);
         }
 
-        // ערך היסטורי שנשמר בעבר (MONTH / QUARTER / YEAR וכו') — אין לו שורה בטבלה,
-        // אך הוא מוכר ואין לדחות אותו, כדי שעריכת נתון ישן תישמר כמו שהוא.
         if (IsLegacyDateRange(trimmed))
         {
-            return trimmed.ToUpperInvariant();
+            return new ResolvedDateRange(trimmed.ToUpperInvariant(), null);
         }
 
         throw Fail(nameof(MetricDraftDto.DateRangeType), "תקופת החישוב שנבחרה אינה מוכרת.");
     }
 
-    /// <summary>ערך היסטורי של תקופה — מוכר לשרת גם כשאין לו שורה ב-CTRL_CalculationDays</summary>
     public static bool IsLegacyDateRange(string? value) =>
         MetricConstants.AllowedDateRanges.Contains((value ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// סמל הכרטיס — הערך שנשמר ב-CTRL_Metrics.IconCode הוא CTRL_ICON.IconClass
-    /// (אין יותר עמודת Name).
-    /// </summary>
-    /// <param name="requested">
-    /// מחלקת האייקון. נתונים שנשמרו לפני הסרת ה-Name נושאים את ה-Name הישן —
-    /// הוא מתקבל רק אם אין התאמה למחלקת אייקון, כדי שעריכת נתון ישן לא תיכשל.
-    /// </param>
+
     /// <exception cref="ValidationException">הערך אינו מתוך הקטלוג</exception>
     public static async Task<string> ResolveIconCodeAsync(
         IApplicationDbContext context,
@@ -185,13 +165,14 @@ public static class MetricCatalogCheck
         new([new FluentValidation.Results.ValidationFailure(propertyName, message)]);
 
     // רשומות פרטיות להקרנה בשאילתה — EF מתרגם אותן לעמודות רגילות
-    private sealed record PeriodCode(string Name, string Value);
+    private sealed record PeriodCode(int Id, string Name, string Value);
 }
 
-/// <summary>
-/// האימות המלא של טופס הנתון (יצירה ועריכה כאחד) — שולף את הערכים הקנוניים
-/// ומחזיר אותם יחד, כדי שהשמירה לא תשאל את המסד פעם נוספת.
-/// </summary>
+public sealed record ResolvedDateRange(string? Code, int? CalculationDayId)
+{
+    public static readonly ResolvedDateRange None = new(null, null);
+}
+
 public static class MetricDraftCheck
 {
     /// <exception cref="ValidationException">אחד הערכים אינו חוקי או אינו מתוך הקטלוג</exception>
@@ -200,24 +181,15 @@ public static class MetricDraftCheck
         MetricDraftDto draft,
         CancellationToken cancellationToken)
     {
-        // המקור — בלעדיו אי אפשר לדעת אילו סוגי חישוב ושדות חוקיים
         var source = await MetricCatalogCheck.ResolveSourceAsync(context, draft.SourceId, cancellationToken);
-
-        // טבלה מחזירה תמיד שורות; רק פרוצדורה עשויה להחזיר ערך סופי יחיד
         MetricCatalogCheck.ValidateSourceShape(source);
 
-        // לכל פרוצדורה פרמטרי תאריך התחלה/סיום שהוגדרו בקטלוג מראש
         await ProcedureParameters.ValidateAsync(context, source, cancellationToken);
-
-        // סוג החישוב — מול הקטלוג במסד; סכימה אינה מוצעת למקור ערך בודד
         var calculationType = await MetricCatalogCheck.ResolveCalculationTypeAsync(
             context, draft.CalculationTypeId, cancellationToken);
 
         var calculationTypeCode = CalculationTypeMap.ToCode(calculationType);
-
-        // כללי השדות — בלי בדיקות המסד
         var shape = new MetricDraftShapeValidator(calculationTypeCode, source).Validate(draft);
-
         if (!shape.IsValid)
         {
             throw new ValidationException(shape.Errors);
@@ -230,7 +202,6 @@ public static class MetricDraftCheck
             ? null
             : await MetricCatalogCheck.ResolveIconCodeAsync(context, draft.IconCode, cancellationToken);
 
-        // שדה הסיכום, הקיבוץ, הפירוט ושדות טווח התאריכים שייכים לאותו מקור
         var sourceFields = await context.CtrlDataSourceFields
             .AsNoTracking()
             .Where(f => f.SourceID == draft.SourceId && f.IsActive)
@@ -248,22 +219,18 @@ public static class MetricDraftCheck
             failures.Add(new(nameof(MetricDraftDto.SumFieldId), "שדה הסיכום אינו שייך למקור שנבחר."));
         }
 
-        if (!IsOwnDateField(sourceFields, draft.DateFromFieldId))
+        var dateFieldId = draft.DateFieldId ?? draft.DateFromFieldId ?? draft.DateToFieldId;
+
+        if (!IsOwnDateField(sourceFields, dateFieldId))
         {
-            failures.Add(new(nameof(MetricDraftDto.DateFromFieldId), "שדה תאריך ההתחלה אינו שדה תאריך של המקור שנבחר."));
+            failures.Add(new(nameof(MetricDraftDto.DateFieldId), "עמודת התאריך אינה שדה תאריך של המקור שנבחר."));
         }
 
-        if (!IsOwnDateField(sourceFields, draft.DateToFieldId))
-        {
-            failures.Add(new(nameof(MetricDraftDto.DateToFieldId), "שדה תאריך הסיום אינו שדה תאריך של המקור שנבחר."));
-        }
-
-        if (dateRange is null
-            && (draft.DateFromFieldId is null || draft.DateToFieldId is null))
+        if (dateRange.Code is null && dateFieldId is null)
         {
             failures.Add(new(
                 nameof(MetricDraftDto.DateRangeType),
-                "יש לבחור תקופת חישוב, או שני שדות תאריך לטווח."));
+                "יש לבחור תקופת חישוב, או שדה תאריך לטווח."));
         }
 
         if (IsRowsSource(source, calculationTypeCode))
@@ -279,10 +246,6 @@ public static class MetricDraftCheck
             }
         }
 
-        var canonicalFilters = IsRowsSource(source, calculationTypeCode)
-            ? await CanonicalizeFiltersAsync(context, draft.FiltersJson, sourceFieldIds, failures, cancellationToken)
-            : null;
-
         if (failures.Count > 0)
         {
             throw new ValidationException(failures);
@@ -291,19 +254,14 @@ public static class MetricDraftCheck
         return new MetricCanonicalValues(
             calculationType,
             calculationTypeCode,
-            dateRange,
-            draft.DateFromFieldId,
-            draft.DateToFieldId,
+            dateRange.Code,
+            dateRange.CalculationDayId,
+            dateFieldId,
             iconCode,
-            canonicalFilters,
             source,
             sourceFields.ToDictionary(field => field.FieldId, field => field.DataType));
     }
 
-    /// <summary>
-    /// האם המקור מחזיר שורות — רק אז יש פירוט, קיבוץ וסינון.
-    /// מקור ערך יחיד (SCALAR) או פרוצדורה מציג חישוב ישיר בלבד.
-    /// </summary>
     public static bool IsRowsSource(CtrlDataSource source, string calculationTypeCode) =>
         string.Equals(source.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase)
         && calculationTypeCode != MetricConstants.CalculationDirect;
@@ -318,160 +276,29 @@ public static class MetricDraftCheck
         var match = fields.FirstOrDefault(field => field.FieldId == fieldId);
         return match is not null && MetricDraftShapeValidator.IsDateType(match.DataType);
     }
-
-    /// <summary>
-    /// עץ הסינון נשמר כמחרוזת JSON כפי שהגיעה. הערכים שהטופס לא מילא עדיין (null / "")
-    /// מושמטים כדי שהמסד לא ייתפס עליהם — הטופס כבר חוסם שמירה עם תנאי חלקי.
-    /// מחזיר null כשאין תנאים (או כשלא נשלח עץ).
-    /// </summary>
-    private static async Task<string?> CanonicalizeFiltersAsync(
-        IApplicationDbContext context,
-        string? filtersJson,
-        HashSet<int> sourceFieldIds,
-        List<FluentValidation.Results.ValidationFailure> failures,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(filtersJson))
-        {
-            return null;
-        }
-
-        System.Text.Json.JsonDocument document;
-        try
-        {
-            document = System.Text.Json.JsonDocument.Parse(filtersJson);
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            failures.Add(new(nameof(MetricDraftDto.FiltersJson), "תנאי הסינון אינם בפורמט תקין."));
-            return null;
-        }
-
-        using (document)
-        {
-            var foreign = MetricFilterTree.CollectFieldIds(document.RootElement)
-                .Where(fieldId => !sourceFieldIds.Contains(fieldId))
-                .ToList();
-
-            if (foreign.Count > 0)
-            {
-                failures.Add(new(nameof(MetricDraftDto.FiltersJson), "אחד משדות הסינון אינו שייך למקור שנבחר."));
-                return null;
-            }
-
-            // האופרטורים הפעילים — לפיהם נבדקים הקודים בעץ ומי מהם דורש ערך
-            var operators = await context.FilterOperators
-                .AsNoTracking()
-                .Where(op => op.IsActive)
-                .Select(op => new { op.Nome, op.NeedsValue })
-                .ToListAsync(cancellationToken);
-
-            var operatorsNeedingValue = operators
-                .GroupBy(op => op.Nome.Trim(), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.First().NeedsValue, StringComparer.OrdinalIgnoreCase);
-
-            MetricFilterTree.ValidateNode(document.RootElement, operatorsNeedingValue, failures);
-
-            if (failures.Count > 0)
-            {
-                return null;
-            }
-        }
-
-        return KeepFilledValues(filtersJson);
-    }
-
-    /// <summary>
-    /// משמיט מהעץ מפתחות שערכם null או מחרוזת ריקה, בכל עומק; קבוצה שנשארה בלי ילדים
-    /// אינה נשמרת, ואם השורש התרוקן — אין מה לשמור.
-    /// </summary>
-    private static string? KeepFilledValues(string filtersJson)
-    {
-        using var document = System.Text.Json.JsonDocument.Parse(filtersJson);
-        var pruned = Prune(document.RootElement);
-        return pruned is null ? null : System.Text.Json.JsonSerializer.Serialize(pruned);
-    }
-
-    private static object? Prune(System.Text.Json.JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case System.Text.Json.JsonValueKind.Object:
-                var result = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var property in element.EnumerateObject())
-                {
-                    var value = Prune(property.Value);
-                    if (value is not null)
-                    {
-                        result[property.Name] = value;
-                    }
-                }
-                return result.Count == 0 ? null : result;
-
-            case System.Text.Json.JsonValueKind.Array:
-                var items = element.EnumerateArray()
-                    .Select(Prune)
-                    .Where(item => item is not null)
-                    .ToList();
-                return items.Count == 0 ? null : items;
-
-            case System.Text.Json.JsonValueKind.Null:
-            case System.Text.Json.JsonValueKind.Undefined:
-                return null;
-
-            case System.Text.Json.JsonValueKind.String:
-                return string.IsNullOrWhiteSpace(element.GetString()) ? null : element.GetString();
-
-            case System.Text.Json.JsonValueKind.Number:
-                return element.GetRawText();
-
-            case System.Text.Json.JsonValueKind.True:
-                return true;
-
-            case System.Text.Json.JsonValueKind.False:
-                return false;
-
-            default:
-                return null;
-        }
-    }
 }
 
-/// <summary>שדה פעיל של המקור — המזהה וסוג הנתון</summary>
 public sealed record SourceField(int FieldId, string DataType);
-
-/// <summary>הערכים הקנוניים של המפתחות הזרים/המחרוזתיים של המדד</summary>
 public sealed record MetricCanonicalValues(
     CtrlCalculationType CalculationType,
     string CalculationTypeCode,
     // DASHBOARD / מספר הימים כמחרוזת ("30") — null כשנבחר טווח תאריכים
     string? DateRangeType,
-    int? DateFromFieldId,
-    int? DateToFieldId,
+    // CTRL_CalculationDays.Id — null ל-DASHBOARD ולערך היסטורי שאין לו שורה
+    int? CalculationDayId,
+    // CTRL_Metrics.DateFieldID — עמודת התאריך של הנתון; null = ברירת המחדל של המקור
+    int? DateFieldId,
     string? IconCode,
-    // הערך המנוקה של CTRL_Metrics.FiltersJson — null כשאין תנאי סינון
-    string? FiltersJson,
     CtrlDataSource Source,
     IReadOnlyDictionary<int, string> FieldDataTypes)
 {
-    /// <summary>הערך שנשמר ב-CTRL_Metrics.CalculationTypeID</summary>
     public int CalculationTypeId => CalculationType.ID;
-
-    /// <summary>ROWS — מקור שמחזיר שורות; אחרת ערך סופי יחיד</summary>
     public bool IsRows => MetricDraftCheck.IsRowsSource(Source, CalculationTypeCode);
 }
 
-/// <summary>כללי הטופס שעובדים בלי מסד הנתונים</summary>
 public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
 {
-    /// <param name="calculationType">
-    /// הקוד הקנוני (COUNT / SUM / DIRECT), או null כשעדיין לא ידוע.
-    /// לפיו נקבעים החובה לשדה סיכום והצורך בשדות פירוט.
-    /// </param>
-    /// <param name="source">
-    /// שורת המקור (TABLE / PROCEDURE, ROWS / SCALAR), או null כשאינה ידועה —
-    /// למשל בכלי בדיקה שעובדים על הטופס בלבד.
-    /// </param>
+
     public MetricDraftShapeValidator(string? calculationType = null, CtrlDataSource? source = null)
     {
         var isSum = string.Equals(
@@ -484,8 +311,6 @@ public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
             MetricConstants.CalculationDirect,
             StringComparison.OrdinalIgnoreCase);
 
-        // מקור ערך סופי יחיד — טבלה או פרוצדורה כאחד. ההכרעה לפי OutputType בלבד:
-        // פרוצדורה שמחזירה שורות (ROWS) מתנהגת כמו טבלת ROWS — סיכום, קיבוץ, סינון ופירוט.
         var isScalarOnly = source is not null
             && string.Equals(source.OutputType, MetricConstants.OutputTypeScalar, StringComparison.OrdinalIgnoreCase);
 
@@ -508,16 +333,13 @@ public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
             .Must(_ => isScalarOnly || !isDirect)
             .WithMessage("חישוב ישיר (DIRECT) מיועד למקור שמחזיר ערך סופי בלבד.");
 
-        // תקופה או טווח תאריכים — אחד מהם חייב להיות מלא
         RuleFor(x => x.DateRangeType)
             .Must(value => string.IsNullOrWhiteSpace(value)
                 || MetricConstants.IsDashboard(value)
                 || MetricConstants.AllowedDateRanges.Contains(value.Trim())
-                // ה-Value של כל תקופה ב-CTRL_CalculationDays (לא רק 7 / 30 / 90)
                 || MetricConstants.IsPeriodDaysValue(value))
             .WithMessage("תקופת החישוב שנבחרה אינה חוקית.");
 
-        // ערך שהוזן ידנית (לא מתוך הקטלוג) נדחה כאן; שם התקופה נבדק מול CTRL_CalculationDays
         RuleFor(x => x.DateRangeType)
             .Must(value => string.IsNullOrWhiteSpace(value)
                 || value.Trim().Length <= MetricConstants.DateRangeNameMaxLength)
@@ -588,9 +410,7 @@ public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
             .WithMessage("יש לבחור לפחות שדה אחד להצגה בפירוט.");
     }
 
-    /// <summary>
-    /// האם סוג הנתון של השדה הוא תאריך — שדה כזה יכול לשמש בשני צדי הטווח.
-    /// </summary>
+
     public static bool IsDateType(string? dataType)
     {
         var normalized = (dataType ?? string.Empty).Trim();

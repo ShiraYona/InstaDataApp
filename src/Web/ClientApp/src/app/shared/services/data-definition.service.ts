@@ -4,7 +4,9 @@ import { Observable, catchError, map, shareReplay, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   DataSource,
+  FilterNode,
   FilterOperator,
+  FilterValueOption,
   LookupOption,
   MetricDraft,
   PreviewResult
@@ -19,10 +21,8 @@ export class DataDefinitionService {
   private readonly baseUrl = `${environment.baseUrl}/api/data-definitions`;
 
 
-  /** לא readonly — טעינה מחדש מחליפה את המופע (ר' getSources) */
   private sources$ = this.shareOnce(() =>
     this.http.get<LookupOption[]>(`${this.baseUrl}/sources`));
-  /** לא readonly — טעינה מחדש מחליפה את המופע (ר' getCalculationPeriods) */
   private calculationPeriods$ = this.shareOnce(() =>
     this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-periods`));
   private cardIconList$ = this.shareOnce(() =>
@@ -33,10 +33,6 @@ export class DataDefinitionService {
     this.http.get<FilterOperator[]>(`${this.baseUrl}/filter-operators`));
 
 
-  /**
-   * מקורות הנתונים לרשימה הנפתחת — נשלפים מ-CTRL_DataSources הפעילים.
-   * forceReload — כמו בתקופות: בדיאלוג העריכה הרשימה צריכה להיות עדכנית.
-   */
   getSources(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
       this.sources$ = this.shareOnce(() =>
@@ -45,7 +41,6 @@ export class DataDefinitionService {
     return this.sources$;
   }
 
-  /** השדות שהוגדרו עבור מקור — נטען בעת בחירת מקור */
   getSourceFields(sourceId: number): Observable<DataSource> {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
   }
@@ -61,9 +56,6 @@ export class DataDefinitionService {
     return this.calculationPeriods$;
   }
 
-  /**
-   * סמלי הכרטיס — נשלפים מ-CTRL_ICON (המילה והאייקון מגיעים מהמסד).
-   */
   getCardIcons(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
       this.cardIconList$ = this.shareOnce(() =>
@@ -72,17 +64,24 @@ export class DataDefinitionService {
     return this.cardIconList$;
   }
 
-  /** סוגי החישוב — נשלפים מ-CTRL_CalculationTypes */
   getCalculationTypes(): Observable<LookupOption[]> {
     return this.calculationTypeList$;
   }
 
-  /** אופרטורי תנאי הסינון — נשלפים מ-CTRL_FilterOperators (הפעילים בלבד) */
   getFilterOperators(): Observable<FilterOperator[]> {
     return this.filterOperatorList$;
   }
 
- 
+  /**
+   * ערכי הבורר של שדה סינון מסוג LIST — מ-CTRL_FilterValueLists.
+   * נקרא רק כשנבחר שדה כזה; כל שדה נטען פעם אחת ונשמר במטמון הקומפוננטה.
+   */
+  getFilterValueOptions(fieldId: number): Observable<FilterValueOption[]> {
+    return this.http.get<FilterValueOption[]>(
+      `${this.baseUrl}/filter-value-options/${fieldId}`);
+  }
+
+
   getCurrentDate(): Observable<Date> {
     return this.http
       .get<unknown>(`${this.baseUrl}/current-date`)
@@ -94,7 +93,6 @@ export class DataDefinitionService {
     return this.http.post<PreviewResult>(`${this.baseUrl}/preview`, this.toWire(draft));
   }
 
-  /** שמירת נתון חדש ב-CTRL_Metrics — מחזיר את ה-MetricID שנקבע */
   save(draft: MetricDraft): Observable<number> {
     return this.http.post<number>(`${this.baseUrl}`, this.toWire(draft));
   }
@@ -107,7 +105,6 @@ export class DataDefinitionService {
       if (!cached$) {
         const source$ = factory();
         cached$ = source$.pipe(
-          // שגיאה משוחררת מהמטמון, כדי שהקריאה הבאה תנסה שוב
           catchError(error => {
             cached$ = null;
             return throwError(() => error);
@@ -142,15 +139,40 @@ export class DataDefinitionService {
       sumFieldId: draft.sumFieldId,
       groupFieldId: draft.groupFieldId,
       dateRangeType: draft.dateRangeType,
-      // רלוונטיים רק כשנבחר טווח תאריכים (dateRangeType ריק)
       dateFromFieldId: draft.dateFromFieldId,
       dateToFieldId: draft.dateToFieldId,
       iconCode: draft.iconCode,
       detailFieldIds: draft.detailFieldIds,
       displayInDashboard: draft.displayInDashboard,
-      // undefined = השדה אינו נשלח כלל, והשרת משאיר את עץ הסינון השמור
-      filtersJson: draft.filtersJson
+      filters: this.toFilterWire(draft.filters)
     } satisfies Record<string, unknown>;
+  }
+
+  /**
+   * ממיר את עורך הסינון לצורת השרת: הקבוצה נשלחת עם `kind: 'group'`,
+   * התנאי עם `kind: 'condition'` והערך הבודד/הרשימה לפי האופרטור.
+   * תנאי שלא מולא נשלח כפי שהוא — השרת משליך אותו בשקט.
+   */
+  private toFilterWire(node: FilterNode | null): FilterNodeWire | null {
+    if (node === null) {
+      return null;
+    }
+
+    if (node.kind === 'condition') {
+      return {
+        kind: 'condition',
+        fieldId: node.fieldId,
+        operatorCode: node.operator,
+        value: node.value,
+        values: node.values
+      };
+    }
+
+    return {
+      kind: 'group',
+      logic: node.logic,
+      children: node.children.map(child => this.toFilterWire(child))
+    };
   }
 
 
@@ -174,11 +196,6 @@ export class DataDefinitionService {
       .pipe(map(() => undefined));
   }
 
-  /**
-   * עדכון נתון קיים — מעדכן את השורה ב-CTRL_Metrics, לא יוצר חדשה.
-   * rowVersion (Base64 מהרשימה) נשלח כ-If-Match: שורה שהשתנתה בינתיים
-   * מוחזרת ב-409, ועל המשתמש לטעון מחדש ולשמור שוב.
-   */
   updateMetric(metricId: number, draft: MetricDraft, rowVersion: string | null): Observable<void> {
     const headers = rowVersion ? new HttpHeaders({ 'If-Match': `"${rowVersion}"` }) : undefined;
 
@@ -187,8 +204,18 @@ export class DataDefinitionService {
       .pipe(map(() => undefined));
   }
 
-  /** כתובת הנתיב של DataCatalog — זהה לזה שנוצר ב-DataCatalogClient */
   private readonly dataCatalogClientBaseUrl = `${environment.baseUrl}/api/DataCatalog`;
 
 
 }
+
+/** צומת סינון כפי שהוא נשלח לשרת (MetricFilterNodeDto) */
+type FilterNodeWire = {
+  kind: string;
+  logic?: string;
+  children?: Array<FilterNodeWire | null>;
+  fieldId?: number | null;
+  operatorCode?: string;
+  value?: string | null;
+  values?: string[];
+};

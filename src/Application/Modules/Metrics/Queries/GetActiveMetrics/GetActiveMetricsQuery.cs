@@ -1,5 +1,6 @@
 using InstaDataApp.Application.Common.Interfaces;
 using InstaDataApp.Application.Common.Models;
+using InstaDataApp.Application.Modules.DataDefinitions;
 using InstaDataApp.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -75,6 +76,8 @@ var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
         var sources = await context.CtrlDataSources.AsNoTracking()
             .ToDictionaryAsync(s => s.SourceID, ct);
 
+        var explicitRangeByMetric = await LoadExplicitRangesAsync(metrics, sources, ct);
+
         Dictionary<int, List<MetricGroupDto>> groupsByMetric;
         try
         {
@@ -84,6 +87,20 @@ var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
         {
             logger.LogWarning(ex, "טעינת הקבוצות נכשלה");
             groupsByMetric = new();
+        }
+
+        foreach (var (metricId, range) in explicitRangeByMetric)
+        {
+            try
+            {
+                var own = await LoadGroupsAsync(null, range.From, range.To, ct);
+                groupsByMetric[metricId] = own.TryGetValue(metricId, out var rows) ? rows : new();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "טעינת הקבוצות לנתון {MetricId} נכשלה", metricId);
+                groupsByMetric[metricId] = new();
+            }
         }
 
         var cards = new List<MetricCardDto>(metrics.Count);
@@ -109,8 +126,9 @@ if (metrics.Count == 0)
             var sumField = await context.CtrlDataSourceFields.AsNoTracking()
                 .FirstOrDefaultAsync(f => f.FieldID == metric.SumFieldID && f.SourceID == source.SourceID, ct);
 
+            var dateFieldId = metric.DateFieldID ?? source.DateFieldID;
             var dateFieldName = await context.CtrlDataSourceFields.AsNoTracking()
-                .Where(f => f.SourceID == source.SourceID && f.FieldID == source.DateFieldID)
+                .Where(f => f.SourceID == source.SourceID && f.FieldID == dateFieldId)
                 .Select(f => f.FieldName)
                 .FirstOrDefaultAsync(ct);
 
@@ -143,11 +161,9 @@ if (metrics.Count == 0)
         return cards;
     }
 
-    // סוג החישוב האמיתי נמצא ב-Value; SignType נבדק כגיבוי בלבד
     private static bool IsCount(CtrlCalculationType? calc) =>
         string.Equals((calc?.Value ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase)
         || string.Equals((calc?.SignType ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase);
-    // COUNT — מספר שלם; SUM — עשרוניות רק כשהן קיימות (למשל 1,250.5)
     private static string FormatValue(decimal value, CtrlCalculationType? calc) =>
         value.ToString(IsCount(calc) ? "N0" : "0.##", CultureInfo.GetCultureInfo("he-IL"));
     private async Task<Dictionary<int, List<MetricGroupDto>>> LoadGroupsAsync(
@@ -160,12 +176,9 @@ if (metrics.Count == 0)
         cmd.CommandType = CommandType.StoredProcedure;
         cmd.CommandText = "dbo.usp_Metrics_GetActiveMetricsGrouped";
         cmd.CommandTimeout = 60;
-
-        // הפרוצדורה מקבלת טווח תאריכים בלבד; סינון לפי שם הנתון נעשה למטה
         AddParam(cmd, "@FromDate", fromDate?.ToDateTime(TimeOnly.MinValue), DbType.Date);
         AddParam(cmd, "@ToDate",   toDate?.ToDateTime(TimeOnly.MinValue),   DbType.Date);
 
-        // סינון לפי שם — על שם הנתון ב-CTRL_Metrics
         var needle = string.IsNullOrWhiteSpace(metricName) ? null : metricName.Trim();
         var matchingIds = needle is null
             ? null
@@ -184,7 +197,6 @@ if (metrics.Count == 0)
             var records = reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2));
             var total   = reader.IsDBNull(3) ? (decimal?)null : Convert.ToDecimal(reader.GetValue(3));
 
-            // הפרוצדורה מסמנת שגיאה בערך עצמו: "[שגיאה: ...]"
             var isError = value.StartsWith("[", StringComparison.Ordinal) && value.Contains("שגיאה");
 
             if (needle is not null)
@@ -207,6 +219,65 @@ if (metrics.Count == 0)
         }
 
         return result;
+    }
+    private async Task<Dictionary<int, (DateOnly From, DateOnly To)>> LoadExplicitRangesAsync(
+        List<CtrlMetric> metrics, Dictionary<int, CtrlDataSource> sources, CancellationToken ct)
+    {
+        var explicitMetrics = metrics
+            .Where(m => DateRangeResolver.IsExplicitRange(m.DateRangeType))
+            .Where(m => sources.TryGetValue(m.SourceID, out var s)
+                        && string.Equals(s.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var rangeByMetric = new Dictionary<int, (DateOnly From, DateOnly To)>();
+        if (explicitMetrics.Count == 0) return rangeByMetric;
+
+        var connection = context.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
+
+        // עמודת התאריך של כל נתון (או ברירת המחדל של המקור) — לפי המזהה, לא לפי טקסט שנשמר
+        var wanted = explicitMetrics
+            .Select(m => new
+            {
+                m.SourceID,
+                FieldId = m.DateFieldID ?? (sources.TryGetValue(m.SourceID, out var s) ? s.DateFieldID : null)
+            })
+            .Where(x => x.FieldId != null)
+            .Distinct()
+            .ToList();
+
+        var sourceIds = explicitMetrics.Select(m => m.SourceID).Distinct().ToList();
+        var fieldIds = wanted.Select(x => x.FieldId!.Value).Distinct().ToList();
+        var dateFields = await context.CtrlDataSourceFields.AsNoTracking()
+            .Where(f => sourceIds.Contains(f.SourceID) && fieldIds.Contains(f.FieldID))
+            .Select(f => new { f.SourceID, f.FieldID, f.FieldName })
+            .ToListAsync(ct);
+
+        // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
+        string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
+            f.SourceID == metric.SourceID
+            && f.FieldID == (metric.DateFieldID
+                ?? (sources.TryGetValue(metric.SourceID, out var s) ? s.DateFieldID : null)))?.FieldName;
+
+        foreach (var metric in explicitMetrics)
+        {
+            var source = sources[metric.SourceID];
+            var fieldName = FieldNameFor(metric);
+
+            try
+            {
+                var range = await ExplicitDateRangeResolver.ResolveAsync(
+                    connection, source, fieldName, _ => true, ct);
+                if (range is { } value) rangeByMetric[metric.MetricID] = value;
+            }
+            catch (Exception ex)
+            {
+                // טבלה לא נגישה / אין הרשאה — הנתון ימשיך להיות מחושב על הטווח המשותף
+                logger.LogWarning(ex, "חישוב טווח התאריכים לנתון {MetricId} נכשל", metric.MetricID);
+            }
+        }
+
+        return rangeByMetric;
     }
 
     private static void AddParam(DbCommand cmd, string name, object? value, DbType type, int? size = null)

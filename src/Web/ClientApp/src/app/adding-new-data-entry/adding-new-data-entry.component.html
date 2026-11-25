@@ -352,20 +352,27 @@
                                             <p-multiSelect
                                                 size="small"
                                                 aria-label="ערכי הסינון"
-                                                placeholder="אין ערכים זמינים"
-                                                [options]="[]"
-                                                [disabled]="true"
+                                                placeholder="בחירת ערכים"
+                                                [options]="filterValueOptionsOf(node)"
+                                                optionLabel="label"
+                                                optionValue="value"
+                                                [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.values"
+                                                (ngModelChange)="setFilterValues(group, node, $event)"
                                                 [ngModelOptions]="{ standalone: true }" />
                                         } @else {
                                             <p-select
                                                 size="small"
                                                 aria-label="ערך הסינון"
-                                                placeholder="אין ערכים זמינים"
-                                                [options]="[]"
-                                                [disabled]="true"
+                                                placeholder="בחירת ערך"
+                                                [options]="filterValueOptionsOf(node)"
+                                                optionLabel="label"
+                                                optionValue="value"
+                                                [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.value"
-                                                [ngModelOptions]="{ standalone: true }" />
+                                                (ngModelChange)="setFilterValue(group, node, $event)"
+                                                [ngModelOptions]="{ standalone: true }"
+                                                panelStyleClass="demo-select-panel" />
                                         }
                                     } @else if (isFilterMultiValue(node)) {
                                         <p-multiSelect
@@ -415,6 +422,10 @@
                         @if (hasIncompleteFilterCondition) {
                             <span class="hint">תנאים שלא מולאו במלואם לא יישמרו</span>
                         }
+                        <span class="hint">
+                            תנאי הסינון נשמרים עם הנתון בטבלאות הסינון
+                            (CTRL_MetricFilterGroups / CTRL_MetricFilters / CTRL_MetricFilterValues)
+                        </span>
                     }
                 </div>
             } @else if (isScalarSource) {

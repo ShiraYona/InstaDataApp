@@ -21,21 +21,35 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
 
     public async Task<int> Handle(CreateMetricCommand request, CancellationToken cancellationToken)
     {
-        // אימות אחד שמחזיר גם את הערכים הקנוניים — בלי שאילתה כפולה לפני השמירה
         var canonical = await MetricDraftCheck.ValidateAndCanonicalizeAsync(
             _context, request.Draft, cancellationToken);
 
+        // תנאי הסינון — אימות ונירמול לפני פתיחת הטרנזקציה
+        var filters = await MetricFilterTree.NormalizeAsync(
+            _context, request.Draft.Filters, request.Draft.SourceId, canonical.IsRows, cancellationToken);
+
+        var filterOperatorIds = filters is null
+            ? null
+            : await MetricFilterTree.LoadOperatorIdsAsync(_context, cancellationToken);
+
         var metric = BuildMetric(request.Draft, canonical);
 
-        // שמירה אטומית: שורת CTRL_Metrics ושדות הפירוט נשמרים יחד או לא נשמרים כלל.
-        // EF עוטף SaveChanges בטרנזקציה משלו, אך כאן נדרש גבול מפורש שאפשר לגלגל לאחור —
-        // כדי שכשל באחד השלבים לא יותיר הגדרת נתון חלקית.
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
             _context.CtrlMetrics.Add(metric);
             await _context.SaveChangesAsync(cancellationToken);
+
+            // תנאי הסינון נשמרים אחרי שהתקבל ה-MetricID — באותה טרנזקציה
+            if (filters is not null && filterOperatorIds is not null)
+            {
+                _context.CtrlMetricFilterGroups.Add(
+                    MetricFilterTree.BuildRootGroup(metric.MetricID, filters, filterOperatorIds));
+
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
         }
         catch
@@ -47,7 +61,6 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
         return metric.MetricID;
     }
 
-    /// <summary>בונה את שורת CTRL_Metrics; שדות הפירוט נשמרים בשורה נפרדת בסיום</summary>
     private CtrlMetric BuildMetric(MetricDraftDto draft, MetricCanonicalValues canonical)
     {
         // מקור ערך יחיד — אין סיכום, קיבוץ ולא פירוט
@@ -60,25 +73,20 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
             CalculationTypeID = canonical.CalculationTypeId,
             SumFieldID = isRows ? draft.SumFieldId : null,
             GroupFieldID = isRows ? draft.GroupFieldId : null,
-            // DASHBOARD או מספר הימים של התקופה; null כשנבחר טווח תאריכים —
-            // לעמודה אין מקום לשני השדות, והטווח נגזר בזמן החישוב מהתקופה של הלוח
             DateRangeType = canonical.DateRangeType,
+            DataRangingType = canonical.CalculationDayId,
+            DateFieldID = canonical.DateFieldId,
             IconCode = canonical.IconCode,
-            // "הצגת הנתון במערכת הניהול והבקרה" — כיבוי משמעו שמירה מוסתרת
             IsActive = draft.DisplayInDashboard,
-            // עץ תנאי הסינון כפי שנשלח, אחרי בדיקת השדות והשמטת ערכים ריקים
-            FiltersJson = canonical.FiltersJson,
-            // עד שיהיה מנגנון התחברות — נכתב "USER" קבוע; כאן יוחלף במזהה המשתמש המחובר
             CreatedBy = _user.Id ?? MetricConstants.FallbackUserName,
-            CreatedDate = _timeProvider.GetLocalNow().DateTime
+            // התאריך העסקי מחושב בשרת לפי שעון ישראל — בלי תלות באזור הזמן של השרת
+            CreatedDate = IsraelDate.Now(_timeProvider)
         };
 
-        // המזהה של המדד מתקבל מהמסד רק לאחר השמירה — הקישור נעשה ב-SaveChanges
         metric.DetailFields = isRows ? BuildDetailFields(draft.DetailFieldIds) : [];
         return metric;
     }
 
-    /// <summary>שדות הפירוט לפי סדר התצוגה — בלי כפילויות</summary>
     private static List<CtrlMetricDetailField> BuildDetailFields(IEnumerable<int> fieldIds) =>
         fieldIds
             .Distinct()
