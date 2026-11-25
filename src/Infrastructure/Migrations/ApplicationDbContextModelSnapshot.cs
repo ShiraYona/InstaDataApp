@@ -893,6 +893,11 @@ namespace InstaDataApp.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CardsPerRow");
 
+                    b.Property<string>("LastTaskView")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("LastTaskView");
+
                     b.Property<DateTime>("UpdatedDate")
                         .HasColumnType("datetime2")
                         .HasColumnName("UpdatedDate");

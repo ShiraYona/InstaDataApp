@@ -7,11 +7,12 @@ import { of, Subject } from 'rxjs';
 import { catchError, switchMap, timeout } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MetricCard } from '../shared/models/controlPanel/MetricCard';
+import { CreateTaskComponent } from '../create-task/create-task.component';
 
 @Component({
   selector: 'app-detailed-dialogue',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, CreateTaskComponent],
   templateUrl: './detailed-dialogue.component.html',
   styleUrl: './detailed-dialogue.component.scss'
 })
@@ -26,16 +27,12 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   @Input({ required: true })
   set metricKey(v: string) {
     this._metricKey.set(v);
-    // הטעינה מתבצעת ב-ngOnInit: בזמן ה-setter שאר הקלטים (טווח התאריכים) עדיין לא הוזנו
   }
-/** הכרטיס מהמסך הראשי — משמש כגיבוי כשהפירוט נכשל */
 @Input() card: MetricCard | null = null;
 
-/** טווח התאריכים מהמסך הראשי — אותו טווח שחל על הקוביות, חל גם על הפירוט */
 @Input() fromDate: string | null = null;
 @Input() toDate: string | null = null;
 
-  /** מקור בקשות הפירוט — switchMap מבטל בקשה קודמת, כך שתשובה איטית של בחירה ישנה לא תדרוס את החדשה */
   private readonly loadRequest$ = new Subject<{ key: string; groupValue: string | null }>();
 
   constructor() {
@@ -54,7 +51,6 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
         takeUntilDestroyed()
       )
       .subscribe(d => {
-        // d === null — הבקשה נכשלה: משאירים את הפירוט הקודם במקומו
         if (d === null) return;
         this.detail.set(d);
         this.endLoading();
@@ -64,7 +60,6 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   ngOnInit(): void {
     const key = this._metricKey();
     if (key) this.load(key);
-    // הטווח המחושב ב-ngOnInit — ngOnChanges הראשון אחריו נחשב לטעינה הראשונה ולא לרענון
     this.lastLoadedRange = `${this.fromDate}|${this.toDate}`;
   }
 
@@ -73,11 +68,8 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
     if (!key) return;
     const from = changes['fromDate'];
     const to = changes['toDate'];
-    // טעינה ראשונה מתבצעת ב-ngOnInit. אחריה — כל שינוי טווח מרענן,
-    // ובפרט מעבר מ-null לערך אמיתי כשהתקופה נטענת מהשרת אחרי פתיחת החלון
     if (from?.firstChange || to?.firstChange) return;
     if (!from && !to) return;
-    // אותו טווח שכבר נטען (למשל כפל ngOnChanges/ngOnInit) — לא שולחים בקשה כפולה
     const range = `${this.fromDate}|${this.toDate}`;
     if (range === this.lastLoadedRange) return;
     this.lastLoadedRange = range;
@@ -88,30 +80,19 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
 
   readonly detail = signal<MetricDetail | null>(null);
   readonly loading = signal(false);
-  /** טעינת רשומות בלבד (בחירת קבוצה / חיפוש) — הטבלה נשארת במקומה ומעומעמת, במקום להתחלף ב"טוען" */
   readonly recordsLoading = signal(false);
   readonly failed = signal(false);
   readonly search = signal('');
   readonly selectedGroup = signal<string | null>(null);
-
-  // ---- ייצוא ----
+  readonly showCreateTask = signal(false);
   readonly exporting = signal(false);
   readonly exportError = signal<string | null>(null);
   private searchTimer?: ReturnType<typeof setTimeout>;
-
-  // ---- מיון ודפדוף ----
   readonly sortKey = signal<string | null>(null);
   readonly sortDirection = signal<'asc' | 'desc'>('asc');
   readonly pageIndex = signal(0);
   readonly pageSize = 25;
-
-  /** הטווח של הבקשה האחרונה — מונע בקשה כפולה על אותו טווח */
   private lastLoadedRange: string | null = null;
-
-  /**
-   * rowsOnly — מעבר בין קבוצות / חיפוש: רק תוכן טבלת הרשומות מוחלף.
-   * שאר הדיאלוג (סיכום, טבלת הקבוצות) נשאר קפוא, כדי שלא ייראה כמו טעינה מחדש של כל החלון.
-   */
   private load(key: string, groupValue: string | null = null, resetGroup = true, rowsOnly = false): void {
     if (rowsOnly) {
       this.recordsLoading.set(true);
@@ -141,10 +122,6 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
       totalValue: g.totalValue ?? null
     }));
   });
-
- // שם שדה הקיבוץ לתצוגה. ריק = אין שדה קיבוץ.
- // ה-label לבדו אינו מספיק: השרת מחזיר תווית ברירת מחדל ("מערכת") גם בלי קיבוץ,
- // ולכן הקביעה היא לפי groupFieldName; הכרטיס יוצר גיבוי רק כשהוא עצמו מקובץ
  readonly groupName = computed(() => {
   const d = this.detail();
   if (d?.groupFieldName) return d.groupFieldLabel || d.groupFieldName;
@@ -152,14 +129,12 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   return '';
 });
 
- // טבלת הקבוצות מוצגת רק כשיש שדה קיבוץ — בהיעדרו אינה מוצגת כלל
  readonly hasGrouping = computed(() => this.groupName() !== '');
   readonly columns = computed(() =>
     (this.detail()?.columns ?? []).map(c => ({ key: c.fieldName, label: c.label, dataType: c.dataType }))
   );
   readonly totalRecords = computed(() => this.detail()?.totalRecords ?? 0);
   readonly totalValue = computed(() => this.detail()?.totalValue ?? null);
-  // COUNT מזוהה לפי סוג החישוב עצמו (calcType); SignType נשמר כגיבוי בלבד
   readonly isCount = computed(() => {
     const d = this.detail();
     const calc = (d?.calcType ?? d?.signType ?? '').trim().toUpperCase();
@@ -176,7 +151,6 @@ readonly summary = computed(() => {
   ];
 });
 
-  // חיפוש רק על העמודות המותרות להצגה
   readonly filteredRecords = computed(() => {
     const q = this.search().trim().toLowerCase();
     const rows = this.detail()?.records ?? [];
@@ -240,7 +214,6 @@ readonly summary = computed(() => {
     this.pageIndex.set(i);
   }
 
- // עשרוניות מוצגות רק כשהערך אינו שלם (3.00 → 3, 1250.5 → 1,250.5)
  formatCurrency(v: number | null | undefined, decimals = 2): string {
   if (v == null) return '—';
   const hasFraction = !Number.isInteger(v);
@@ -262,14 +235,21 @@ readonly summary = computed(() => {
 
   close(): void { this.closed.emit(); }
 
+  // ---- יצירת משימה ----
+  openCreateTask(): void {
+    this.showCreateTask.set(true);
+  }
+
+  onTaskCreated(): void {
+    this.showCreateTask.set(false);
+  }
+
   retry(): void {
     if (!this._metricKey()) return;
-    // כשיש כבר פירוט — הכשל היה בטעינת הרשומות, ולכן מרעננים אותן בלבד
     const rowsOnly = this.detail() !== null;
     this.load(this._metricKey(), this.selectedGroup(), false, rowsOnly);
   }
 
-  /** ייצוא בצד השרת — לפי הסינון הפעיל; כשל מציג שגיאה בלי לסגור את החלון */
   exportCsv(): void {
     if (this.exporting() || this.loading()) return;
     this.exporting.set(true);

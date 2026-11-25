@@ -73,6 +73,41 @@ public class UserDisplaySettingsController(IMediator mediator, IUser currentUser
         return NoContent();
     }
 
+    /// <summary>סעיף 7.3.2 / 7.3.5 — התצוגה המהירה השמורה של המשתמש.</summary>
+    [HttpGet("last-task-view")]
+    public async Task<ActionResult<LastTaskViewDto>> GetLastTaskView(CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(currentUser.Id))
+        {
+            return Unauthorized();
+        }
+
+        return Ok(await mediator.Send(new GetLastTaskViewQuery(currentUser.Id!), ct));
+    }
+
+    /// <summary>סעיף 7.3.2 / 7.3.5 — שמירת התצוגה המהירה בזמן החלפתה.</summary>
+    [HttpPut("last-task-view")]
+    public async Task<IActionResult> PutLastTaskView(
+        [FromBody] SaveLastTaskViewRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(currentUser.Id))
+        {
+            return Unauthorized();
+        }
+
+        if (!UserDisplaySettings.IsValidTaskView(request.View))
+        {
+            ModelState.AddModelError(
+                nameof(request.View),
+                "התצוגה חייבת להיות אחת מ: ALL, MY_TASKS, TEAM, OVERDUE.");
+            return ValidationProblem(ModelState);
+        }
+
+        await mediator.Send(new UpdateLastTaskViewCommand(currentUser.Id!, request.View), ct);
+        return NoContent();
+    }
+
     [HttpGet("metrics")]
     public async Task<ActionResult<MetricSettingsDto>> GetMetrics(CancellationToken ct)
     {
@@ -136,3 +171,5 @@ public record UserDisplayPeriodDto(int PeriodDays);
 public record SaveDisplayPeriodRequest(int Days);
 
 public record SaveMetricSettingsRequest(IReadOnlyList<MetricSettingsItemDto> Items);
+
+public record SaveLastTaskViewRequest(string View);
