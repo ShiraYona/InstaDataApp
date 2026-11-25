@@ -527,3 +527,90 @@ p-button.actionButton {
   background: transparent;
   color: #b4bcc7;
 }
+
+/* ---------- פאנל הבחירה (p-select / p-multiSelect) בדיאלוג "נתון חדש" ----------
+   הפאנל מרונדר *בתוך* ה-p-select (בלי appendTo), ולכן הוא יושב בתוך הדיאלוג
+   ומיקומו נקבע במיקום יחסי (relativePosition) — הוא לא יכול לצאת מגבולותיו. */
+/* סדר המחלקות בסלקטור חשוב: PrimeNG מרנדר [ngClass]="p-select-overlay p-component"
+   *אחרי* [class]=panelStyleClass, ולכן המחלקה שלנו מגיעה ראשונה בפועל —
+   class="demo-select-panel p-select-overlay p-component". סלקטור שמתחיל ב-.p-select-overlay
+   לא יתאים לעולם; לכן הסלקטור מתחיל ב-.demo-select-panel ומוסיף את מחלקות הפאנל שלו. */
+/* הרוחב: הפאנל נפתח ברוחב השדה שלו. ה-theme מצהיר
+   `.p-select .p-select-overlay { min-width: 100% }`, ולכן כאן הרוחב כבר לא
+   מתפרש מול העמוד אלא מול השדה — אבל מחזיקים את min-width: 0 כדי שהרוחב
+   ייקבע לפי ה-min-width ש-PrimeNG כותב בשורה, ולא לפי 100% עיוור. */
+.demo-select-panel.p-select-overlay,
+.demo-select-panel.p-multiselect-overlay {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid #e2e7ef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 32px #06102c1f;
+  overflow: hidden;
+  height: auto;
+}
+
+/* הרשימה עצמה נגללת בתוך הפאנל, ולא נפתחת כלפי מטה בלי גבול */
+.demo-select-panel.p-select-overlay .p-select-list-container,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-list-container {
+  padding: 0;
+  max-height: min(320px, calc(100vh - 120px));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.demo-select-panel.p-select-overlay .p-select-list,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-list {
+  padding: 0;
+  margin: 0;
+  gap: 0;
+}
+
+.demo-select-panel.p-select-overlay .p-select-option,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: right;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  gap: 10px;
+  color: #223b5a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-select-panel.p-select-overlay .p-select-option.p-select-option-selected,
+.demo-select-panel.p-select-overlay .p-select-option.p-select-option-selected.p-focus,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-option.p-multiselect-option-selected {
+  background: #eaf1fb;
+  color: #2f5d9e;
+  font-weight: 700;
+}
+
+.demo-select-panel.p-select-overlay .p-select-option:not(.p-select-option-selected):not(.p-disabled).p-focus,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-option:not(.p-multiselect-option-selected):not(.p-disabled):hover {
+  background: #f3f6fb;
+  color: #1a2233;
+}
+
+.demo-select-panel.p-select-overlay .p-select-option-check-icon,
+.demo-select-panel.p-select-overlay .p-select-option-blank-icon,
+.demo-select-panel.p-multiselect-overlay .p-multiselect-option .p-checkbox {
+  margin-inline-start: 0;
+  margin-inline-end: 0;
+  flex-shrink: 0;
+}
+
+/* הכותרת העליונה של ה-multiSelect (סינון) */
+.demo-select-panel.p-multiselect-overlay .p-multiselect-header {
+  padding: 6px 8px;
+  border-bottom: 1px solid #eef2f8;
+  background: #fff;
+}
