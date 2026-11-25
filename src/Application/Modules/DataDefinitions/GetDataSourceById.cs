@@ -39,6 +39,7 @@ public class GetDataSourceByIdQueryHandler : IRequestHandler<GetDataSourceByIdQu
                         DataType = f.DataType,
                         IsSummable = f.IsSummable,
                         IsGroupable = f.IsGroupable,
+                        IsVisible = f.IsVisible,
                         IsFilterable = f.IsFilterable,
                         FilterInputType = f.FilterInputType,
                         ValueSource = f.ValueSource,

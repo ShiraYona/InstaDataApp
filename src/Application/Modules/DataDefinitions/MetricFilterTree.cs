@@ -58,7 +58,7 @@ public static class MetricFilterTree
         return normalized;
     }
 
-    public static async Task<List<FilterOperatorCode>> LoadOperatorsAsync(
+    private static async Task<List<FilterOperatorCode>> LoadOperatorsAsync(
         IApplicationDbContext context,
         CancellationToken cancellationToken) =>
         await context.FilterOperators

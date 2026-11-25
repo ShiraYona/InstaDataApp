@@ -58,6 +58,9 @@ export type DateRangeMode = 'period' | 'range';
 
 const DASHBOARD_PERIOD = 'DASHBOARD';
 
+/** התווית של "לפי מסנן הלוח" — הערך DASHBOARD נשמר במסד כמו שהוא, רק התצוגה משתנה */
+const DASHBOARD_PERIOD_LABEL = 'טווח תאריכים מהטבלה';
+
 const LEGACY_LOOKUP_LABELS: Record<string, string> = {
   MONTH: 'חודש נוכחי',
   QUARTER: 'רבעון נוכחי',
@@ -236,6 +239,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     return code === CALCULATION_SUM;
   }
 
+  /** המזהה של סוג החישוב SUM מתוך הרשימה — null כשהרשימה טרם נטענה */
+  private sumCalculationTypeId(): CalculationTypeId | null {
+    const option = this.calculationTypeOptions.find(item => item.code === CALCULATION_SUM);
+    return option ? Number(option.value) : null;
+  }
+
   /** הקוד הקנוני (COUNT / SUM / DIRECT) של סוג החישוב שנבחר */
   private calculationTypeCode(calculationTypeId: CalculationTypeId | null): string | null {
     if (calculationTypeId === null) {
@@ -370,9 +379,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
 
   get periodOptions(): LookupOption[] {
     // "לפי מסנן הלוח" נגזר משדה התאריך של המקור — בלי שדה תאריך אין לו משמעות
-    const options = this.isDateSource
+    const options = (this.isDateSource
       ? this.rangeOptions
-      : this.rangeOptions.filter(option => option.value !== DASHBOARD_PERIOD);
+      : this.rangeOptions.filter(option => option.value !== DASHBOARD_PERIOD)
+    ).map(option => option.value === DASHBOARD_PERIOD
+      ? { ...option, label: DASHBOARD_PERIOD_LABEL }
+      : option);
     const current = this.form.controls.dateRangeType.value;
 
     // לפני שהרשימה נטענה — אין מה להציג; ברירת המחדל תיבחר ברגע שהרשימה תגיע
@@ -495,7 +507,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
 
   /** התווית של תקופת החישוב שנבחרה — לתצוגה בתוך השדה */
   get dateRangeLabel(): string {
-    return this.labelOf(this.rangeOptions, this.form.controls.dateRangeType.value);
+    const value = this.form.controls.dateRangeType.value;
+    return value === DASHBOARD_PERIOD
+      ? DASHBOARD_PERIOD_LABEL
+      : this.labelOf(this.rangeOptions, value);
   }
 
   get cardIconLabel(): string {
@@ -785,6 +800,24 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     );
   }
 
+  /**
+   * החזרת סוג החישוב השמור, אחרי שסוג החישוב נקבע סופית (לפי הרשימה ולפי המקור).
+   * חובה אחרי כל applyCalculationType בקליטת נתון קיים: אם ה-SUM קיים ברשימה,
+   * applyCalculationType מנקה את שדה הסיכום — והערך השמור חייב לחזור.
+   * רק SUM עם ערך שמור מחייב שדה סיכום; כל סוג אחר משאיר את השדה ריק.
+   */
+  private restoreStoredSumField(typeId: CalculationTypeId | null, storedSumFieldId: number | null | undefined): void {
+    if (storedSumFieldId == null || !this.isSumCalculationType(typeId)) {
+      return;
+    }
+
+    // הסיכום חייב להיות שדה של המקור שנבחר — ערך שאינו ברשימה אינו מוצג
+    const exists = (this.selectedSource?.fields ?? []).some(field => field.fieldId === storedSumFieldId);
+    if (exists) {
+      this.form.controls.sumFieldId.setValue(storedSumFieldId, { emitEvent: false });
+    }
+  }
+
 
   
   private applyDefaultsAfterSourceSelected(source: DataSource): void {
@@ -898,7 +931,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     // הדרישה לסיכום נקבעת לפי סוג החישוב: רק SUM במקור שורות דורש שדה סיכום.
     // כל עוד רשימת סוגי החישוב לא נטענה אין לדעת את הקוד — לא מנקים את הערך השמור
     const typesLoaded = this.calculationTypeOptions.length > 0;
-    if (this.isRowsSource && this.isSumCalculationType(typeId)) {
+    // SUM מוגדר גם כשרשימת הסוגים טרם הגיעה — לפי ההשוואה למזהה של SUM, לא לפי הקוד
+    const isSum = this.isRowsSource && !typesLoaded
+      ? typeId !== null && typeId === this.sumCalculationTypeId()
+      : this.isSumCalculationType(typeId);
+
+    if (isSum) {
       sumControl.setValidators([Validators.required]);
     } else if (typesLoaded) {
       // הסתרת הסיכום — מנקים גם את הערך כדי שלא יישמר שדה מוסתר.
@@ -1093,8 +1131,15 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     this.filterRoot = toFilterRoot(edit.filters ?? null);
     this.ensureFilterValueOptions();
 
-    // רכיבי ה-checkbox נקראים מהמערך, ולכן אין צורך בעדכון נוסף
+    // כללי התלות (דרישת סיכום, נעילת שדות) — לפי סוג החישוב שנשמר.
+    // applyCalculationType מנקה שדה סיכום שאינו SUM, ולכן הוא נקרא מיד אחריה:
+    // השדה מוחזר רק כשה-SUM מאושר ברשימה. לפני שהרשימה נטענת — הערך נשאר כפי שנטען
     this.applyCalculationType(this.form.controls.calculationTypeId.value);
+    if (this.calculationTypeOptions.length > 0) {
+      this.restoreStoredSumField(
+        this.form.controls.calculationTypeId.value,
+        edit.sumFieldId ?? null);
+    }
     this.pendingEditMetric = null;
   }
 
@@ -1238,10 +1283,21 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
    */
   filterOperatorOptions(condition: FilterCondition): FilterOperator[] {
     const field = this.filterFieldOf(condition.fieldId);
-    return this.filterOperators.filter(operator =>
+    const allowed = this.filterOperators.filter(operator =>
       NULL_OPERATORS.includes((operator.code ?? '').toUpperCase())
         ? field?.isNullable === true
         : true);
+
+    // יש לתנאי אופרטור והוא אינו בין הפעילים — רשומה סינתטית כדי שה-select
+    // יציג אותו ולא ייפתח ריק. הבחירה מסומנת ב-select בדיוק כפי שהיא, ואינה מנוקה
+    const current = this.operatorOptionOf(condition.operator);
+    if (!current) {
+      return allowed;
+    }
+
+    // הרשומה הסינתטית מוצגת בסוף — אחרי כל הפעילים, ובגלל אובייקט נפרד
+    // גם כשהקוד קיים ברשימה אבל הוסתר מהתנאי הזה (למשל "ריק" לשדה שאינו nullable)
+    return [...allowed, current];
   }
 
   /** בחירת אופרטור — ערך נשמר רק כשהאופרטור מחייב ערך, ובצורתו המתאימה */
@@ -1368,12 +1424,29 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
 
   trackFilterNode = (_index: number, node: FilterNode): number => node.id;
 
-  private filterOperatorOf(condition: FilterCondition): FilterOperator | null {
-    const code = (condition.operator ?? '').toUpperCase();
-    if (!code) {
+  /**
+   * האופרטור של התנאי כפי שהוא מוצג ב-select.
+   * קודם הרשימה הפעילה; ואם הקוד השמור אינו בה — רשומה סינתטית עם הקוד עצמו כתווית.
+   */
+  private operatorOptionOf(code: string | null | undefined): FilterOperator | null {
+    const normalized = (code ?? '').trim();
+    if (!normalized) {
       return null;
     }
-    return this.filterOperators.find(operator => (operator.code ?? '').toUpperCase() === code) ?? null;
+
+    return this.filterOperators.find(operator =>
+        (operator.code ?? '').toUpperCase() === normalized.toUpperCase())
+      ?? {
+        code: normalized,
+        label: normalized,
+        needsValue: true,
+        isMultiValue: MULTI_VALUE_OPERATORS.includes(normalized.toUpperCase())
+      };
+  }
+
+  private filterOperatorOf(condition: FilterCondition): FilterOperator | null {
+    // אותה רשומה שהרשימה מציגה — כדי שהתנאי יוצג ולא יישאר "ריק" בגלל קוד שאינו פעיל
+    return this.operatorOptionOf(condition.operator);
   }
 
   /** טוען ערכי בורר לשדה רשימה — פעם אחת לכל שדה, ובשקט כשהטעינה נכשלה */
@@ -1679,7 +1752,8 @@ function collectFilterConditions(node: FilterNode | null): FilterCondition[] {
 /**
  * עץ הסינון השמור (מטבלאות הסינון) מומר לעץ העורך:
  * כל צומת מקבל מזהה מקומי חדש, והאופרטור נשמר בקוד הקנוני שלו.
- * תנאי בלי שדה מושלך — אין לו משמעות בעורך, וגם השרת לא ישמור אותו.
+ * תנאי בלי שדה או בלי אופרטור מושלך — עורך בלי אופרטור אינו תנאי תקף,
+ * והשרת ממילא מתעלם ממנו, ולכן הסתרתו הייתה מונעת מהמשתמש לראות שהתנאי חסר.
  */
 function toFilterRoot(node: MetricFilterNodeDto | null): FilterGroup | null {
   if (node === null || (node.kind ?? 'group') !== 'group') {
@@ -1714,11 +1788,18 @@ function toFilterCondition(node: MetricFilterNodeDto): FilterCondition | null {
     return null;
   }
 
+  // תנאי שנשמר בלי אופרטור — אינו תנאי שאפשר להציג: העורך מחייב אופרטור,
+  // והשרת דוחה תנאי כזה בשמירה. אין לו מה להראות, ולכן הוא מושלך בקריאה
+  const operator = (node.operatorCode ?? '').trim();
+  if (operator.length === 0) {
+    return null;
+  }
+
   return {
     kind: 'condition',
     id: newFilterId(),
     fieldId: node.fieldId,
-    operator: node.operatorCode ?? '',
+    operator,
     value: node.value ?? null,
     values: node.values ? [...node.values] : []
   };

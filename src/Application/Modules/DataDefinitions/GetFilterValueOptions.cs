@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.RegularExpressions;
 using InstaDataApp.Application.Common.Interfaces;
+using InstaDataApp.Domain.Entities;
 
 namespace InstaDataApp.Application.Modules.DataDefinitions;
 

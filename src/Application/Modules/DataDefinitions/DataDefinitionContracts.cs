@@ -70,6 +70,7 @@ public class DataSourceFieldDto
     public string DataType { get; init; } = string.Empty;
     public bool IsSummable { get; init; }
     public bool IsGroupable { get; init; }
+    public bool IsVisible { get; init; }
     public bool IsFilterable { get; init; }
     public string? FilterInputType { get; init; }
     public string? ValueSource { get; init; }
