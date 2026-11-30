@@ -26,21 +26,21 @@
   -webkit-backdrop-filter: blur(4px);
 }
 
-// הרוחב קבוע ולא נגזר מהתוכן: הדיאלוג לא מתכווץ ולא מתרחב
-// כשמחליפים מקור נתונים ומספר השדות משתנה (grid: max-content היה עושה זאת).
-// width ולא max-width — כדי שרוחב התוכן לא יקבע את הגודל.
 .new-data-dialog.p-dialog {
   background: #fff;
   border: 0;
   border-radius: 14px;
-  width: min(920px, calc(100vw - 32px));
+  // 1100px ולא 920px: שורת הסינון בנויה 4 עמודות, ושדה "בחירה מרשימה"
+  // נחתך ב-920px. calc מגן על מסכים צרים.
+  width: min(1100px, calc(100vw - 32px));
   max-width: none;
   margin: 16px auto;
-  max-height: calc(100vh - 32px);
+  overflow: hidden;          // במקום visible
+  box-shadow: 0 20px 70px #06102c66;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 20px 70px #06102c66;
+  max-height: 90vh;
+  max-height: min(90vh, calc(100vh - 32px));
 
   .p-dialog-header {
     padding: 0;
@@ -51,21 +51,21 @@
   .p-dialog-content {
     padding: 0;
     background: #fff;
+    overflow: hidden;        // הגלילה עוברת ל-.modal-body
     border-radius: 14px;
+    display: flex;
+    flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    // הרוחב נשאר קבוע גם כשאין מקום לגלילה אנכית — אחרת הופעת פס הגלילה
-    // הייתה מקטינה את התוכן ומזיזה את השדות
-    scrollbar-gutter: stable both-edges;
-    overflow-y: auto;
     overflow-x: hidden;
-    scroll-padding-bottom: 8px;
   }
 
   .p-dialog-close-button {
     display: none;
   }
 }
+
+
 
 .modal-head {
   // flex ולא grid: הכפתור נצמד לקצה שמאל פיזי, גם כש-direction יורש RTL
@@ -78,9 +78,10 @@
   padding-left: 62px;
   background: #fff;
   border-bottom: 1px solid #e7edf5;
-
-  position: sticky;
-  top: 0;
+  // relative ולא sticky: הכותרת יושבת מחוץ ל-.modal-body שגולל,
+  // והיא משמשת עוגן לכפתור ה-X שממוקם absolute
+  position: relative;
+  flex-shrink: 0;
   z-index: 1;
 
   &.headHidden {
@@ -120,11 +121,16 @@
   }
 }
 
-// --- .modalbody ---
 .modal-body {
-  padding: 18px 20px 20px;
+  padding: 22px 24px 26px;
   width: 100%;
   box-sizing: border-box;
+  overflow-y: auto;          // ← זה שגולל עכשיו
+  min-height: 0;
+  flex: 1 1 auto;
+  // הרזרבה לפס הגלילה יושבת כאן — על האלמנט שגולל בפועל,
+  // כדי שהתוכן לא יזוז כשהפס מופיע ונעלם
+  scrollbar-gutter: stable;
 }
 
 .modal-body .formgrid {

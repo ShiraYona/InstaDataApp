@@ -7,23 +7,24 @@ public class MetricDraftDto
     public int SourceId { get; set; }
 
     public int CalculationTypeId { get; set; }
+
     public int? SumFieldId { get; set; }
+
     public int? GroupFieldId { get; set; }
 
     public string? DateRangeType { get; set; } = MetricConstants.DateRangeDashboard;
 
-
     public int? DateFieldId { get; set; }
-
 
     public int? DateFromFieldId { get; set; }
 
     public int? DateToFieldId { get; set; }
 
     public string? IconCode { get; set; }
-    public List<int> DetailFieldIds { get; set; } = new();
-    public bool DisplayInDashboard { get; set; } = true;
 
+    public List<int> DetailFieldIds { get; set; } = new();
+
+    public bool DisplayInDashboard { get; set; } = true;
 
     public MetricFilterNodeDto? Filters { get; set; }
 }
@@ -54,12 +55,15 @@ public class LookupOptionDto
     public string Value { get; init; } = string.Empty;
 
     public string Label { get; init; } = string.Empty;
+
     public string? Icon { get; init; }
+    public bool IsSum { get; init; }
 
     public string? Code { get; init; }
 
     public bool RequiresSumField { get; init; }
 }
+
 public class DataSourceFieldDto
 {
     public int FieldId { get; init; }

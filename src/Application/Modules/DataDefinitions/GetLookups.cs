@@ -2,11 +2,6 @@
 
 namespace InstaDataApp.Application.Modules.DataDefinitions;
 
-/// <summary>
-/// סמלי הכרטיס — נקראים מ-CTRL_ICON (ID / Value / IconClass).
-/// ה-IconClass הוא האייקון וגם מה שנשמר ב-CTRL_Metrics.IconCode;
-/// ה-Value הוא המילה המוצגת לצידו.
-/// </summary>
 public record GetCardIconsQuery : IRequest<List<LookupOptionDto>>;
 
 public class GetCardIconsQueryHandler : IRequestHandler<GetCardIconsQuery, List<LookupOptionDto>>
@@ -95,9 +90,13 @@ public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTyp
 
 public static class CalculationTypeMap
 {
-
-    public static string ToCode(Domain.Entities.CtrlCalculationType type)
+    public static string ToCode(Domain.Entities.CtrlCalculationType? type)
     {
+        if (type is null)
+        {
+            return MetricConstants.CalculationDirect;
+        }
+
         var fromValue = Normalize(type.Value);
         if (fromValue is not null)
         {

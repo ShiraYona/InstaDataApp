@@ -14,9 +14,10 @@
       }
     </div>
 
-    @if (hasGrouping()) {
+    <!-- @if (hasGrouping()) { -->    @if (hasGrouping() && !noData()) {
+
       <div class="panel">
-        <h2>חלוקה לפי {{ groupName() }}
+        <h2>חלוקה לפי מערכת
           @if (selectedGroup()) {
             <button type="button" class="btn light sm" (click)="clearGroup()">ניקוי סינון קבוצתי</button>
           }
@@ -25,7 +26,8 @@
           <table>
             <thead>
               <tr>
-                <th>{{ groupName() }}</th>
+                <!-- בעמודה הראשונה תמיד "מערכת": גם כששדה הקיבוץ שהוגדר הוא אחר -->
+                <th>מערכת</th>
                 <!-- בעמודת "מספר רשומות" ובעמודה המחושבת — אין מה להציג ב-COUNT (שניהם אותו ערך) -->
                 @if (!isCount()) {
                   <th>מספר רשומות</th>
@@ -60,6 +62,11 @@
       </div>
     }
 
+    @if (noData()) {
+      <div class="panel">
+        <p class="note empty-cell">לא נמצאו נתונים להצגה עבור הנתון שנבחר בתקופה המבוקשת</p>
+      </div>
+    } @else {
     <div class="panel">
       <div class="sectionhead">
         <h2>רשומות הנתון</h2>
@@ -120,5 +127,6 @@
         }
       }
     </div>
+    }
   </div>
 </div>

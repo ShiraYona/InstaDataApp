@@ -1,15 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewEncapsulation, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject,
+         AfterViewChecked, ElementRef, ViewChild, ViewEncapsulation } from '@angular/core';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
-import { InputTextModule } from 'primeng/inputtext';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 import { Subscription } from 'rxjs';
 import {
+  CalculationTypeChoice,
   CalculationTypeId,
   DataSource,
   DataSourceField,
@@ -20,11 +21,14 @@ import {
   FilterOperator,
   FilterValueOption,
   LookupOption,
-  MetricDraft
+  MetricDraft,
+  PreviewResult
 } from '../shared/models/data-definition.model';
 import { DataDefinitionService } from '../shared/services/data-definition.service';
 import { NotificationService } from '../shared/services/notification.service';
 import { MetricFilterNodeDto, MetricListItemDto } from '../web-api-client';
+import { PreviewCubeComponent } from '../preview-cube/preview-cube.component';
+import { MetricCard } from '../shared/models/controlPanel/MetricCard';
 
 const DEFAULT_DETAIL_FIELD_COUNT = 3;
 
@@ -50,9 +54,18 @@ const CALCULATION_DIRECT = 'DIRECT';
 const CALCULATION_SUM = 'SUM';
 const CALCULATION_COUNT = 'COUNT';
 
+/** סוג המקור (CTRL_DataSources.SourceType) */
+const SOURCE_TYPE_PROCEDURE = 'PROCEDURE';
+
+/** סוג הפלט של המקור (CTRL_DataSources.OutputType) */
 const OUTPUT_TYPE_ROWS = 'ROWS';
 
-const SOURCE_TYPE_PROCEDURE = 'PROCEDURE';
+function isSumCalculationType(calculationTypeId: CalculationTypeId | null, options: LookupOption[]): boolean {
+  if (calculationTypeId === null) {
+    return false;
+  }
+  return options.find(option => Number(option.value) === calculationTypeId)?.isSum ?? false;
+}
 
 export type DateRangeMode = 'period' | 'range';
 
@@ -102,22 +115,27 @@ type FormFieldName =
     FormsModule,
     DialogModule,
     ButtonModule,
-    InputTextModule,
     SelectModule,
     MultiSelectModule,
     DatePickerModule,
-    TooltipModule
+    TooltipModule,
+    PreviewCubeComponent
   ],
   templateUrl: './adding-new-data-entry.component.html',
   styleUrl: './adding-new-data-entry.component.scss',
   encapsulation: ViewEncapsulation.None
 })
-export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
+export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterViewChecked {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(DataDefinitionService);
   private readonly notifications = inject(NotificationService);
   private readonly subscriptions = new Subscription();
 
+  private shouldScrollToPreview = false;
+
+  @ViewChild('previewSection') private previewSection?: ElementRef<HTMLElement>;
+
+  private previewSignature: string | null = null;
 
   @Input() visible = false;
   @Output() visibleChange = new EventEmitter<boolean>();
@@ -139,7 +157,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
 
   saving = false;
 
- 
+  previewResult: PreviewResult | null = null;
+
+  previewing = false;
+
   dateRangeMode: DateRangeMode = 'period';
 
   readonly rangeModeOptions: Array<{ value: DateRangeMode; label: string }> = [
@@ -166,7 +187,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
   /** אופרטורי הסינון — נטענים מ-CTRL_FilterOperators */
   filterOperators: FilterOperator[] = [];
 
-  /** עץ תנאי הסינון בעריכת הטופס — null כשאין תנאים */
   filterRoot: FilterGroup | null = null;
 
   /**
@@ -212,6 +232,83 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
   get isEditing(): boolean {
     return this.editingMetricId !== null;
   }
+  /** הסתרת התצוגה המקדימה — מחזיר את הדיאלוג למצב "לפני לחיצה" */
+  clearPreview(): void {
+    this.previewResult = null;
+    this.previewSignature = null;
+  }
+
+  /** ההגדרות שמהן נבנית התצוגה — שינוי באחת מהן מייתר תצוגה קיימת */
+  private buildPreviewSignature(): string {
+    const v = this.form.getRawValue();
+    return JSON.stringify([
+      v.name,
+      v.sourceId,
+      v.iconCode,
+      v.cardSourceId,
+      v.dateRangeType,
+      v.dateFromFieldId,
+      v.dateToFieldId,
+      v.calculationTypeId,
+      v.sumFieldId,
+      v.groupFieldId,
+      v.detailFieldIds,
+      v.displayInDashboard,
+      this.dateRangeMode,
+      this.filterRoot
+    ]);
+  }
+
+  /** שדה בטופס השתנה — תצוגה שהופקה מהגדרות אחרות אינה עדכנית */
+  private watchPreviewInvalidation(): void {
+    this.subscriptions.add(
+      this.form.valueChanges.subscribe(() => {
+        if (this.previewResult !== null && this.previewSignature !== this.buildPreviewSignature()) {
+          this.clearPreview();
+        }
+      })
+    );
+  }
+
+  /**
+   * תצוגה מקדימה — שולח את ההגדרות הנוכחיות לשרת ומציג את התוצאה.
+   * אינה דורשת טופס תקין: תנאי סינון חסרים נשמטים, כמו בשמירה.
+   */
+  preview(): void {
+    if (this.isRangeModeInvalid) {
+      this.form.controls.dateFromFieldId.markAsTouched();
+      this.form.controls.dateToFieldId.markAsTouched();
+      this.notifications.error(DATE_RANGE_REQUIRED_MESSAGE);
+      return;
+    }
+
+    this.shouldScrollToPreview = true;
+    this.previewing = true;
+    this.subscriptions.add(
+      this.service.preview(this.buildDraft()).subscribe({
+        next: result => {
+          this.previewing = false;
+          this.previewResult = result;
+          // החתימה נרשמת אחרי שחזרה התשובה — שינוי שיקרה בינתיים יציג תצוגה לא עדכנית
+          this.previewSignature = this.buildPreviewSignature();
+        },
+        error: (error: unknown) => {
+          this.previewing = false;
+          this.previewResult = null;
+          this.notifications.errorFromServer(error, 'הפקת התצוגה המקדימה נכשלה');
+        }
+      })
+    );
+  }
+
+  /** גלילת הדיאלוג אל הקובייה — אחרי שהתצוגה המקדימה נוספה ל-DOM */
+  ngAfterViewChecked(): void {
+    if (!this.shouldScrollToPreview || !this.previewSection) {
+      return;
+    }
+    this.shouldScrollToPreview = false;
+    this.previewSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   /** כותרת הדיאלוג — משתנה לפי המצב */
   get dialogTitle(): string {
@@ -230,13 +327,26 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
   }
 
   get isSummaryVisible(): boolean {
-    return this.isSumCalculationType(this.form.controls.calculationTypeId.value);
+    return this.isSumCalculationType(this.toCalculationTypeId(this.form.controls.calculationTypeId.value));
   }
 
-  /** האם הבחירה הנוכחית של סוג החישוב היא SUM — לפי הקוד מהקטלוג, לא לפי התווית */
+  /**
+   * האם הבחירה הנוכחית של סוג החישוב היא SUM — לפי הקוד מהקטלוג, לא לפי התווית.
+   * לפני שהרשימה נטענת אין קוד; אז נעזרים במזהה השמור (pendingEditMetric),
+   * אחרת שדה הסיכום היה נעלם בעריכה עד סוף טעינת הרשימה.
+   */
   private isSumCalculationType(calculationTypeId: CalculationTypeId | null): boolean {
     const code = this.calculationTypeCode(calculationTypeId);
-    return code === CALCULATION_SUM;
+    if (code !== null) {
+      return code === CALCULATION_SUM;
+    }
+
+    // הרשימה ריקה — אין קוד. מזהים לפי הערך השמור בלבד
+    const stored = this.pendingEditMetric?.calculationTypeId ?? null;
+    return stored !== null
+      && calculationTypeId !== null
+      && Number(stored) === calculationTypeId
+      && this.codeFromLabel(this.pendingEditMetric?.calculationType) === CALCULATION_SUM;
   }
 
   /** המזהה של סוג החישוב SUM מתוך הרשימה — null כשהרשימה טרם נטענה */
@@ -263,12 +373,24 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
    * מקור פרוצדורה — אין בחירת סוג חישוב בטופס: DIRECT נשמר מאחורי הקלעים.
    * מקור טבלה — הבחירה מוגבלת ל-SUM / COUNT.
    */
-  get calculationTypeChoices(): LookupOption[] {
+  get calculationTypeChoices(): CalculationTypeChoice[] {
     const current = this.form.controls.calculationTypeId.value;
-    return this.calculationTypeOptions.filter(option =>
+    const choices = this.calculationTypeOptions.filter(option =>
       option.code === CALCULATION_COUNT
       || option.code === CALCULATION_SUM
       || Number(option.value) === current);
+
+    if (choices.length > 0 || current === null) {
+      return choices.map(option => ({ ...option, value: Number(option.value) }));
+    }
+
+    // הרשימה מהשרת טרם הגיעה (או שהערך אינו בה) — הערך השמור מוצג
+    // כאופציה זמנית, כדי שהשדה לא ייפתח ריק. עם הגעת הרשימה הוא מוחלף.
+    const label = this.labelOf(this.calculationTypeOptions, String(current))
+      || (this.pendingEditMetric?.calculationType ?? '');
+    const code = this.calculationTypeCode(current) ?? this.codeFromLabel(label) ?? CALCULATION_DIRECT;
+
+    return [{ value: current, label: label || String(current), code }];
   }
 
   /** האם להציג את שדה "סוג חישוב" — מקור טבלה בלבד (פרוצדורה: DIRECT מאחורי הקלעים) */
@@ -375,6 +497,18 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
       return this.isRangeFieldsInvalid;
     }
     return !this.form.controls.dateRangeType.value;
+  }
+
+  /** האם לחצן "תצוגה מקדימה" פעיל — רק כשכל השדות המסומנים ב-* מלאים */
+  get isPreviewEnabled(): boolean {
+    const c = this.form.controls;
+    const requiredFilled =
+      c.name.valid &&
+      c.sourceId.valid &&
+      (!this.isCalculationTypeVisible || c.calculationTypeId.valid) &&
+      (!this.isSummaryVisible || c.sumFieldId.valid);
+
+    return requiredFilled && !this.isRangeModeInvalid;
   }
 
   get periodOptions(): LookupOption[] {
@@ -495,6 +629,33 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     return this.isRowsSource && this.hasGroupableFields;
   }
 
+  /** שם הנתון כפי שהוזן — לתצוגה המקדימה */
+  get draftName(): string {
+    return this.form.controls.name.value.trim();
+  }
+
+  /** כרטיס התצוגה המקדימה — בנוי מערכי הטופס */
+  get previewCard(): MetricCard {
+    const icon = this.cardIcons.find(o => o.value === this.form.controls.cardSourceId.value)?.icon ?? '';
+    const typeId = this.form.controls.calculationTypeId.value;
+
+    return {
+      key: 'preview',
+      title: this.draftName || 'ללא שם',
+      icon,
+      value: String(this.previewResult?.total ?? 0),
+      source: this.selectedSource?.label ?? '',
+      // אותו זיהוי SUM של buildDraft — כדי שלא יהיו שני כללים שונים
+      calcType: isSumCalculationType(typeId, this.calculationTypeOptions) ? 'SUM' : 'COUNT',
+      // הסימן מהתווית של סוג החישוב: "סכימת ערכי שדה (SUM  )" → לא מספיק.
+      // הכי בטוח — לפי המצב, כמו שדה sumField
+      signType: isSumCalculationType(typeId, this.calculationTypeOptions) ? '₪' : '',
+      hasComparison: false,
+      status: 'ok',
+      updated: true
+    };
+  }
+
   /** תווית עברית לשורה שנבחרה ברשימה נפתחת (הערך עצמו נשמר כמו שהוא) */
   labelOf(options: LookupOption[], code: string | null): string {
     if (code == null) {
@@ -587,6 +748,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     this.watchSourceChanges();
     this.watchCardSourceChanges();
     this.watchCalculationTypeChanges();
+    this.watchPreviewInvalidation();
     // טעינת המקורות קובעת את ברירת המחדל של "מקור נתונים" — אחרי שהמנוי כבר קיים
     this.loadSources();
   }
@@ -596,6 +758,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     if (changes['visible']?.currentValue === true) {
       this.resetForm();
       this.startMode(this.metric);
+    } else if (changes['visible']?.currentValue === false) {
+      // סגירת הדיאלוג — התצוגה המקדימה אינה נשמרת לפתיחה הבאה
+      this.clearPreview();
     } else if (changes['metric']) {
       // הנתון שנערך הוחלף בזמן שהדיאלוג פתוח — ממלאים מחדש
       this.setEditingMetric(this.metric);
@@ -735,11 +900,36 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
   }
 
   private selectDefaultSource(): void {
+    // בעריכה המקור נקבע מ-tryApplyEditValues; בחירת ברירת מחדל כאן הייתה
+    // דורסת את המקור השמור אם הרשימות חוזרות בסדר אחר
+    if (this.pendingEditMetric !== null) {
+      return;
+    }
     if (this.sources.length === 0 || this.form.controls.sourceId.value !== null) {
       return;
     }
     // הערך נשמר כמחרוזת כמו שהוא — p-select משווה אותו ל-optionValue של השורה
     this.form.controls.sourceId.setValue(this.sources[0].value);
+  }
+
+  /**
+   * טוען את שדות המקור כשהערך בטופס זהה למזהה המבוקש, ולכן valueChanges לא ירה.
+   * בלי זה selectedSource נשאר null והשדות התלויים במקור אינם מרונדרים.
+   */
+  private ensureSourceLoaded(sourceId: number): void {
+    if (this.sourceRequest && !this.sourceRequest.closed) {
+      return;
+    }
+
+    this.sourceRequest = this.service.getSourceFields(sourceId).subscribe({
+      next: source => {
+        this.selectedSource = source;
+        this.resolveDateFields();
+        this.applyDefaultsAfterSourceSelected(source);
+        this.tryApplyEditValues();
+      },
+      error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת שדות המקור נכשלה')
+    });
   }
 
  
@@ -867,7 +1057,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    this.applyCalculationType(this.form.controls.calculationTypeId.value);
+    // עריכה: מהערך שנקרא מהמסד, לא מהטופס. getCalculationTypes ו-getSourceFields
+    // חוזרים בסדר לא קבוע, וקריאה מהטופס כאן הייתה מוחקת ערך שעוד לא נכתב
+    this.applyCalculationType(this.toCalculationTypeId(edit.calculationTypeId));
   }
 
   /**
@@ -929,12 +1121,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     const groupControl = this.form.controls.groupFieldId;
 
     // הדרישה לסיכום נקבעת לפי סוג החישוב: רק SUM במקור שורות דורש שדה סיכום.
-    // כל עוד רשימת סוגי החישוב לא נטענה אין לדעת את הקוד — לא מנקים את הערך השמור
+    // isSumCalculationType מזהה SUM גם לפני שהרשימה נטענה — לפי הערך השמור
     const typesLoaded = this.calculationTypeOptions.length > 0;
-    // SUM מוגדר גם כשרשימת הסוגים טרם הגיעה — לפי ההשוואה למזהה של SUM, לא לפי הקוד
-    const isSum = this.isRowsSource && !typesLoaded
-      ? typeId !== null && typeId === this.sumCalculationTypeId()
-      : this.isSumCalculationType(typeId);
+    const isSum = this.isRowsSource && this.isSumCalculationType(typeId);
 
     if (isSum) {
       sumControl.setValidators([Validators.required]);
@@ -974,6 +1163,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
    * ("changed after checked"), ולכן המצב מוגדר ב-control עצמו.
    */
   private applyControlLockState(): void {
+    // המקור עוד לא נטען — אין על מה להחליט. נעילה כאן הייתה נועלת את
+    // "סוג חישוב" בטעות, ופותחת אותו רק ברינדור הבא
+    if (this.selectedSource === null) {
+      return;
+    }
+
     this.setControlEnabled('calculationTypeId', this.isCalculationTypeVisible);
     this.setControlEnabled('sumFieldId', this.isSummaryVisible);
     this.setControlEnabled('detailFieldIds', !this.isScalarSource);
@@ -1042,6 +1237,8 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     this.createdDateFieldId = null;
     this.secondaryDateFieldId = null;
     this.periodDateFieldId = null;
+    // התצוגה של הדיאלוג הקודם אינה תקפה לטופס החדש
+    this.clearPreview();
     // לפני startMode, שקובע את המצב מחדש לפי metric
     this.editingMetricId = null;
     this.editingRowVersion = null;
@@ -1079,8 +1276,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
       return;
     }
 
-    // הערכים נבחרים מתוך הרשימות — לפני שהן הגיעו ה-select מציג ריק
-    if (this.sources.length === 0 || this.rangeOptions.length === 0) {
+    // הערכים נבחרים מתוך הרשימות — לפני שהן הגיעו ה-select מציג ריק.
+    // התלות האמיתית היא במקורות; תקופה וסמל הם שדות נפרדים, וחסרונם
+    // לא צריך לעכב את שאר העריכה
+    if (this.sources.length === 0) {
       return;
     }
 
@@ -1103,16 +1302,23 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
       return;
     }
 
+    // הערך זהה אך שדות המקור לא נטענו (למשל כשהמקור של הנתון הוא הראשון ברשימה
+    // ו-selectDefaultSource קבע אותו בלי לשדר אירוע) — טוענים כאן, אחרת
+    // selectedSource נשאר null לכל אורך חיי הטופס
     if (!this.selectedSource || this.selectedSource.sourceId !== Number(sourceId)) {
+      this.ensureSourceLoaded(Number(sourceId));
       return;
     }
 
     this.form.patchValue({
       name: edit.metricName ?? '',
-      // סמל שאינו ברשימה — נשאיר את הבחירה הקיימת במקום להציג ריק
-      cardSourceId: this.cardIcons.some(option => option.value === edit.iconCode)
+      // הסמל השמור מוחל תמיד. רק כש-cardIcons כבר נטענה והסמל אינו בה —
+      // נשארת הבחירה הקיימת, כי ערך שאינו ברשימה יציג ריק
+      cardSourceId: this.cardIcons.length === 0
         ? edit.iconCode ?? null
-        : this.form.controls.cardSourceId.value,
+        : this.cardIcons.some(option => option.value === edit.iconCode)
+          ? edit.iconCode ?? null
+          : this.form.controls.cardSourceId.value,
       iconCode: edit.iconCode ?? null,
       // מהשרת המזהה מגיע כ-number; ה-select מחזיק מחרוזת — מנרמלים כדי שהבחירה תוצג
       calculationTypeId: this.toCalculationTypeId(edit.calculationTypeId),
@@ -1132,14 +1338,20 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
     this.ensureFilterValueOptions();
 
     // כללי התלות (דרישת סיכום, נעילת שדות) — לפי סוג החישוב שנשמר.
-    // applyCalculationType מנקה שדה סיכום שאינו SUM, ולכן הוא נקרא מיד אחריה:
-    // השדה מוחזר רק כשה-SUM מאושר ברשימה. לפני שהרשימה נטענת — הערך נשאר כפי שנטען
-    this.applyCalculationType(this.form.controls.calculationTypeId.value);
-    if (this.calculationTypeOptions.length > 0) {
-      this.restoreStoredSumField(
-        this.form.controls.calculationTypeId.value,
-        edit.sumFieldId ?? null);
+    // מהמסד ולא מהטופס: המסלול הזה רץ גם לפני ש-getCalculationTypes חזר,
+    // ואז הטופס עוד null. applyCalculationType מנקה שדה סיכום שאינו SUM,
+    // ולכן שדה הסיכום מוחזר מיד אחריו — ורק כשהרשימה כבר מאשרת SUM
+    const storedTypeId = this.toCalculationTypeId(edit.calculationTypeId);
+    this.applyCalculationType(storedTypeId);
+
+    // הרשימה עוד לא הגיעה — אין לדעת אם המזהה השמור הוא SUM, ושדה הסיכום
+    // לא יוחזר. ממתינים ל-getCalculationTypes, שקורא שוב ל-tryApplyEditValues
+    if (this.calculationTypeOptions.length === 0) {
+      return;
     }
+
+    this.restoreStoredSumField(storedTypeId, edit.sumFieldId ?? null);
+    // כל הרשימות שהעריכה תלויה בהן הגיעו — אפשר לשחרר את הנתון
     this.pendingEditMetric = null;
   }
 
@@ -1301,7 +1513,8 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy {
   }
 
   /** בחירת אופרטור — ערך נשמר רק כשהאופרטור מחייב ערך, ובצורתו המתאימה */
-  setFilterOperator(group: FilterGroup, condition: FilterCondition, operator: FilterOperator | null): void {
+  setFilterOperator(group: FilterGroup, condition: FilterCondition, code: string | null): void {
+    const operator = code === null ? null : this.operatorOptionOf(code);
     this.updateFilterCondition(group, condition, updated => {
       updated.operator = operator?.code ?? '';
       if (!operator?.needsValue) {

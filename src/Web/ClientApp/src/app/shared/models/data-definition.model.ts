@@ -5,12 +5,26 @@ export type CalculationTypeId = number;
 export interface LookupOption {
   value: string;
   label: string;
-
   icon?: string;
- 
+  /** סימון מפורש מהשרת: האם סוג החישוב הזה הוא "סכימה" */
+  isSum?: boolean;
   code?: string | null;
- 
+  /** האם סוג החישוב מחייב בחירת שדה סיכום */
   requiresSumField?: boolean;
+}
+
+/**
+ * אופציה של "סוג חישוב" בלבד — value כמספר, כמו הערך שבטופס.
+ * p-select משווה את הערך ל-optionValue ב-===, ובלעדי זה "2" לא יתאים ל-2
+ * והשדה ייפתח ריק. שאר הרשימות ממשיכות לעבוד עם LookupOption.
+ */
+export interface CalculationTypeChoice extends Omit<LookupOption, 'value'> {
+  value: CalculationTypeId;
+}
+
+export interface CardIconOption {
+  id: number;
+  label: string;
 }
 
 export interface DataSourceField {
@@ -136,6 +150,6 @@ export interface FilterValueOption {
 }
 
 export interface PreviewResult {
-  rows: Array<{ key: string; label: string; value: number }>;
+  rows: Array<{ key: string; label: string; value: number | null }>;
   total: number;
 }

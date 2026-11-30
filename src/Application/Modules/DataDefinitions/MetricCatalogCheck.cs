@@ -355,21 +355,10 @@ public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
             .When(x => MetricConstants.TryGetPeriodDays(x.DateRangeType, out _))
             .WithMessage("טווח תאריכים אינו נבחר יחד עם תקופת חישוב.");
 
+        // שני הקצוות נושאים את אותה עמודה — מותרים זהים, אבל חייבים להופיע יחד
         RuleFor(x => x.DateToFieldId)
-            .Must((draft, toFieldId) => toFieldId is null
-                || draft.DateFromFieldId is null
-                || toFieldId != draft.DateFromFieldId)
-            .WithMessage("שדה תאריך ההתחלה ושדה תאריך הסיום חייבים להיות שונים.");
-
-        RuleFor(x => x.DateFromFieldId)
-            .NotNull()
-            .When(x => x.DateToFieldId is not null)
-            .WithMessage("בטווח תאריכים יש לבחור שדה תאריך התחלה.");
-
-        RuleFor(x => x.DateToFieldId)
-            .NotNull()
-            .When(x => x.DateFromFieldId is not null)
-            .WithMessage("בטווח תאריכים יש לבחור שדה תאריך סיום.");
+            .Must((draft, toFieldId) => (toFieldId is null) == (draft.DateFromFieldId is null))
+            .WithMessage("בטווח תאריכים יש למלא את שני קצוות הטווח יחד.");
 
         RuleFor(x => x.IconCode).MaximumLength(MetricConstants.IconCodeMaxLength);
 

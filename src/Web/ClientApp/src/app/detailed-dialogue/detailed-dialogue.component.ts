@@ -62,27 +62,28 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   }
 
   ngOnInit(): void {
-    const key = this._metricKey();
-    if (key) this.load(key);
-    // הטווח המחושב ב-ngOnInit — ngOnChanges הראשון אחריו נחשב לטעינה הראשונה ולא לרענון
-    this.lastLoadedRange = `${this.fromDate}|${this.toDate}`;
+    // במכוון ריק: ngOnChanges רץ לפני ngOnInit עם כל הקלטים,
+    // ולכן כל הטעינה מתבצעת שם. טעינה גם כאן = בקשה כפולה.
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     const key = this._metricKey();
     if (!key) return;
-    const from = changes['fromDate'];
-    const to = changes['toDate'];
-    // טעינה ראשונה מתבצעת ב-ngOnInit. אחריה — כל שינוי טווח מרענן,
-    // ובפרט מעבר מ-null לערך אמיתי כשהתקופה נטענת מהשרת אחרי פתיחת החלון
-    if (from?.firstChange || to?.firstChange) return;
-    if (!from && !to) return;
-    // אותו טווח שכבר נטען (למשל כפל ngOnChanges/ngOnInit) — לא שולחים בקשה כפולה
-    const range = `${this.fromDate}|${this.toDate}`;
-    if (range === this.lastLoadedRange) return;
-    this.lastLoadedRange = range;
+
+    // טעינה ראשונה: הערך הראשוני של הטווח (גם null) — טוענים פעם אחת
+    if (!this.hasLoadedOnce) {
+      this.hasLoadedOnce = true;
+      this.load(key);
+      return;
+    }
+
+    // רענון: רק כשהטווח באמת השתנה
+    if (!changes['fromDate'] && !changes['toDate']) return;
     this.load(key);
   }
+
+  /** האם כבר נשלחה הבקשה הראשונה — מונע בקשה כפולה מ-ngOnChanges כפול */
+  private hasLoadedOnce = false;
 
   readonly closed = output<void>();
 
@@ -142,21 +143,36 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
     }));
   });
 
- // שם שדה הקיבוץ לתצוגה. ריק = אין שדה קיבוץ.
- // ה-label לבדו אינו מספיק: השרת מחזיר תווית ברירת מחדל ("מערכת") גם בלי קיבוץ,
- // ולכן הקביעה היא לפי groupFieldName; הכרטיס יוצר גיבוי רק כשהוא עצמו מקובץ
- readonly groupName = computed(() => {
-  const d = this.detail();
-  if (d?.groupFieldName) return d.groupFieldLabel || d.groupFieldName;
-  if (!d && this.card?.groupField) return this.card.groupFieldLabel || this.card.groupField;
-  return '';
-});
+ // האם יש שדה קיבוץ. התווית עצמה אינה תלויה בשדה — היא תמיד "מערכת",
+ // אבל עצם קיומו של הקיבוץ קובע אם טבלת החלוקה מוצגת בכלל
+ readonly hasGroupField = computed(() =>
+  this.detail()?.groupFieldName ? true : (!this.detail() && !!this.card?.groupField)
+);
 
  // טבלת הקבוצות מוצגת רק כשיש שדה קיבוץ — בהיעדרו אינה מוצגת כלל
- readonly hasGrouping = computed(() => this.groupName() !== '');
-  readonly columns = computed(() =>
-    (this.detail()?.columns ?? []).map(c => ({ key: c.fieldName, label: c.label, dataType: c.dataType }))
-  );
+ readonly hasGrouping = computed(() => this.hasGroupField());
+private readonly allColumns = computed(() =>
+  (this.detail()?.columns ?? []).map(c => ({
+    key: c.fieldName,
+    label: c.label,
+    dataType: c.dataType,
+    isHidden: c.isHidden ?? false    // ← זה החדש
+  }))
+);
+
+/** מזהי העמודות שהוסתרו מהתצוגה — לפי הזהות שהנתון מגדיר, ולא לפי מיקומן */
+private readonly hiddenColumns = computed<Set<string>>(() => {
+  const d = this.detail();
+  const names = [d?.groupFieldName, d?.valueFieldName]
+    .filter((n): n is string => !!n && n.trim() !== '');
+  return new Set(names.map(n => n.toLowerCase()));
+});
+
+/** לתצוגה מוסרים השדות שהנתון לא מגדיר כעמודות מערכת/סכום */
+readonly columns = computed(() =>
+  this.allColumns().filter(c => !this.hiddenColumns().has(c.key.toLowerCase()))
+);
+
   readonly totalRecords = computed(() => this.detail()?.totalRecords ?? 0);
   readonly totalValue = computed(() => this.detail()?.totalValue ?? null);
   // COUNT מזוהה לפי סוג החישוב עצמו (calcType); SignType נשמר כגיבוי בלבד
@@ -164,6 +180,18 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
     const d = this.detail();
     const calc = (d?.calcType ?? d?.signType ?? '').trim().toUpperCase();
     return calc === 'COUNT';
+  });
+    /** אין נתונים להצגה — רק אחרי שהתקבלה תשובה מהשרת */
+  readonly noData = computed(() => {
+    const d = this.detail();
+    if (this.loading()) return false;
+    if (!this.hasLoadedOnce) return false;        // ← חדש: לא לפני שהתשובה התקבלה
+    if (!d) return false;                          // ← חדש: אין תשובה = אין "ריק"
+    if ((d.records?.length ?? 0) > 0) return false;
+    if ((d.totalRecords ?? 0) > 0) return false;
+    const hasGroups = this.systems().some(g => (g.records ?? 0) > 0);
+    if (hasGroups) return false;
+    return true;
   });
 
 readonly summary = computed(() => {

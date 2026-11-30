@@ -11,7 +11,7 @@
     appendTo="body"
     [styleClass]="'new-data-dialog'"
     [maskStyleClass]="'new-data-dialog-mask'"
-    [style]="{ width: 'min(920px, calc(100vw - 32px))' }"
+    [style]="{ width: 'min(1100px, calc(100vw - 32px))' }"
     (visibleChange)="visibleChange.emit($event)">
 
     <div class="modal-head" [class.headHidden]="!headerVisible">
@@ -126,22 +126,6 @@
                             panelStyleClass="demo-select-panel" />
                     </div>
 
-                    @if (showRangeModeField) {
-                        <div class="field">
-                            <label for="eRangeMode">אופן הגדרת התקופה</label>
-                            <p-select
-                                inputId="eRangeMode"
-                                size="small"
-                                [options]="rangeModeChoices"
-                                optionLabel="label"
-                                optionValue="value"
-                                [ngModel]="dateRangeMode"
-                                (ngModelChange)="onRangeModeChange($event)"
-                                [ngModelOptions]="{ standalone: true }"
-                                panelStyleClass="demo-select-panel" />
-                        </div>
-                    }
-
                     @if (showPeriodField) {
                         <div class="field" [class.empty]="!isFieldFilled('dateRangeType')">
                             <label for="eRange">תקופת חישוב</label>
@@ -155,17 +139,6 @@
                                 panelStyleClass="demo-select-panel" />
                             @if (isFieldInvalid('dateRangeType')) {
                                 <span class="error">יש לבחור תקופת חישוב</span>
-                            }
-                        </div>
-                    } @else if (showDateRangeFields) {
-                        <div class="field">
-                            <label>טווח התקופה</label>
-                            <span class="hint">
-                                הנתון יוצג מהתאריך המוקדם ביותר לתאריך המאוחר ביותר
-                                בשדה התאריך שנבחר
-                            </span>
-                            @if (isRangeFieldsInvalid) {
-                                <span class="error">יש לבחור שדה תאריך לתקופה</span>
                             }
                         </div>
                     }
@@ -340,6 +313,7 @@
                                         placeholder="בחירת אופרטור"
                                         [options]="filterOperatorOptions(node)"
                                         optionLabel="label"
+                                        optionValue="code"
                                         [ngModel]="node.operator || null"
                                         (ngModelChange)="setFilterOperator(group, node, $event)"
                                         [ngModelOptions]="{ standalone: true }"
@@ -375,13 +349,13 @@
                                                 panelStyleClass="demo-select-panel" />
                                         }
                                     } @else if (isFilterMultiValue(node)) {
-                                        <p-multiSelect
-                                            size="small"
+                                        <input
+                                            pInputText
+                                            type="text"
                                             aria-label="ערכי הסינון"
-                                            placeholder="בחירת ערכים"
-                                            [options]="[]"
-                                            [ngModel]="node.values"
-                                            (ngModelChange)="setFilterValues(group, node, $event)"
+                                            placeholder="ערך 1, ערך 2"
+                                            [ngModel]="filterValuesText(node)"
+                                            (ngModelChange)="setFilterValuesText(group, node, $event)"
                                             [ngModelOptions]="{ standalone: true }" />
                                     } @else if (isFilterDateField(node)) {
                                         <p-datepicker
@@ -452,9 +426,11 @@
                         label="תצוגה מקדימה"
                         severity="secondary"
                         [outlined]="true"
-                        [disabled]="true"
-                        pTooltip="התכונה אינה זמינה עדיין"
-                        tooltipPosition="top" />
+                        [loading]="previewing"
+                        [disabled]="!isPreviewEnabled"
+                        pTooltip="חישוב הנתון לפי ההגדרות בטופס"
+                        tooltipPosition="top"
+                        (onClick)="preview()" />
                     <p-button
                         label="ביטול"
                         severity="secondary"
@@ -464,5 +440,15 @@
                 </div>
             </div>
         </form>
+
+@if (previewResult) {
+    <div id="preview" #previewSection class="preview-panel">
+        <div class="preview-panel__head">
+            <strong>תצוגה מקדימה</strong>
+            <button type="button" class="close" aria-label="הסתרת התצוגה המקדימה" (click)="clearPreview()">×</button>
+        </div>
+        <app-preview-cube [card]="previewCard" />
+    </div>
+}
     </div>
 </p-dialog>
