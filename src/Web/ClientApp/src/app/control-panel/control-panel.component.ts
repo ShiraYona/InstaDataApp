@@ -44,15 +44,15 @@ export class ControlPanelComponent {
   /** האם הקובייה מחשבת כעת — בזמן הזה כפתור הריענון disabled */
   readonly refreshing = computed(() => this.cube()?.refreshing() ?? false);
 
-  /** ערכי הסינון — cardsPerRow אינו נשמר כאן: הוא עובר ישירות מהפילטרים לקובייה */
-  readonly period = signal<number | null>(null);
+readonly period = signal<number | null>(null); 
   readonly searchMetricName = signal<string>('');
 
   /** מספר הכרטיסים בשורה — מגיע מהשרת לפי נתוני המשתמש, ולכן אינו קשיח כאן */
   readonly cardsPerRow = signal<number | null>(null);
 
   /** טווח התאריכים שמוחל גם על הפירוט — נגזר מהתקופה באותו אופן כמו בקובייה */
-  readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
+/** טווח התאריכים שמוחל גם על דיאלוג הפירוט בלבד */
+readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
   /** בקשה ממתינה לגלילה — נגררת עד שהציור הבא יסתיים */
   private scrollPending = false;
