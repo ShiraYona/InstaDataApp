@@ -54,14 +54,7 @@ readonly period = signal<number | null>(null);
 /** טווח התאריכים שמוחל גם על דיאלוג הפירוט בלבד */
 readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
-  /** בקשה ממתינה לגלילה — נגררת עד שהציור הבא יסתיים */
   private scrollPending = false;
-
-  /**
-   * גולל לראש הקובייה אחרי שהתצוגה התעדכנה.
-   * לא תלוי בטעינה מהשרת: החיפוש מסונן מקומית ואינו שולח בקשה,
-   * ואילו שינוי תקופה/כרטיסים מפעיל טעינה — ושניהם מגיעים לכאן.
-   */
   private requestScroll(): void {
     this.scrollPending = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -106,27 +99,23 @@ readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.peri
     return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
   }
 
-  onFiltersChanged(state: FilterState): void {
+onFiltersChanged(state: FilterState): void {
+  if (state.period !== null) {
     this.period.set(state.period);
-    this.searchMetricName.set(state.searchMetricName);
-    this.requestScroll();
   }
+  this.searchMetricName.set(state.searchMetricName);
+}
 
   /** הקלדה בשדה החיפוש — גלילה לראש הקובייה */
   onSearchQueryChanged(): void {
     this.requestScroll();
   }
 
-  /**
-   * טווח: [today - period, today].
-   * ערך שלילי ("לפי מסנן הלוח") — ללא טווח, בדיוק כמו בקובייה;
-   * אחרת נוצר טווח הפוך (מחר עד היום) שמסנן את כל הרשומות.
-   */
   private static resolveRange(period: number | null): { from: string | null; to: string | null } {
     if (period == null || period < 0) return { from: null, to: null };
     const to = new Date();
     const from = new Date();
-    from.setDate(from.getDate() - period);
+    from.setDate(from.getDate() - (period - 1));
     return { from: ControlPanelComponent.toIso(from), to: ControlPanelComponent.toIso(to) };
   }
 
@@ -152,10 +141,11 @@ readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.peri
     this.detailCard.set(null);
   }
 
-  /** לחיצה על "ריענון" — שליפה מחדש מהשרת של כל הכרטיסים, בלי לשנות תצוגה */
-  onRefreshRequested(): void {
-    this.refreshToken.update(value => value + 1);
-  }
+/** לחיצה על "ריענון" — כל נתון לפי ברירת המחדל שלו, והתקופה בתצוגה חוזרת ל-30 */
+onRefreshRequested(): void {
+  this.period.set(null);          // מאפס את הסינון הידני
+  this.refreshToken.update(value => value + 1);
+}
 
   /** פתיחת דיאלוג יצירת נתון חדש */
   openNewDataDialog(): void {
