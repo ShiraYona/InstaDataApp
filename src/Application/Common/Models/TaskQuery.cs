@@ -5,8 +5,10 @@ public class TaskQuery
     public string[]? Priority { get; set; }
     public string[]? SourceType { get; set; }
     public string[]? State { get; set; }
-    public int? TeamID { get; set; }
-    public string? AssignedUserID { get; set; }
+    public int[]? TeamID { get; set; }
+    public string[]? AssignedUserID { get; set; }
+    /// <summary>בחירה מפורשת בעובד אחראי — מבטלת את שקיעת הזהות של "המשימות שלי" (סעיף 7.3.5).</summary>
+    public bool ExplicitAssignee { get; set; }
     public string? DueFrom { get; set; }
     public string? DueTo { get; set; }
     public bool MineOnly { get; set; }

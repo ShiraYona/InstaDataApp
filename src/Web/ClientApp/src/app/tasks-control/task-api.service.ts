@@ -67,8 +67,10 @@ export interface TaskQuery {
   priority?: string[] | null;
   sourceType?: string[] | null;
   state?: string[] | null;
-  teamID?: number | null;
-  assignedUserID?: string | null;
+  teamID?: number[] | null;
+  assignedUserID?: string[] | null;
+  /** בחירה מפורשת בעובד אחראי — מבטלת את שקיעת הזהות של "המשימות שלי" (סעיף 7.3.5). */
+  explicitAssignee?: boolean;
   dueFrom?: string | null;
   dueTo?: string | null;
   mineOnly?: boolean;

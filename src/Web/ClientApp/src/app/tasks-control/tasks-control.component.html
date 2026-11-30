@@ -119,7 +119,7 @@
 
     <div class="filter filter--cards">
         <label class="filter__label" for="filterStatus">סטטוס</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterStatus"
@@ -130,25 +130,24 @@
           (ngModelChange)="onMultiOptionChange('status', $event)"
           [options]="statusSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().status, statusLabels) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().status)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+<ng-template let-item pTemplate="item">
+  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+</ng-template>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
         <label class="filter__label" for="filterPriority">עדיפות</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterPriority"
@@ -158,85 +157,83 @@
           [ngModel]="filters().priority"
           (ngModelChange)="onMultiOptionChange('priority', $event)"
           [options]="prioritySelectOptions()"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionValue="value"
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().priority, priorityLabels) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().priority)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+<ng-template let-item pTemplate="item">
+  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+</ng-template>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
         <label class="filter__label" for="filterTeam">צוות מטפל</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterTeam"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           [ngModel]="filters().team"
-          (ngModelChange)="setFilter('team', $event)"
+          (ngModelChange)="onMultiOptionChange('team', $event)"
           [options]="teamSelectOptions()"
           optionValue="value"
+          optionLabel="label"
           ariaLabel="צוות מטפל"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
-            <span class="selectlike-text">{{ singleLabel(filters().team, teamSelectOptions()) }}</span>
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
+            <span class="selectlike-text">{{ multiLabel(filters().team, teamSelectOptions()) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isSingleChecked(item, filters().team)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+<ng-template let-item pTemplate="item">
+  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+</ng-template>
+
+        </p-multiselect>
       </div>
     </div>
 
     <div class="filters second">
       <div class="filter filter--cards">
         <label class="filter__label" for="filterWorker">עובד אחראי</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterWorker"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           [ngModel]="filters().worker"
-          (ngModelChange)="setFilter('worker', $event)"
+          (ngModelChange)="onMultiOptionChange('worker', $event)"
           [options]="workerSelectOptions()"
           optionValue="value"
+          optionLabel="label"
           ariaLabel="עובד אחראי"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
-            <span class="selectlike-text">{{ singleLabel(filters().worker, workerSelectOptions()) }}</span>
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
+            <span class="selectlike-text">{{ multiLabel(filters().worker, workerSelectOptions()) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isSingleChecked(item, filters().worker)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+<ng-template let-item pTemplate="item">
+  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+</ng-template>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
         <label class="filter__label" for="filterSource">מקור המשימה</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterSource"
@@ -247,26 +244,24 @@
           (ngModelChange)="onMultiOptionChange('source', $event)"
           [options]="sourceSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().source, sourceLabels) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <!-- "הכל" נבחר כאשר אין בחירה; הסימון עצמו מחושב לפי filters() -->
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().source)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+<ng-template let-item pTemplate="item">
+  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+</ng-template>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
         <label class="filter__label" for="filterState">מצב טיפול</label>
-        <p-select
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
           inputId="filterState"
@@ -277,36 +272,52 @@
           (ngModelChange)="onMultiOptionChange('state', $event)"
           [options]="stateSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().state, stateLabels) }}</span>
           </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().state)"
-              [readonly]="true" />
+           <ng-template let-item pTemplate="item">
             <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+           </ng-template>
+        </p-multiselect>
       </div>
       <div class="field">
         <label>טווח תאריך יעד</label>
-        <div class="flex" style="gap: 4px">
-          <input
-            aria-label="מתאריך"
-            title="מתאריך"
-            type="date"
-            [ngModel]="filters().dueFrom"
-            (ngModelChange)="setFilter('dueFrom', $event)" />
-          <input
-            aria-label="עד תאריך"
-            title="עד תאריך"
-            type="date"
-            [ngModel]="filters().dueTo"
-            (ngModelChange)="setFilter('dueTo', $event)" />
+        <div class="datetools">
+          <p-datepicker
+            styleClass="due-date"
+            panelStyleClass="due-date-panel"
+            [ngModel]="dueFromDate()"
+            (ngModelChange)="onDateFilterChange('dueFrom', $event)"
+            [showIcon]="true"
+            iconDisplay="input"
+            dateFormat="dd.mm.yy"
+            [showClear]="false"
+            [showButtonBar]="true"
+            [readonlyInput]="true"
+            appendTo="body"
+            ariaLabel="מתאריך"
+            placeholder="מתאריך"
+            fluid />
+          <p-datepicker
+            styleClass="due-date"
+            panelStyleClass="due-date-panel"
+            [ngModel]="dueToDate()"
+            (ngModelChange)="onDateFilterChange('dueTo', $event)"
+            [showIcon]="true"
+            iconDisplay="input"
+            dateFormat="dd.mm.yy"
+            [showClear]="false"
+            [showButtonBar]="true"
+            [readonlyInput]="true"
+            appendTo="body"
+            ariaLabel="עד תאריך"
+            placeholder="עד תאריך"
+            fluid />
         </div>
       </div>
     </div>

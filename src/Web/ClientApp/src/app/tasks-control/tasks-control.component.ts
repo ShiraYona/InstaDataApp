@@ -6,6 +6,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CheckboxModule } from 'primeng/checkbox';
+import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { ConfirmationService } from 'primeng/api';
@@ -88,11 +89,14 @@ interface TaskStore {
   histories: HistoryEntry[];
 }
 
+/** מסנן רב-ערכי — בחירה מרובה. רשימה ריקה = "הכל". */
+type MultiFilterKey = 'status' | 'priority' | 'team' | 'worker' | 'source' | 'state';
+
 interface Filters {
   status: string[];
   priority: string[];
-  team: string;
-  worker: string;
+  team: string[];
+  worker: string[];
   dueFrom: string;
   dueTo: string;
   source: string[];
@@ -131,8 +135,8 @@ const DEFAULT_VIEW: View = 'MY_TASKS';
 const EMPTY_FILTERS = (): Filters => ({
   status: [],
   priority: [],
-  team: '',
-  worker: '',
+  team: [],
+  worker: [],
   dueFrom: '',
   dueTo: '',
   source: [],
@@ -339,6 +343,7 @@ function commentFromDto(dto: TaskCommentDto): CommentEntry {
     ProgressSpinnerModule,
     ConfirmDialogModule,
     CheckboxModule,
+    DatePickerModule,
     SelectModule,
     MultiSelectModule,
     CreateTaskComponent,
@@ -431,6 +436,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   readonly modalTitle = signal<string | null>(null);
   /** האם חלון "משימה חדשה" (קומפוננטת create-task) פתוח */
   readonly showCreateTask = signal(false);
+  /** בחירת טווח תאריך יעד בלוח השנה — נשמרת כאובייקט תאריך לתצוגת p-datepicker */
+  readonly dueFromDate = signal<Date | null>(null);
+  readonly dueToDate = signal<Date | null>(null);
   readonly detailId = signal<number | null>(null);
   readonly detailTab = signal('info');
   /** סעיף 7.4.3 — תפריט "שינוי סטטוס" בראש מסך הפרטים */
@@ -440,7 +448,12 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   readonly working = signal(false);
   readonly formErrors = signal<FormErrors>({});
   readonly creating = signal(false);
-  private readonly formSnapshot = signal<string>('');
+  /**
+   * צילום מצב הטופס לצורך זיהוי "שינויים שלא נשמרו" (סעיפים 7.2.4 ו-7.4.4).
+   * אובייקט ולא מחרוזת JSON: השוואה שדה-מול-שדה אינה תלויה בסדר המפתחות
+   * ובמרווחים, ולכן אינה מדווחת על "שינויים" שלא קרו (#34).
+   */
+  private readonly formSnapshot = signal<FormModel | null>(null);
 
   /** יעד הקישור הישיר (/tasks/:id) — נשמר גם אם המשימה טרם נטענה לרשימה */
   private readonly routeTaskId = signal<number | null>(null);
@@ -636,11 +649,17 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       priority: f.priority.length ? f.priority : null,
       sourceType: f.source.length ? f.source : null,
       state: f.state.length ? f.state.map((s) => s.toUpperCase()) : null,
-      teamID: f.team ? +f.team : null,
-      assignedUserID: f.worker || (view === 'MY_TASKS' ? this.user() : null),
+      teamID: f.team.length ? f.team.map((t) => +t) : null,
       dueFrom: f.dueFrom || null,
       dueTo: f.dueTo || null,
-      mineOnly: view === 'MY_TASKS',
+      assignedUserID: f.worker.length
+        ? f.worker
+        : view === 'MY_TASKS'
+          ? this.user()
+            ? [this.user()!]
+            : null
+          : null,
+      explicitAssignee: f.worker.length > 0,
       overdueOnly: view === 'OVERDUE',
       metricFocus: focus ? METRIC_FOCUS_QUERY[focus] || null : null,
       completionScope: this.period() || null,
@@ -765,26 +784,38 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   priorityClass(p: Priority): string {
     return p === 'URGENT' ? 'priority-urgent' : p === 'HIGH' ? 'priority-high' : '';
   }
+  /**
+   * סעיף 7.1.1 — היקף הצפייה לפי תפקיד. admin = כל המשימות; manager = משימות
+   * הצוות שלו; employee = המשימות שהוא העובד האחראי בהן.
+   * השוואת המזהים מוגנת מפני null — כל עוד הזהות לא נטענה מהשרת אין לראות דבר.
+   */
   allowed(t: Task): boolean {
     const role = this.role();
     if (role === 'admin') return true;
-    if (role === 'manager') return t.TeamID === this.teamRole();
-    return t.AssignedUserID === this.user();
+    if (role === 'manager') {
+      const team = this.teamRole();
+      return team !== null && t.TeamID === team;
+    }
+    const me = this.user();
+    return me !== null && t.AssignedUserID === me;
   }
   canFilterByTeam(): boolean {
     return this.role() === 'admin';
   }
   teamFilterOptions(): { value: number; label: string }[] {
+    const team = this.teamRole();
     return this.teamsSignal()
-      .filter((t) => this.role() === 'admin' || t.id === this.teamRole())
+      .filter((t) => this.role() === 'admin' || (team !== null && t.id === team))
       .map((t) => ({ value: t.id, label: t.name }));
   }
   workerFilterOptions(): { value: string; label: string }[] {
-    const team = this.filters().team;
+    const teams = new Set(this.filters().team.map((t) => Number(t)));
+    const ownTeam = this.teamRole();
     return this.peopleSignal()
       .filter(
         (p) =>
-          (!team || p.team === Number(team)) && (this.role() === 'admin' || p.team === this.teamRole()),
+          (!teams.size || teams.has(p.team)) &&
+          (this.role() === 'admin' || (ownTeam !== null && p.team === ownTeam)),
       )
       .map((p) => ({ value: p.id, label: p.name }));
   }
@@ -822,10 +853,12 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return withAllOption(this.stateOptions);
   }
   teamSelectOptions(): { value: number | null; label: string }[] {
-    return [{ value: null, label: 'הכל' }, ...this.teamFilterOptions()];
+    return withAllOption(
+      this.teamFilterOptions().map((t) => ({ value: String(t.value), label: t.label })),
+    ) as { value: number | null; label: string }[];
   }
   workerSelectOptions(): { value: string | null; label: string }[] {
-    return [{ value: null, label: 'הכל' }, ...this.workerFilterOptions()];
+    return withAllOption(this.workerFilterOptions());
   }
   readonly allFiltered = computed(() => this.store().tasks);
   /**
@@ -868,6 +901,8 @@ export class TasksControlComponent implements OnInit, OnDestroy {
    */
   private resetRoleScope(): void {
     this.view.set('MY_TASKS');
+    this.dueFromDate.set(null);
+    this.dueToDate.set(null);
     this.filters.set(EMPTY_FILTERS());
     this.keyword.set('');
     this.metricFocus.set('');
@@ -875,8 +910,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.loaded.set(PAGE_SIZE);
     if (this.role() === 'employee') this.user.set(this.currentUserId());
   }
+  /** שם המשתמש המחובר לפי הקטלוג; כשאין מזהה עדיין — תווית כללית. */
   readonly myUserName = computed(() => {
     const id = this.currentUserId();
+    if (!id) return 'המשתמש המחובר';
     return this.peopleSignal().find((p) => p.id === id)?.name ?? id;
   });
   /**
@@ -947,25 +984,26 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const value = (item as { value?: unknown }).value;
     return value == null || value === '';
   }
-  isSingleChecked(item: unknown, current: string): boolean {
-    return this.isAllItem(item) ? !current : this.optionValueOf(item) === current;
-  }
-  onMultiOptionChange(
-    key: 'status' | 'priority' | 'source' | 'state',
-    value: unknown,
-  ): void {
+  /**
+   * שינוי במסנן רב-ערכי. בחירת הפריט "הכל" (ערך ריק) מנקה את שאר הבחירות בשדה —
+   * זו התנהגות של בחירה מוחלטת ולא תוספת לערכים הקיימים.
+   */
+  onMultiOptionChange(key: MultiFilterKey, value: unknown): void {
     const raw = Array.isArray(value) ? value : [value];
-    const list = raw
-      .map((v) =>
-        v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v,
-      )
-      .filter((v): v is string => typeof v === 'string' && v !== '');
+    const values = raw.map((v) =>
+      v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v,
+    );
+    // "הכל" נבחר — מאפסים את כל הערכים בשדה הזה.
+    if (values.some((v) => v == null || v === '')) {
+      this.setMultiFilter(key, []);
+      return;
+    }
+    const list = values.filter(
+      (v): v is string => typeof v === 'string' && v !== '',
+    );
     this.setMultiFilter(key, list);
   }
-  setMultiFilter(
-    key: 'status' | 'priority' | 'source' | 'state',
-    value: readonly (string | null)[] | null,
-  ): void {
+  setMultiFilter(key: MultiFilterKey, value: readonly (string | null)[] | null): void {
     const list = Array.isArray(value)
       ? value.filter((v): v is string => typeof v === 'string' && v !== '')
       : [];
@@ -990,11 +1028,17 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       });
     });
   }
-  singleLabel(value: string, options: readonly { value: unknown; label: string }[]): string {
-    if (!value) {
+  /** תצוגת הבחירה במסנן רב-ערכי — רשימה ריקה מציגה "הכל". */
+  multiLabel(
+    values: readonly string[] | readonly number[],
+    options: readonly { value: unknown; label: string }[],
+  ): string {
+    if (!values.length) {
       return 'הכל';
     }
-    return options.find((o) => String(o.value) === value)?.label ?? value;
+    return values
+      .map((v) => options.find((o) => String(o.value) === String(v))?.label ?? String(v))
+      .join(', ');
   }
   filterSummary(values: readonly string[], labels: Record<string, string>): string {
     if (!values.length) {
@@ -1002,9 +1046,26 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
     return values.map((v) => labels[v] ?? v).join(', ');
   }
-  setFilter(key: 'team' | 'worker' | 'dueFrom' | 'dueTo', value: string | number | null): void {
+  /** מסננים בעלי ערך יחיד — טווח תאריך יעד בלבד. */
+  setFilter(key: 'dueFrom' | 'dueTo', value: string | null): void {
     this.filters.update((f) => ({ ...f, [key]: value == null ? '' : String(value) }));
     this.loaded.set(PAGE_SIZE);
+  }
+  /**
+   * בחירת תאריך בלוח של PrimeNG. הערך מגיע כאובייקט Date;
+   * הפילטר עצמו נשמר כמחרוזת ISO (yyyy-mm-dd) כפי שהוא נשלח לשרת.
+   */
+  onDateFilterChange(key: 'dueFrom' | 'dueTo', value: Date | null): void {
+    const iso = value instanceof Date ? this.toIso(value) : '';
+    (key === 'dueFrom' ? this.dueFromDate : this.dueToDate).set(value instanceof Date ? value : null);
+    this.setFilter(key, iso || null);
+  }
+  /** המרת תאריך מקומי למחרוזת yyyy-mm-dd בלי להזיז את היום לפי אזור זמן */
+  private toIso(value: Date): string {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
   /**
    * סעיף 7.3.4 — "ניקוי מסננים" מאפס את החיפוש, כל המסננים וגם את הסינון
@@ -1013,6 +1074,8 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   clearFilters(): void {
     // איפוס מיידי של הרשימה לפני שינוי metricFocus — כמו ב-toggleMetric
     this.resetStore();
+    this.dueFromDate.set(null);
+    this.dueToDate.set(null);
     this.loading.set(true);
     this.keyword.set('');
     this.filters.set(EMPTY_FILTERS());
@@ -1101,22 +1164,37 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     if (this.lookupFailure()) this.loadLookups();
     this.notify.success('הנתונים נטענו מחדש');
   }
+  /** צילום מצב הטופס — העתקה שדה-שדה, כדי ששינוי בטופס לא ישנה את הצילום. */
   private takeFormSnapshot(): void {
-    this.formSnapshot.set(JSON.stringify(this.form()));
+    this.formSnapshot.set(this.form() ? { ...this.form()! } : null);
   }
+  /**
+   * האם קיימים שינויים שלא נשמרו (סעיפים 7.2.4 / 7.4.4 — בקשת אישור לפני יציאה).
+   * השוואה מפורשת של שדות FormModel: יציב, לא תלוי בסדר מפתחות או בסוגי
+   * ערכים עתידיים, ולא מחזיר "שינויים" מדומים.
+   */
   private hasUnsavedChanges(mode: 'edit' | 'detail' = 'edit'): boolean {
     if (mode === 'detail') {
       // בתצוגה אין טופס — רק טיוטת הערה חוסמת סגירה
       return this.commentsDraft().trim().length > 0;
     }
     const f = this.form();
+    const base = this.formSnapshot();
     if (!f) return false;
-    return JSON.stringify(f) !== this.formSnapshot();
+    if (!base) return true;
+    return (
+      f.title !== base.title ||
+      f.description !== base.description ||
+      f.team !== base.team ||
+      f.assigned !== base.assigned ||
+      f.priority !== base.priority ||
+      f.due !== base.due
+    );
   }
   /** חזרה ממצב עריכה לתצוגה — בלי לצאת ממסך הפרטים (סעיף 7.4.4) */
   private exitEdit(): void {
     this.form.set(null);
-    this.formSnapshot.set('');
+    this.formSnapshot.set(null);
     this.formErrors.set({});
     this.editingId.set(null);
     this.editMode.set(false);
@@ -1403,7 +1481,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
             this.refreshAfterChange();
             const mapped = fromDto(created);
             this.finishCreate(() => {
-              this.formSnapshot.set('');
+              this.formSnapshot.set(null);
               this.form.set(null);
               this.formErrors.set({});
               this.openDetails(mapped.TaskID);

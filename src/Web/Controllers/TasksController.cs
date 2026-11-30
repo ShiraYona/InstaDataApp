@@ -214,9 +214,15 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
                  || (soon && t.DueDate > today && t.DueDate <= soonUntil)));
         }
 
-        if (q.TeamID is { } teamId) query = query.Where(t => t.TeamID == teamId);
+        var teamIds = (q.TeamID ?? Array.Empty<int>()).Distinct().ToArray();
+        if (teamIds.Length > 0) query = query.Where(t => teamIds.Contains(t.TeamID));
 
-        var assignee = q.AssignedUserID?.Trim();
+        var assignees = (q.AssignedUserID ?? Array.Empty<string>())
+            .Select(a => a?.Trim())
+            .Where(a => !string.IsNullOrWhiteSpace(a))
+            .Select(a => a!)
+            .Distinct()
+            .ToArray();
 
         // סעיף 7.3.5 — יחסי גומלין בין "עובד אחראי" לתצוגת "המשימות שלי":
         //  1. בפיתוח (dev user) — בתצוגת "המשימות שלי" עם בחירת עובד מפורש,
@@ -224,16 +230,20 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
         //  2. בכל מקרה אחר — המסנן וה-mineOnly אינם מצטברים (AND) לדרישה
         //     סותרת (עובד אַחֵר AND אני) שמחזירה רשימה ריקה. לכן, כאשר
         //     MineOnly פעיל — הוא זה שקוע את העובד ו-אחראי המסנן אינו נשלח.
+        //     הבחירה המפורשת מדווחת ב-ExplicitAssignee, כדי שהצירוף
+        //     (עובד אחר AND אני) לא ייווצר.
         if (q.MineOnly && !string.IsNullOrWhiteSpace(userId))
         {
             var isDevUser = string.Equals(
                 userId, Web.Services.CurrentUser.DevelopmentUserId, StringComparison.Ordinal);
-            var me = assignee is { Length: > 0 } && isDevUser ? assignee : userId;
-            query = query.Where(t => t.AssignedUserID == me);
+            if (q.ExplicitAssignee && assignees.Length > 0 && isDevUser)
+                query = query.Where(t => t.AssignedUserID != null && assignees.Contains(t.AssignedUserID));
+            else
+                query = query.Where(t => t.AssignedUserID == userId);
         }
-        else if (assignee is { Length: > 0 })
+        else if (assignees.Length > 0)
         {
-            query = query.Where(t => t.AssignedUserID == assignee);
+            query = query.Where(t => t.AssignedUserID != null && assignees.Contains(t.AssignedUserID));
         }
 
         if (q.OverdueOnly)

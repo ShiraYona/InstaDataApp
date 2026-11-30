@@ -573,3 +573,172 @@ p-button.actionButton {
   outline: 2px solid #3f6ba8;
   outline-offset: 2px;
 }
+
+/* ===================================================================
+   תפריטי הסינון במסך בקרת המשימות (tasks-control).
+   הפאנל נבנה על-ידי PrimeNG ומצורף ל-body, מחוץ לרכיב, ולכן אינו
+   נושא את מאפיין ההצמדה של אנגולר — הסגנונות חייבים להיות גלובליים.
+   =================================================================== */
+.tasks-dd,
+.tasks-dd-overlay {
+  width: 100%;
+  min-width: 190px;
+  padding: 6px !important;
+  background: #fff !important;
+  border: 1px solid #dbe4ef !important;
+  border-radius: 10px !important;
+  box-shadow: 0 10px 28px #17314c1f !important;
+  direction: rtl;
+  text-align: right;
+  font-family: 'Heebo', Arial, sans-serif;
+}
+
+.tasks-dd-overlay {
+  margin-top: 4px;
+}
+
+.tasks-dd .p-select-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 9px 10px !important;
+  border-radius: 7px;
+  font-size: 13px !important;
+  color: #243b58 !important;
+  cursor: pointer;
+}
+
+.tasks-dd .p-select-option:hover,
+.tasks-dd .p-select-option.p-focus:not(.p-select-option-selected) {
+  background: #f1f6fc !important;
+  color: #243b58 !important;
+}
+
+.tasks-dd .p-select-option.p-select-option-selected,
+.tasks-dd .p-select-option.p-select-option-selected.p-focus {
+  background: #edf4fe !important;
+  color: #165caf !important;
+  font-weight: 700;
+}
+
+.tasks-dd .p-select-option .p-select-option-label,
+.tasks-dd .p-select-option .dd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-dd .p-select-option .p-checkbox {
+  order: -1;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.tasks-dd .p-select-option .p-checkbox-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border-color: #c3d2e4;
+  background: #fff;
+}
+
+.tasks-dd .p-select-option .p-checkbox-checked .p-checkbox-box {
+  background: #2f5d9e !important;
+  border-color: #2f5d9e !important;
+}
+
+.tasks-dd .p-select-list-container,
+.tasks-dd .p-select-list,
+.tasks-dd .p-select-list-wrapper {
+  padding: 0 !important;
+  margin: 0 !important;
+  max-height: 320px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.tasks-dd .p-select-option + .p-select-option {
+  margin-top: 2px;
+}
+
+.tasks-dd .dd-all {
+  font-weight: 700;
+}
+
+.tasks-dd .p-select-option:has(.dd-all),
+.tasks-dd .p-multiselect-option:has(.dd-all) {
+  border-bottom: 1px solid #dbe4ef;
+  border-radius: 7px 7px 0 0;
+  margin-bottom: 4px;
+}
+
+.tasks-dd .p-multiselect-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 9px 10px !important;
+  border-radius: 7px;
+  font-size: 13px !important;
+  color: #243b58 !important;
+  cursor: pointer;
+}
+
+.tasks-dd .p-multiselect-option:hover,
+.tasks-dd .p-multiselect-option.p-focus:not(.p-multiselect-option-selected) {
+  background: #f1f6fc !important;
+  color: #243b58 !important;
+}
+
+.tasks-dd .p-multiselect-option.p-multiselect-option-selected,
+.tasks-dd .p-multiselect-option.p-multiselect-option-selected.p-focus {
+  background: #edf4fe !important;
+  color: #165caf !important;
+  font-weight: 700;
+}
+
+.tasks-dd .p-multiselect-option .p-multiselect-option-label,
+.tasks-dd .p-multiselect-option .dd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/**
+ * תיבת הסימון של התבנית מוצגת ראשונה ויזואלית (RTL) למרות שהיא אחרונה ב-DOM.
+ */
+.tasks-dd .p-multiselect-option .dd-label ~ .p-checkbox {
+  order: -1;
+}
+
+/**
+ * ב-PrimeNG 18 רכיב השורה (MultiSelectItem) מצייר תיבת סימון מובנית משל עצמו,
+ * ואחריה משבץ את תבנית הפריט המותאמת (`pTemplate="item"`) — ובה תיבת סימון משלנו.
+ * יש להסתיר את המובנית ולשמור רק את זו של התבנית.
+ *
+ * אין להסתמך על מיקום במערך הילדים (`:first-child`): דירקטיבת ה-ripple של PrimeNG
+ * מחדירה אלמנט `<div class="p-ink">` כילד ראשון ב-`li`, ולכן התיבה המובנית אינה
+ * הראשונה בפועל. במקום זאת מסתמכים על סדר ה-DOM: התיבה המובנית היא הראשונה מסוגה
+ * (בתוך ה-`li` יש שתי תיבות סימון ולכן `:first-of-type` מבדיל ביניהן בבטחה).
+ */
+.tasks-dd .p-multiselect-option > .p-checkbox:first-of-type:not(:only-of-type) {
+  display: none !important;
+}
+
+.tasks-dd .p-multiselect-list-container,
+.tasks-dd .p-multiselect-list {
+  padding: 0 !important;
+  margin: 0 !important;
+  max-height: 320px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  list-style: none;
+}

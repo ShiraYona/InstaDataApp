@@ -41,7 +41,6 @@ const PRIORITY_LABELS: Record<Priority, string> = {
   URGENT: 'דחופה',
 };
 
-const CREATE_SPINNER_MS = 2000;
 const MAX_TITLE = 150;
 const MAX_DESCRIPTION = 2000;
 function today(): string {
@@ -115,8 +114,6 @@ export class CreateTaskComponent implements OnInit {
   get teams(): Team[] {
     return this.teamsSignal();
   }
-
-  private createStartedAt = 0;
 
   ngOnInit(): void {
     this.form.set(EMPTY_CREATE_FORM());
@@ -267,9 +264,10 @@ export class CreateTaskComponent implements OnInit {
       return;
     }
 
+    // סעיף 7.2.4 — אינדיקציית טעינה וכפתור חסום כל עוד הבקשה בדרך.
+    // אין השהיה מלאכותית: הספינר נכבה עם תשובת השרת.
     this.working.set(true);
     this.creating.set(true);
-    this.startCreateSpinner();
 
     this.api
       .create({
@@ -307,17 +305,10 @@ export class CreateTaskComponent implements OnInit {
       });
   }
 
-  private startCreateSpinner(): void {
-    this.createStartedAt = Date.now();
-  }
-
   private finishCreate(done: () => void): void {
-    const remaining = Math.max(0, CREATE_SPINNER_MS - (Date.now() - this.createStartedAt));
-    setTimeout(() => {
-      this.creating.set(false);
-      this.working.set(false);
-      done();
-    }, remaining);
+    this.creating.set(false);
+    this.working.set(false);
+    done();
   }
 
   onBackdropClick(event: MouseEvent): void {
