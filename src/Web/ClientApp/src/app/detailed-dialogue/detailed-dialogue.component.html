@@ -7,7 +7,6 @@
 
     <div class="stats">
       @for (item of summary(); track item.key) {
-        <!-- ב-COUNT מספר הרשומות זהה לערך המחושב — אין טעם להציגו פעמיים -->
         @if (!(isCount() && item.key === 'records')) {
           <div class="stat"><strong>{{ item.value }}</strong><span>{{ item.label }}</span></div>
         }
@@ -26,9 +25,7 @@
           <table>
             <thead>
               <tr>
-                <!-- בעמודה הראשונה תמיד "מערכת": גם כששדה הקיבוץ שהוגדר הוא אחר -->
-                <th>מערכת</th>
-                <!-- בעמודת "מספר רשומות" ובעמודה המחושבת — אין מה להציג ב-COUNT (שניהם אותו ערך) -->
+                <th>{{ groupName() }}</th>
                 @if (!isCount()) {
                   <th>מספר רשומות</th>
                 }
@@ -71,6 +68,7 @@
       <div class="sectionhead">
         <h2>רשומות הנתון</h2>
         <div class="tools">
+          <button type="button" class="btn" (click)="openCreateTask()">＋ משימה חדשה</button>
           <input type="search" class="records-search" placeholder="סינון רשומות"
                  [value]="search()" (input)="onSearch($any($event.target).value)">
           <button type="button" class="btn light sm" (click)="exportCsv()" [disabled]="exporting() || loading()">
@@ -89,7 +87,6 @@
         <p class="note err">לא ניתן לטעון את הנתון</p>
         <button type="button" class="btn light sm" (click)="retry()">נסה שוב</button>
       } @else {
-        <!-- בטעינת רשומות (קבוצה/חיפוש) הטבלה נשארת במקומה ומעומעמת — לא מתחלפת ב"טוען" -->
         <div class="tablewrap" [class.is-refreshing]="recordsLoading()">
           <table>
             <thead>
@@ -130,3 +127,6 @@
     }
   </div>
 </div>
+@if (showCreateTask()) {
+  <app-create-task (created)="onTaskCreated()" (closed)="showCreateTask.set(false)" />
+}

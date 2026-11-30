@@ -1,4 +1,9 @@
-/** מודל התצוגה של מסך המשימות — תואם ל-TaskDto מהשרת. */
+/**
+ * מודל התצוגה של מסך המשימות — המקום היחיד שבו הוא מוגדר.
+ * תואם ל-TaskDto מהשרת (task-api.service.ts).
+ * ממשקי ההיסטוריה, ההערות והקטלוגים מוגדרים ב-tasks-control.component.ts,
+ * כי הם תלויים בשדות ובסוגים הפנימיים של המסך.
+ */
 export interface Task {
   TaskID: number;
   TaskTitle: string;
@@ -21,28 +26,8 @@ export interface Task {
   UpdatedBy: string | null;
   UpdatedDate: string | null;
   RowVersion: string;
-  IsNewForMe: boolean;
 }
 
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export type Status = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type Source = 'MANUAL' | 'DASHBOARD' | 'EXTERNAL';
-
-export interface Comment {
-  CommentID: number;
-  TaskID: number;
-  CommentText: string;
-  CreatedBy: string;
-  CreatedDate: string;
-}
-
-export interface HistoryRow {
-  HistoryID: number;
-  TaskID: number;
-  ActionType: string;
-  FieldName: string | null;
-  OldValue: string | null;
-  NewValue: string | null;
-  ChangedBy: string;
-  ChangedDate: string;
-}

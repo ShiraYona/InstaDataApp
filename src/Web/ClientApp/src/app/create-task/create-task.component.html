@@ -1,0 +1,143 @@
+<div class="modalback" dir="rtl" (click)="onBackdropClick($event)">
+  <div class="modal" (click)="$event.stopPropagation()">
+
+    <div class="modalhead">
+      <h2>משימה חדשה</h2>
+      <button type="button" class="close" (click)="close()" aria-label="סגירה">×</button>
+    </div>
+
+    @if (form(); as f) {
+      <div class="modalbody">
+        <div class="formgrid">
+          <div class="field full">
+            <label class="field__label" for="ctTitle">נושא המשימה <span class="req">*</span></label>
+            <input id="ctTitle" type="text" maxlength="150"
+                   [class.invalid]="formErrors().title"
+                   [attr.aria-invalid]="formErrors().title ? 'true' : null"
+                   [ngModel]="f.title"
+                   (ngModelChange)="updateForm('title', $event)">
+            @if (formErrors().title) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().title" />
+            }
+          </div>
+          <div class="field full">
+            <label class="field__label" for="ctDescription">תיאור</label>
+            <textarea id="ctDescription" rows="3" maxlength="2000"
+                      [class.invalid]="formErrors().description"
+                      [attr.aria-invalid]="formErrors().description ? 'true' : null"
+                      [ngModel]="f.description"
+                      (ngModelChange)="updateForm('description', $event)"></textarea>
+            @if (formErrors().description) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().description" />
+            }
+          </div>
+          <div class="field">
+            <label class="field__label" for="ctTeam">צוות מטפל <span class="req">*</span></label>
+            <select id="ctTeam"
+                    [class.invalid]="formErrors().team"
+                    [attr.aria-invalid]="formErrors().team ? 'true' : null"
+                    [ngModel]="f.team"
+                    (ngModelChange)="onFormTeamChange($event)">
+              @for (team of teams; track team.id) {
+                <option [value]="team.id">{{ team.name }}</option>
+              }
+            </select>
+            @if (formErrors().team) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().team" />
+            }
+          </div>
+          <div class="field">
+            <label class="field__label" for="ctWorker">עובד אחראי</label>
+            <select id="ctWorker"
+                    [class.invalid]="formErrors().assigned"
+                    [attr.aria-invalid]="formErrors().assigned ? 'true' : null"
+                    [ngModel]="f.assigned"
+                    (ngModelChange)="updateForm('assigned', $event)">
+              <option value="">— ללא שיוך —</option>
+              @for (worker of workerOptionsForTeam(f.team); track worker.value) {
+                <option [value]="worker.value">{{ worker.label }}</option>
+              }
+            </select>
+            @if (formErrors().assigned) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().assigned" />
+            }
+          </div>
+          <div class="field">
+            <label class="field__label" for="ctPriority">עדיפות <span class="req">*</span></label>
+            <select id="ctPriority"
+                    [class.invalid]="formErrors().priority"
+                    [attr.aria-invalid]="formErrors().priority ? 'true' : null"
+                    [ngModel]="f.priority"
+                    (ngModelChange)="updateForm('priority', $event)">
+              @for (option of priorityOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+            @if (formErrors().priority) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().priority" />
+            }
+          </div>
+          <div class="field">
+            <label class="field__label" for="ctDue">תאריך יעד <span class="req">*</span></label>
+            <input id="ctDue" type="date"
+                   [class.invalid]="formErrors().due"
+                   [attr.aria-invalid]="formErrors().due ? 'true' : null"
+                   [ngModel]="f.due"
+                   (ngModelChange)="updateForm('due', $event)">
+            @if (formErrors().due) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().due" />
+            }
+          </div>
+
+        </div>
+        @if (sourceView(); as src) {
+          <div class="source-block" dir="rtl">
+            <div class="source-block__title">מקור המשימה (לקריאה בלבד)</div>
+            <dl class="source-block__grid">
+              <div class="source-block__item">
+                <dt>סוג מקור</dt>
+                <dd>{{ sourceTypeLabel(src.sourceType) }}</dd>
+              </div>
+              <div class="source-block__item">
+                <dt>מערכת מקור</dt>
+                <dd>{{ src.sourceSystemCode || '—' }}</dd>
+              </div>
+              <div class="source-block__item">
+                <dt>סוג ישות</dt>
+                <dd>{{ src.sourceEntityType || '—' }}</dd>
+              </div>
+              <div class="source-block__item">
+                <dt>מזהה ישות</dt>
+                <dd>{{ src.sourceEntityID || '—' }}</dd>
+              </div>
+              <div class="source-block__item">
+                <dt>קישור למקור</dt>
+                <dd>{{ src.sourceURL || '—' }}</dd>
+              </div>
+              <div class="source-block__item">
+                <dt>נתון מקושר</dt>
+                <dd>{{ metricLabel(src.metricID) || '—' }}</dd>
+              </div>
+            </dl>
+          </div>
+        }
+
+        <div class="modal-actions">
+          <button type="button" class="btn" (click)="save()" [disabled]="working()">שמירה</button>
+          <button type="button" class="btn light" (click)="cancel()" [disabled]="working()">ביטול</button>
+        </div>
+      </div>
+    }
+
+    @if (creating()) {
+      <div class="creating-overlay">
+        <div class="creating-box">
+          <p-progressSpinner styleClass="create-spinner" strokeWidth="4" />
+          <span class="creating-text">יוצר את המשימה…</span>
+        </div>
+      </div>
+    }
+  </div>
+</div>
+
+<p-confirmdialog styleClass="dm-confirm-dialog" [closeOnEscape]="true" [focusTrap]="true" />
