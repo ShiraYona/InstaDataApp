@@ -49,9 +49,14 @@ readonly period = signal<number | null>(null);
 readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
 onFiltersChanged(state: FilterState): void {
-  this.period.set(state.period);   // ← מתעדכן רק כשהמשתמש משנה
+  // אין לעדכן את התקופה מיד אם היא נשלחה כ-null (ריענון) — אחרת ה-HTML
+  // יחזיר period=30 ויבטל את בקשת הרענון של הקובייה.
+  if (state.period !== null) {
+    this.period.set(state.period);
+  }
   this.searchMetricName.set(state.searchMetricName);
 }
+
 private static resolveRange(period: number | null): { from: string | null; to: string | null } {
   if (period == null || period < 0) return { from: null, to: null };
   const to = new Date();
@@ -81,10 +86,11 @@ private static resolveRange(period: number | null): { from: string | null; to: s
     this.detailCard.set(null);
   }
 
-  /** לחיצה על "ריענון" — שליפה מחדש מהשרת של כל הכרטיסים, בלי לשנות תצוגה */
-  onRefreshRequested(): void {
-    this.refreshToken.update(value => value + 1);
-  }
+/** לחיצה על "ריענון" — כל נתון לפי ברירת המחדל שלו, והתקופה בתצוגה חוזרת ל-30 */
+onRefreshRequested(): void {
+  this.period.set(null);          // מאפס את הסינון הידני
+  this.refreshToken.update(value => value + 1);
+}
 
   /** פתיחת דיאלוג יצירת נתון חדש */
   openNewDataDialog(): void {

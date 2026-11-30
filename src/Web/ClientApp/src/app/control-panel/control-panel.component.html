@@ -37,7 +37,7 @@
 <app-control-panel-cube
   #cube
   [columns]="cardsPerRow() ?? 4"
-  [period]="period() ?? 30"
+ [period]="period()!"
   [searchMetricName]="searchMetricName()"
   [refreshToken]="refreshToken()" 
   (detail)="openDetail($event)">
