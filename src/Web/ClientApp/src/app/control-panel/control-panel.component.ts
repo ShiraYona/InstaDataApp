@@ -10,7 +10,14 @@ import { MetricCard } from '../shared/models/controlPanel/MetricCard';
 @Component({
   selector: 'app-control-panel',
   standalone: true,
-  imports: [Button, RouterModule, DetailedDialogueComponent, ControlPanelCubeComponent, ControlPanelFiltersComponent, AddingNewDataEntryComponent],
+  imports: [
+    Button,
+    RouterModule,
+    DetailedDialogueComponent,
+    ControlPanelCubeComponent,
+    ControlPanelFiltersComponent,
+    AddingNewDataEntryComponent
+  ],
   templateUrl: './control-panel.component.html',
   styleUrl: './control-panel.component.scss'
 })
@@ -31,33 +38,27 @@ export class ControlPanelComponent {
   /** האם הקובייה מחשבת כעת — בזמן הזה כפתור הריענון disabled */
   readonly refreshing = computed(() => this.cube()?.refreshing() ?? false);
 
-  /** ערכי הסינון — cardsPerRow אינו נשמר כאן: הוא עובר ישירות מהפילטרים לקובייה */
-  readonly period = signal<number | null>(null);
+readonly period = signal<number | null>(null); 
   readonly searchMetricName = signal<string>('');
 
   /** מספר הכרטיסים בשורה — מגיע מהשרת לפי נתוני המשתמש, ולכן אינו קשיח כאן */
   readonly cardsPerRow = signal<number | null>(null);
 
   /** טווח התאריכים שמוחל גם על הפירוט — נגזר מהתקופה באותו אופן כמו בקובייה */
-  readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
+/** טווח התאריכים שמוחל גם על דיאלוג הפירוט בלבד */
+readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
-  onFiltersChanged(state: FilterState): void {
-    this.period.set(state.period);
-    this.searchMetricName.set(state.searchMetricName);
-  }
-
-  /**
-   * טווח: [today - period, today].
-   * ערך שלילי ("לפי מסנן הלוח") — ללא טווח, בדיוק כמו בקובייה;
-   * אחרת נוצר טווח הפוך (מחר עד היום) שמסנן את כל הרשומות.
-   */
-  private static resolveRange(period: number | null): { from: string | null; to: string | null } {
-    if (period == null || period < 0) return { from: null, to: null };
-    const to = new Date();
-    const from = new Date();
-    from.setDate(from.getDate() - period);
-    return { from: ControlPanelComponent.toIso(from), to: ControlPanelComponent.toIso(to) };
-  }
+onFiltersChanged(state: FilterState): void {
+  this.period.set(state.period);   // ← מתעדכן רק כשהמשתמש משנה
+  this.searchMetricName.set(state.searchMetricName);
+}
+private static resolveRange(period: number | null): { from: string | null; to: string | null } {
+  if (period == null || period < 0) return { from: null, to: null };
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - (period - 1));   // ← תקון
+  return { from: ControlPanelComponent.toIso(from), to: ControlPanelComponent.toIso(to) };
+}
 
   private static toIso(d: Date): string {
     const y = d.getFullYear();
@@ -80,18 +81,19 @@ export class ControlPanelComponent {
     this.detailCard.set(null);
   }
 
-  /** פתיחת הדיאלוג ליצירת נתון חדש */
-  openNewData(): void {
-    this.newDataVisible.set(true);
-  }
-
   /** לחיצה על "ריענון" — שליפה מחדש מהשרת של כל הכרטיסים, בלי לשנות תצוגה */
   onRefreshRequested(): void {
     this.refreshToken.update(value => value + 1);
   }
 
-  /** אחרי שמירה מוצלחת — הקובייה מרעננת את הנתונים שלה */
-  onNewDataSaved(): void {
+  /** פתיחת דיאלוג יצירת נתון חדש */
+  openNewDataDialog(): void {
+    this.newDataVisible.set(true);
+  }
+
+  /** אחרי שמירה מוצלחת — סגירת הדיאלוג ורענון הקובייה */
+  onDataSaved(_id: number): void {
+    this.newDataVisible.set(false);
     this.refreshToken.update(value => value + 1);
   }
 }
