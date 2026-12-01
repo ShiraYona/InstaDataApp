@@ -33,19 +33,19 @@ function text(value: string | null | undefined): string | null {
   return trimmed || null;
 }
 
-/**
- * מקור הרשומה — כמו ב-TasksController: אם יש ולו אחד משדות הקישור,
- * המקור EXTERNAL, אחרת MANUAL.
- */
+
 export function deriveSourceType(
   systemCode: string | null | undefined,
   entityType: string | null | undefined,
   entityId: string | null | undefined,
+  origin: TaskOrigin = 'manual',
 ): string {
+  if (origin === 'dashboard') return 'DASHBOARD';
   return text(systemCode) || text(entityType) || text(entityId) ? 'EXTERNAL' : 'MANUAL';
 }
 
-/** שדות המקור של רשומה קיימת (עריכה / פרטים) */
+export type TaskOrigin = 'manual' | 'dashboard';
+
 export function sourceViewOf(task: {
   sourceType?: string | null;
   sourceSystemCode?: string | null;
@@ -64,31 +64,35 @@ export function sourceViewOf(task: {
   };
 }
 
-/** שדות המקור של משימה חדשה — נגזרים מהקלט שקישר לטופס היצירה */
 export function createSourceView(input: {
+  origin?: TaskOrigin;
   sourceSystemCode?: string | null;
   sourceEntityType?: string | null;
   sourceEntityId?: string | null;
+  sourceURL?: string | null;
   metricId?: number | null;
 }): TaskSourceView {
+  const origin = input.origin ?? 'manual';
   const sys = text(input.sourceSystemCode);
   const entityType = text(input.sourceEntityType);
   const entityId = text(input.sourceEntityId);
   return {
     ...EMPTY_SOURCE,
-    sourceType: deriveSourceType(sys, entityType, entityId),
+    sourceType: deriveSourceType(sys, entityType, entityId, origin),
     sourceSystemCode: sys,
     sourceEntityType: entityType,
     sourceEntityID: entityId,
+    sourceURL: text(input.sourceURL),
     metricID: input.metricId ?? null,
   };
 }
 
-/** תווית קריאה ל-SourceType */
 export function sourceTypeLabel(sourceType: string | null): string {
   switch (sourceType) {
     case 'MANUAL':
       return 'ידני';
+    case 'DASHBOARD':
+      return 'מלוח הבקרה';
     case 'EXTERNAL':
       return 'מקושר לרשומת מקור';
     default:
@@ -96,7 +100,6 @@ export function sourceTypeLabel(sourceType: string | null): string {
   }
 }
 
-/** תווית ל-MetricID — אין כרגע רשימת נתונים זמינה לטופס, לכן מוצג המזהה */
 export function metricLabel(metricID: number | null): string {
   return metricID == null ? '' : `נתון #${metricID}`;
 }

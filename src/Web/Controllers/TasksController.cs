@@ -81,12 +81,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
         return Ok(dto);
     }
-
-    /// <summary>
-    /// סעיף 7.2.6 — מיקום המשימה בתוצאות השאילתה הנוכחית (0 = הראשון).
-    /// null כאשר המשימה אינה עומדת בסינון/בתצוגה — כדי שהלקוח יוכל להתריע
-    /// שהמשימה נוצרה אך אינה מוצגת ברשימה.
-    /// </summary>
     [HttpGet("{id:long}/position")]
     public async Task<ActionResult<TaskPositionDto>> GetPosition(
         long id, [FromQuery] TaskQuery query, CancellationToken ct)
@@ -95,15 +89,12 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
             context.CtrlTasks.AsNoTracking(), query, currentUser.Id, TodayInIsrael(),
             NormalizePeriod(query.Period), query.CompletionScope);
 
-        // Position מחושב על כל קבוצת התוצאות (לפני דפדוף) — אינדקס אפס-בסיסי
         var position = await ApplySort(filtered, query)
             .Select((t, i) => new { t.TaskID, Position = i })
             .FirstOrDefaultAsync(x => x.TaskID == id, ct);
 
         if (position is null)
         {
-            // המשימה אינה בתוצאות — אבל קיימת ומותר להציג אותה: מחזירים position=null
-            // כדי שהלקוח יראה "נוצרה אך אינה מוצגת" ולא "המשימה לא נמצאה".
             var exists = await ApplyScope(context.CtrlTasks.AsNoTracking(), currentUser.Id)
                 .AnyAsync(t => t.TaskID == id, ct);
             if (!exists) return NotFound(new { message = "המשימה לא נמצאה" });
@@ -112,8 +103,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
         return Ok(new TaskPositionDto { Position = position.Position });
     }
-
-    /// <summary>מיקום משימה בתוצאות השאילתה — null פירושו שהמשימה מסוננת החוצה.</summary>
     public sealed class TaskPositionDto
     {
         public int? Position { get; init; }
@@ -140,9 +129,7 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
         var scope = ApplyScope(context.CtrlTasks.AsNoTracking(), userId);
 
-        // "הושלמו" / "השלמה במועד" מחושבים לפי אותה תקופה שבה הטבלה מסוננת,
-        // כדי שהמדדים והרשימה יציגו תמיד את אותה קבוצת משימות.
-        // כשנבחרה "כל המשימות" (scope ריק) — כל המשימות שהושלמו, בלי הגבלת תאריך.
+        // כדי  והרשימה יציגו תמיד את אותה קבוצת משימות.
         var effectiveScope = string.IsNullOrWhiteSpace(completionScope) ? "" : completionScope;
 
         var completedSource = ApplyCompletionScope(scope, effectiveScope, today);
@@ -223,15 +210,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
             .Select(a => a!)
             .Distinct()
             .ToArray();
-
-        // סעיף 7.3.5 — יחסי גומלין בין "עובד אחראי" לתצוגת "המשימות שלי":
-        //  1. בפיתוח (dev user) — בתצוגת "המשימות שלי" עם בחירת עובד מפורש,
-        //     העובד המפורש מחליף את הזהות, כדי לאפשר דימוי תצוגת עובד אַחֵר.
-        //  2. בכל מקרה אחר — המסנן וה-mineOnly אינם מצטברים (AND) לדרישה
-        //     סותרת (עובד אַחֵר AND אני) שמחזירה רשימה ריקה. לכן, כאשר
-        //     MineOnly פעיל — הוא זה שקוע את העובד ו-אחראי המסנן אינו נשלח.
-        //     הבחירה המפורשת מדווחת ב-ExplicitAssignee, כדי שהצירוף
-        //     (עובד אחר AND אני) לא ייווצר.
         if (q.MineOnly && !string.IsNullOrWhiteSpace(userId))
         {
             var isDevUser = string.Equals(
@@ -258,12 +236,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
         return query;
     }
-
-    /// <summary>
-    /// "תקופת מדדי ההשלמה" (סעיף 7.3.3): LAST_7 / LAST_30 / LAST_90 בלבד —
-    /// רק משימות שהושלמו בתוך התקופה.
-    /// בחירה חסרה (null / ריק / ערך לא מוכר) = כל המשימות, ללא סינון.
-    /// </summary>
     private static IQueryable<CtrlTask> ApplyCompletionScope(
         IQueryable<CtrlTask> query, string? scope, DateOnly today)
     {
@@ -282,19 +254,12 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
         return query.Where(t =>
             t.Status == "COMPLETED" && t.CompletedDate != null && t.CompletedDate >= fromUtc);
     }
-
-    /// <summary>
-    /// סינון הטבלה לפי כרטיסיית מדד.
-    /// ל-"COMPLETED" ול-"ON_TIME_COMPLETED" משתמשים ב-completionScope
-    /// (ולא ב-periodDays) כדי שהרשימה תכלול בדיוק את אותן משימות שהאחוז מחושב עליהן.
-    /// </summary>
     private static IQueryable<CtrlTask> ApplyMetricFocus(
         IQueryable<CtrlTask> query, string? metricFocus, DateOnly today, int periodDays,
         string? completionScope)
     {
         var key = metricFocus?.Trim().ToUpperInvariant();
 
-        // תקופת ההשלמה — זהה לזו שבה משתמש GetMetrics.
         var effectiveScope = string.IsNullOrWhiteSpace(completionScope) ? "" : completionScope;
         var hasDateLimit = effectiveScope.ToUpperInvariant() is "LAST_7" or "LAST_30" or "LAST_90";
         var fromUtc = effectiveScope.ToUpperInvariant() switch
@@ -320,7 +285,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
                                    && t.CompletedDate >= fromUtc)
                 : query.Where(t => t.Status == "COMPLETED" && t.CompletedDate != null),
 
-            // "השלמה במועד" — רק המשימות שהושלמו בזמן (עד סוף יום היעד).
             "ON_TIME_COMPLETED" => hasDateLimit
                 ? query.Where(t => t.Status == "COMPLETED" && t.CompletedDate != null
                                    && t.CompletedDate >= fromUtc
@@ -328,7 +292,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
                 : query.Where(t => t.Status == "COMPLETED" && t.CompletedDate != null
                                    && DateOnly.FromDateTime(t.CompletedDate.Value) <= t.DueDate),
 
-            // "הושלמו באיחור" — נשמר לשימוש עתידי בכרטיסייה נפרדת.
             "LATE_COMPLETED" => hasDateLimit
                 ? query.Where(t => t.Status == "COMPLETED" && t.CompletedDate != null
                                    && t.CompletedDate >= fromUtc
@@ -450,14 +413,11 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
     [ProducesResponseType(typeof(TaskLookupsDto), StatusCodes.Status200OK)]
     public Task<TaskLookupsDto> GetLookups(CancellationToken cancellationToken)
     {
-        // זהות המשתמש המחובר ושיוך הצוות שלו — מגיעים מהשרת ולא מקבוע בלקוח (#33).
         var userId = currentUser.Id;
         int? currentTeamId =
             userId is not null && TaskCatalog.People.TryGetValue(userId, out var me)
                 ? me.TeamId
                 : null;
-        // userId יכול להיות null (IUser.Id מוגדר כ-nullable), גם אם בפועל
-        // CurrentUser תמיד מחזיר מזהה — לא מניחים על זה לצורך ה-DTO.
 
         var dto = new TaskLookupsDto
         {
@@ -594,7 +554,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
         task.UpdatedBy = currentUser.Id;
         task.UpdatedDate = DateTime.UtcNow;
 
-        // מועד משותף לכל רשומות ההיסטוריה של השמירה — מועד קריאה אחד, לא אחד לכל רשומה
         var changedDate = TruncateToMilliseconds(DateTime.UtcNow);
         var history = new List<CtrlTaskHistory>();
 
@@ -790,8 +749,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
             return BadRequest(new { message = "תאריך יעד אינו חוקי (נדרש yyyy-MM-dd)" });
 
         var now = DateTime.UtcNow;
-        // חותמת ההיסטוריה נחתכת לאלפיות השנייה — בדיוק הרזולוציה של datetime2(3) בעמודה.
-        // אחרת, כשהכניסה נחתכת בבסיס הנתונים, השוואת מועד ה-CREATE למועד המשימה (הנשמר במלואו) נכשלת.
         var historyNow = TruncateToMilliseconds(now);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, IsraelTimeZone));
 
@@ -800,6 +757,18 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
         var hasAnySource = !string.IsNullOrWhiteSpace(request.SourceSystemCode)
             || !string.IsNullOrWhiteSpace(request.SourceEntityType)
             || !string.IsNullOrWhiteSpace(request.SourceEntityID);
+        var requestedSourceType = string.IsNullOrWhiteSpace(request.SourceType)
+            ? null
+            : request.SourceType.Trim().ToUpperInvariant();
+        if (requestedSourceType is not (null or "MANUAL" or "DASHBOARD" or "EXTERNAL"))
+            return BadRequest(new { message = "סוג מקור המשימה אינו חוקי" });
+        if (hasAnySource && requestedSourceType == "MANUAL")
+            return BadRequest(new { message = "משימה ידנית אינה יכולה לכלול פרטי מקור" });
+        if (requestedSourceType == "DASHBOARD" && !hasAnySource)
+            return BadRequest(new { message = "משימה מלוח הבקרה מחייבת פרטי מקור" });
+        var sourceType = requestedSourceType
+            ?? (hasAnySource ? "EXTERNAL" : "MANUAL");
+
         if (hasAnySource)
         {
             if (string.IsNullOrWhiteSpace(request.SourceSystemCode)
@@ -830,7 +799,7 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
             Priority = request.Priority,
             Status = "OPEN",
             DueDate = due,
-            SourceType = hasAnySource ? "EXTERNAL" : "MANUAL",
+            SourceType = sourceType,
             SourceSystemCode = hasAnySource ? request.SourceSystemCode!.Trim() : null,
             SourceEntityType = hasAnySource ? request.SourceEntityType!.Trim() : null,
             SourceEntityID = hasAnySource ? request.SourceEntityID!.Trim() : null,
@@ -883,11 +852,6 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
     private const string ConcurrencyMessage =
         "פרטי המשימה עודכנו על ידי משתמש אחר. יש לרענן את הנתונים ולנסות שוב";
-
-    /// <summary>
-    /// חותך לעומק הרזולוציה של עמודת ההיסטוריה (datetime2(3)).
-    /// שקילות זו נדרשת גם למיון "מועד זהה — לפי HistoryID" וגם לאיחוד רשומות יצירה.
-    /// </summary>
     private static DateTime TruncateToMilliseconds(DateTime value) =>
         new(value.Ticks - value.Ticks % TimeSpan.TicksPerMillisecond, value.Kind);
     private void TrackClosingDate(
@@ -945,6 +909,7 @@ public class CreateTaskRequest
     public string? AssignedUserID { get; set; }
     public string Priority { get; set; } = string.Empty;
     public string DueDate { get; set; } = string.Empty;
+    public string? SourceType { get; set; }
     public string? SourceSystemCode { get; set; }
     public string? SourceEntityType { get; set; }
     public string? SourceEntityID { get; set; }

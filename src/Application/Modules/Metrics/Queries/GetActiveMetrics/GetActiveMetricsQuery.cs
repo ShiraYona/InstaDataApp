@@ -22,55 +22,36 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 {
     public async Task<List<MetricCardDto>> Handle(GetActiveMetricsQuery request, CancellationToken ct)
     {
-// List<int>? visibleMetricIds = null;
-// if (!string.IsNullOrWhiteSpace(request.UserId))
-// {
-// visibleMetricIds = await context.UserMetricSettings
-//     .AsNoTracking()
-//     .Where(x => x.UserId == request.UserId && x.IsVisible)
-//     .Select(x => x.MetricId)
-//     .ToListAsync(ct);
-// }
+        Dictionary<int, int?>? userOrder = null;
+        List<int>? visibleMetricIds = null;
+        if (!string.IsNullOrWhiteSpace(request.UserId))
+        {
+            var settings = await context.UserMetricSettings
+                .AsNoTracking()
+                .Where(x => x.UserId == request.UserId && x.IsVisible)
+                .Select(x => new { x.MetricId, x.DisplayOrder })
+                .ToListAsync(ct);
 
-// var query = context.CtrlMetrics.AsNoTracking().Where(m => m.IsActive);
-// if (visibleMetricIds is not null)
-//     query = query.Where(m => visibleMetricIds.Contains(m.MetricID));
+            userOrder = settings.ToDictionary(x => x.MetricId, x => x.DisplayOrder);
+            visibleMetricIds = settings.Select(x => x.MetricId).ToList();
+        }
 
-// var metrics = await query.ToListAsync(ct);
-// שליפת מזהה + סדר אישי של הכרטיסים הגלויים למשתמש
-// שליפת מזהה + סדר אישי של הכרטיסים הגלויים למשתמש
-Dictionary<int, int?>? userOrder = null;
-List<int>? visibleMetricIds = null;
-if (!string.IsNullOrWhiteSpace(request.UserId))
-{
-    var settings = await context.UserMetricSettings
-        .AsNoTracking()
-        .Where(x => x.UserId == request.UserId && x.IsVisible)
-        .Select(x => new { x.MetricId, x.DisplayOrder })
-        .ToListAsync(ct);
+        var query = context.CtrlMetrics.AsNoTracking().Where(m => m.IsActive);
+        if (visibleMetricIds is not null)
+            query = query.Where(m => visibleMetricIds.Contains(m.MetricID));
 
-    userOrder = settings.ToDictionary(x => x.MetricId, x => x.DisplayOrder);
-    visibleMetricIds = settings.Select(x => x.MetricId).ToList();   // List — EF מתרגם ל-IN
-}
+        var metrics = await query.ToListAsync(ct);
+        if (userOrder is not null)
+        {
+            metrics = metrics
+                .OrderBy(m => userOrder.TryGetValue(m.MetricID, out var o) && o.HasValue ? 0 : 1)
+                .ThenBy(m => userOrder.TryGetValue(m.MetricID, out var o2) ? (o2 ?? int.MaxValue) : int.MaxValue)
+                .ThenBy(m => m.MetricID)
+                .ToList();
+        }
 
-var query = context.CtrlMetrics.AsNoTracking().Where(m => m.IsActive);
-if (visibleMetricIds is not null)
-    query = query.Where(m => visibleMetricIds.Contains(m.MetricID));   // List.Contains — נתמך
-
-var metrics = await query.ToListAsync(ct);
-
-// מיון: קודם לפי DisplayOrder של המשתמש, אחר כך מה שלא סודר
-if (userOrder is not null)
-{
-    metrics = metrics
-        .OrderBy(m => userOrder.TryGetValue(m.MetricID, out var o) && o.HasValue ? 0 : 1)
-        .ThenBy(m => userOrder.TryGetValue(m.MetricID, out var o2) ? (o2 ?? int.MaxValue) : int.MaxValue)
-        .ThenBy(m => m.MetricID)
-        .ToList();
-}
-
-var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
-    .ToDictionaryAsync(c => c.ID, ct);
+        var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
+            .ToDictionaryAsync(c => c.ID, ct);
 
         var sources = await context.CtrlDataSources.AsNoTracking()
             .ToDictionaryAsync(s => s.SourceID, ct);
@@ -87,12 +68,13 @@ var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
         }
 
         var cards = new List<MetricCardDto>(metrics.Count);
-if (metrics.Count == 0)
-    return cards;
+        if (metrics.Count == 0)
+            return cards;
 
         foreach (var metric in metrics)
         {
-            if (!sources.TryGetValue(metric.SourceID, out var source))
+            if (metric.SourceID is not int sourceId
+                || !sources.TryGetValue(sourceId, out var source))
             {
                 cards.Add(new MetricCardDto
                 {
@@ -129,7 +111,6 @@ if (metrics.Count == 0)
                 GroupFieldLabel = groupField?.DisplayName ?? groupField?.FieldName,
                 DateField = dateFieldName,
                 SignType = calcType?.SignType,
-                // סוג החישוב עצמו כדי שהמסך יזהה COUNT בלי להסתמך על SignType
                 CalcType = calcType?.Value,
                 Value = FormatValue(groups.Sum(x => x.TotalValue ?? 0), calcType),
                 Groups = groups,
@@ -143,11 +124,9 @@ if (metrics.Count == 0)
         return cards;
     }
 
-    // סוג החישוב האמיתי נמצא ב-Value; SignType נבדק כגיבוי בלבד
     private static bool IsCount(CtrlCalculationType? calc) =>
         string.Equals((calc?.Value ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase)
         || string.Equals((calc?.SignType ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase);
-    // COUNT — מספר שלם; SUM — עשרוניות רק כשהן קיימות (למשל 1,250.5)
     private static string FormatValue(decimal value, CtrlCalculationType? calc) =>
         value.ToString(IsCount(calc) ? "N0" : "0.##", CultureInfo.GetCultureInfo("he-IL"));
     private async Task<Dictionary<int, List<MetricGroupDto>>> LoadGroupsAsync(
@@ -161,11 +140,9 @@ if (metrics.Count == 0)
         cmd.CommandText = "dbo.usp_Metrics_GetActiveMetricsGrouped";
         cmd.CommandTimeout = 60;
 
-        // הפרוצדורה מקבלת טווח תאריכים בלבד; סינון לפי שם הנתון נעשה למטה
         AddParam(cmd, "@FromDate", fromDate?.ToDateTime(TimeOnly.MinValue), DbType.Date);
         AddParam(cmd, "@ToDate",   toDate?.ToDateTime(TimeOnly.MinValue),   DbType.Date);
 
-        // סינון לפי שם — על שם הנתון ב-CTRL_Metrics
         var needle = string.IsNullOrWhiteSpace(metricName) ? null : metricName.Trim();
         var matchingIds = needle is null
             ? null
@@ -184,7 +161,6 @@ if (metrics.Count == 0)
             var records = reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2));
             var total   = reader.IsDBNull(3) ? (decimal?)null : Convert.ToDecimal(reader.GetValue(3));
 
-            // הפרוצדורה מסמנת שגיאה בערך עצמו: "[שגיאה: ...]"
             var isError = value.StartsWith("[", StringComparison.Ordinal) && value.Contains("שגיאה");
 
             if (needle is not null)

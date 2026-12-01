@@ -22,12 +22,12 @@
 </div>
 @if (detailKey() !== null) {
   <app-detailed-dialogue [metricKey]="detailKey()!"
+                         [metricId]="detailMetricId()"
                          [card]="detailCard()"
                          [fromDate]="dateRange().from" [toDate]="dateRange().to"
                          (closed)="closeDetail()" />
 }
 
-<!-- דיאלוג יצירת נתון חדש — מצב יצירה (metric = null) -->
 <app-adding-new-data-entry
   [(visible)]="newDataVisible"
   (saved)="onNewDataSaved()" />

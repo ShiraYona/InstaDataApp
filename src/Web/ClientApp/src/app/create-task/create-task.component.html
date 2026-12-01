@@ -13,9 +13,13 @@
             <label class="field__label" for="ctTitle">נושא המשימה <span class="req">*</span></label>
             <input id="ctTitle" type="text" maxlength="150"
                    [class.invalid]="formErrors().title"
+                   [class.filled]="isFilled('title')"
                    [attr.aria-invalid]="formErrors().title ? 'true' : null"
                    [ngModel]="f.title"
-                   (ngModelChange)="updateForm('title', $event)">
+                   (pointerdown)="onSelectPointerDown('title')"
+                   (focus)="onSelectOpen('title')"
+                   (blur)="onSelectClosed('title')"
+                   (ngModelChange)="onSelectChange('title', $event)">
             @if (formErrors().title) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().title" />
             }
@@ -24,9 +28,13 @@
             <label class="field__label" for="ctDescription">תיאור</label>
             <textarea id="ctDescription" rows="3" maxlength="2000"
                       [class.invalid]="formErrors().description"
+                      [class.filled]="isFilled('description')"
                       [attr.aria-invalid]="formErrors().description ? 'true' : null"
                       [ngModel]="f.description"
-                      (ngModelChange)="updateForm('description', $event)"></textarea>
+                      (pointerdown)="onSelectPointerDown('description')"
+                      (focus)="onSelectOpen('description')"
+                      (blur)="onSelectClosed('description')"
+                      (ngModelChange)="onSelectChange('description', $event)"></textarea>
             @if (formErrors().description) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().description" />
             }
@@ -35,9 +43,13 @@
             <label class="field__label" for="ctTeam">צוות מטפל <span class="req">*</span></label>
             <select id="ctTeam"
                     [class.invalid]="formErrors().team"
+                    [class.filled]="isFilled('team')"
                     [attr.aria-invalid]="formErrors().team ? 'true' : null"
                     [ngModel]="f.team"
-                    (ngModelChange)="onFormTeamChange($event)">
+                    (pointerdown)="onSelectPointerDown('team')"
+                    (focus)="onSelectOpen('team')"
+                    (blur)="onSelectClosed('team')"
+                    (ngModelChange)="onSelectChange('team', $event)">
               @for (team of teams; track team.id) {
                 <option [value]="team.id">{{ team.name }}</option>
               }
@@ -50,9 +62,13 @@
             <label class="field__label" for="ctWorker">עובד אחראי</label>
             <select id="ctWorker"
                     [class.invalid]="formErrors().assigned"
+                    [class.filled]="isFilled('assigned')"
                     [attr.aria-invalid]="formErrors().assigned ? 'true' : null"
                     [ngModel]="f.assigned"
-                    (ngModelChange)="updateForm('assigned', $event)">
+                    (pointerdown)="onSelectPointerDown('assigned')"
+                    (focus)="onSelectOpen('assigned')"
+                    (blur)="onSelectClosed('assigned')"
+                    (ngModelChange)="onSelectChange('assigned', $event)">
               <option value="">— ללא שיוך —</option>
               @for (worker of workerOptionsForTeam(f.team); track worker.value) {
                 <option [value]="worker.value">{{ worker.label }}</option>
@@ -66,9 +82,13 @@
             <label class="field__label" for="ctPriority">עדיפות <span class="req">*</span></label>
             <select id="ctPriority"
                     [class.invalid]="formErrors().priority"
+                    [class.filled]="isFilled('priority')"
                     [attr.aria-invalid]="formErrors().priority ? 'true' : null"
                     [ngModel]="f.priority"
-                    (ngModelChange)="updateForm('priority', $event)">
+                    (pointerdown)="onSelectPointerDown('priority')"
+                    (focus)="onSelectOpen('priority')"
+                    (blur)="onSelectClosed('priority')"
+                    (ngModelChange)="onSelectChange('priority', $event)">
               @for (option of priorityOptions; track option.value) {
                 <option [value]="option.value">{{ option.label }}</option>
               }
@@ -81,9 +101,13 @@
             <label class="field__label" for="ctDue">תאריך יעד <span class="req">*</span></label>
             <input id="ctDue" type="date"
                    [class.invalid]="formErrors().due"
+                   [class.filled]="isFilled('due')"
                    [attr.aria-invalid]="formErrors().due ? 'true' : null"
                    [ngModel]="f.due"
-                   (ngModelChange)="updateForm('due', $event)">
+                   (pointerdown)="onSelectPointerDown('due')"
+                   (focus)="onSelectOpen('due')"
+                   (blur)="onSelectClosed('due')"
+                   (ngModelChange)="onSelectChange('due', $event)">
             @if (formErrors().due) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().due" />
             }
@@ -95,29 +119,35 @@
             <div class="source-block__title">מקור המשימה (לקריאה בלבד)</div>
             <dl class="source-block__grid">
               <div class="source-block__item">
-                <dt>סוג מקור</dt>
+                <dt>מקור המשימה</dt>
                 <dd>{{ sourceTypeLabel(src.sourceType) }}</dd>
               </div>
-              <div class="source-block__item">
-                <dt>מערכת מקור</dt>
-                <dd>{{ src.sourceSystemCode || '—' }}</dd>
-              </div>
-              <div class="source-block__item">
-                <dt>סוג ישות</dt>
-                <dd>{{ src.sourceEntityType || '—' }}</dd>
-              </div>
-              <div class="source-block__item">
-                <dt>מזהה ישות</dt>
-                <dd>{{ src.sourceEntityID || '—' }}</dd>
-              </div>
-              <div class="source-block__item">
-                <dt>קישור למקור</dt>
-                <dd>{{ src.sourceURL || '—' }}</dd>
-              </div>
-              <div class="source-block__item">
-                <dt>נתון מקושר</dt>
-                <dd>{{ metricLabel(src.metricID) || '—' }}</dd>
-              </div>
+              @if (hasSourceDetails()) {
+                <div class="source-block__item">
+                  <dt>מערכת מקור</dt>
+                  <dd>{{ src.sourceSystemCode || '—' }}</dd>
+                </div>
+                <div class="source-block__item">
+                  <dt>סוג ישות</dt>
+                  <dd>{{ src.sourceEntityType || '—' }}</dd>
+                </div>
+                <div class="source-block__item">
+                  <dt>מזהה רשומה</dt>
+                  <dd>{{ src.sourceEntityID || '—' }}</dd>
+                </div>
+                @if (src.sourceURL) {
+                  <div class="source-block__item">
+                    <dt>קישור ישיר</dt>
+                    <dd>
+                      <a class="source-link" [routerLink]="src.sourceURL">{{ src.sourceURL }}</a>
+                    </dd>
+                  </div>
+                }
+                <div class="source-block__item">
+                  <dt>מזהה נתון</dt>
+                  <dd>{{ metricLabel(src.metricID) || '—' }}</dd>
+                </div>
+              }
             </dl>
           </div>
         }
@@ -140,4 +170,9 @@
   </div>
 </div>
 
-<p-confirmdialog styleClass="dm-confirm-dialog" [closeOnEscape]="true" [focusTrap]="true" />
+<p-confirmdialog
+  styleClass="dm-confirm-dialog"
+  maskStyleClass="dm-confirm-mask"
+  [baseZIndex]="2100"
+  [closeOnEscape]="true"
+  [focusTrap]="true" />

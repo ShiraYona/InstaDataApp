@@ -156,9 +156,9 @@ body {
 }
 .hint { font-size: 12px; color: #8c9db1; }
 
-.formgrid input.p-inputtext,
-.formgrid input:not([type='checkbox']):not([type='radio']),
-.formgrid select,
+.formgrid input.p-inputtext:not(.filled),
+.formgrid input:not([type='checkbox']):not([type='radio']):not(.filled),
+.formgrid select:not(.filled),
 .controls input,
 .controls select {
   width: 100%;
@@ -460,6 +460,17 @@ p-button.actionButton {
 .sideTooltip.p-tooltip .p-tooltip-arrow {
   display: none;
 }
+/* דיאלוג האישור של PrimeNG (ביטול שינויים) מוצג בשכבת mask משלו.
+   ה-z-index שלו נקבע דינמית ב-JS (baseZIndex) ולא ב-CSS —
+   ראו [baseZIndex]="2100" ב-create-task.component.html.
+   החלון עצמו מקבל `dm-confirm-dialog`, השכבה `dm-confirm-mask`. */
+
+/* ההודעות הקופצות (p-toast) חייבות להיות מעל כל חלון (modalback = 2000)
+   ומעל דיאלוג האישור (2100), אחרת הן לא נראות. */
+.demoToast.p-toast {
+  z-index: 2200 !important;
+}
+
 .dm-confirm-dialog {
   direction: rtl;
   width: min(28rem, calc(100vw - 2rem));
@@ -712,23 +723,13 @@ p-button.actionButton {
 }
 
 /**
- * תיבת הסימון של התבנית מוצגת ראשונה ויזואלית (RTL) למרות שהיא אחרונה ב-DOM.
- */
-.tasks-dd .p-multiselect-option .dd-label ~ .p-checkbox {
-  order: -1;
+
+.tasks-dd .p-multiselect-option > .p-checkbox:first-of-type {
+  display: none !important;
 }
 
-/**
- * ב-PrimeNG 18 רכיב השורה (MultiSelectItem) מצייר תיבת סימון מובנית משל עצמו,
- * ואחריה משבץ את תבנית הפריט המותאמת (`pTemplate="item"`) — ובה תיבת סימון משלנו.
- * יש להסתיר את המובנית ולשמור רק את זו של התבנית.
- *
- * אין להסתמך על מיקום במערך הילדים (`:first-child`): דירקטיבת ה-ripple של PrimeNG
- * מחדירה אלמנט `<div class="p-ink">` כילד ראשון ב-`li`, ולכן התיבה המובנית אינה
- * הראשונה בפועל. במקום זאת מסתמכים על סדר ה-DOM: התיבה המובנית היא הראשונה מסוגה
- * (בתוך ה-`li` יש שתי תיבות סימון ולכן `:first-of-type` מבדיל ביניהן בבטחה).
  */
-.tasks-dd .p-multiselect-option > .p-checkbox:first-of-type:not(:only-of-type) {
+.tasks-dd .p-multiselect-option .p-checkbox {
   display: none !important;
 }
 
@@ -741,4 +742,49 @@ p-button.actionButton {
   border: 0 !important;
   box-shadow: none !important;
   list-style: none;
+}
+
+.tasks-dd .p-multiselect-option {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.tasks-dd .p-multiselect-option .dd-pick {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tasks-dd .p-multiselect-option .dd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tasks-dd .dd-tick {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #c3d2e4;
+  border-radius: 5px;
+  background: #fff;
+  position: relative;
+}
+
+.tasks-dd .dd-tick--on {
+  background: #2f5d9e;
+  border-color: #2f5d9e;
+}
+
+.tasks-dd .dd-tick--on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
 }

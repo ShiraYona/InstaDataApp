@@ -3281,6 +3281,7 @@ export class MetricDetailDto implements IMetricDetailDto {
     dataValue?: string;
     recordsInSample?: number;
     sourceName?: string;
+    sourceId?: number | undefined;
     createdDate?: string;
     valueFieldName?: string | undefined;
     groupFieldName?: string | undefined;
@@ -3310,6 +3311,7 @@ export class MetricDetailDto implements IMetricDetailDto {
             this.dataValue = _data["dataValue"];
             this.recordsInSample = _data["recordsInSample"];
             this.sourceName = _data["sourceName"];
+            this.sourceId = _data["sourceId"];
             this.createdDate = _data["createdDate"];
             this.valueFieldName = _data["valueFieldName"];
             this.groupFieldName = _data["groupFieldName"];
@@ -3351,6 +3353,7 @@ export class MetricDetailDto implements IMetricDetailDto {
         data["dataValue"] = this.dataValue;
         data["recordsInSample"] = this.recordsInSample;
         data["sourceName"] = this.sourceName;
+        data["sourceId"] = this.sourceId;
         data["createdDate"] = this.createdDate;
         data["valueFieldName"] = this.valueFieldName;
         data["groupFieldName"] = this.groupFieldName;
@@ -3385,6 +3388,7 @@ export interface IMetricDetailDto {
     dataValue?: string;
     recordsInSample?: number;
     sourceName?: string;
+    sourceId?: number | undefined;
     createdDate?: string;
     valueFieldName?: string | undefined;
     groupFieldName?: string | undefined;
@@ -4150,6 +4154,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
     assignedUserID?: string | undefined;
     priority?: string;
     dueDate?: string;
+    sourceType?: string | undefined;
     sourceSystemCode?: string | undefined;
     sourceEntityType?: string | undefined;
     sourceEntityID?: string | undefined;
@@ -4173,6 +4178,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
             this.assignedUserID = _data["assignedUserID"];
             this.priority = _data["priority"];
             this.dueDate = _data["dueDate"];
+            this.sourceType = _data["sourceType"];
             this.sourceSystemCode = _data["sourceSystemCode"];
             this.sourceEntityType = _data["sourceEntityType"];
             this.sourceEntityID = _data["sourceEntityID"];
@@ -4196,6 +4202,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
         data["assignedUserID"] = this.assignedUserID;
         data["priority"] = this.priority;
         data["dueDate"] = this.dueDate;
+        data["sourceType"] = this.sourceType;
         data["sourceSystemCode"] = this.sourceSystemCode;
         data["sourceEntityType"] = this.sourceEntityType;
         data["sourceEntityID"] = this.sourceEntityID;
@@ -4212,6 +4219,7 @@ export interface ICreateTaskRequest {
     assignedUserID?: string | undefined;
     priority?: string;
     dueDate?: string;
+    sourceType?: string | undefined;
     sourceSystemCode?: string | undefined;
     sourceEntityType?: string | undefined;
     sourceEntityID?: string | undefined;

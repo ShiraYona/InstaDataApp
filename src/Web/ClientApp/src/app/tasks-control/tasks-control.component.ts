@@ -77,7 +77,7 @@ export interface CommentEntry {
 }
 
 interface SelectOption {
-  value: string | null;
+  value: string;
   label: string;
 }
 
@@ -89,7 +89,6 @@ interface TaskStore {
   histories: HistoryEntry[];
 }
 
-/** מסנן רב-ערכי — בחירה מרובה. רשימה ריקה = "הכל". */
 type MultiFilterKey = 'status' | 'priority' | 'team' | 'worker' | 'source' | 'state';
 
 interface Filters {
@@ -129,9 +128,7 @@ interface FormModel {
 }
 
 
-/** סעיף 7.3.2 — תצוגת ברירת מחדל בהיעדר ערך שמור בשרת. */
 const DEFAULT_VIEW: View = 'MY_TASKS';
-
 const EMPTY_FILTERS = (): Filters => ({
   status: [],
   priority: [],
@@ -220,9 +217,9 @@ const VIEW_TABS: { key: View; label: string }[] = [
   { key: 'OVERDUE', label: 'משימות באיחור' },
 ];
 
-/** סעיף 7.3.3 — תקופות ההשלמה המוגדרות באפיון: 7 / 30 / 90 ימים בלבד */
+const ALL_PERIOD = 'ALL_PERIOD';
 const COMPLETION_SCOPES: { value: string; label: string }[] = [
-  { value: '', label: 'כל המשימות' },
+  { value: ALL_PERIOD, label: 'כל המשימות' },
   { value: 'LAST_7', label: '7 ימים אחרונים' },
   { value: 'LAST_30', label: '30 ימים אחרונים' },
   { value: 'LAST_90', label: '90 ימים אחרונים' },
@@ -230,10 +227,12 @@ const COMPLETION_SCOPES: { value: string; label: string }[] = [
 
 const PAGE_SIZE = 20;
 
+const ALL_VALUE = '';
+const ALL_OPTION_LABEL = 'הכל';
 function withAllOption(
   options: readonly { value: string; label: string }[],
 ): SelectOption[] {
-  return [{ value: null, label: 'הכל' }, ...options];
+  return [{ value: ALL_VALUE, label: 'הכל' }, ...options];
 }
 
 const MIN_DROPDOWN_WIDTH = 190;
@@ -244,13 +243,12 @@ const METRIC_FOCUS_QUERY: Record<Exclude<MetricKey, ''>, string> = {
   late: 'LATE',
   high: 'HIGH',
   completed: 'COMPLETED',
-  rate: 'ON_TIME_COMPLETED',   // ← שינוי מ-'LATE_COMPLETED'
+  rate: 'ON_TIME_COMPLETED',
 };
 
 const MAX_TITLE = 150;
 const MAX_DESCRIPTION = 2000;
 
-/** סעיף 7.4.9 — נוסח שגיאת עדכון מקבילי (RowVersion) */
 const CONCURRENCY_MESSAGE = 'פרטי המשימה עודכנו על ידי משתמש אחר. יש לרענן את הנתונים ולנסות שוב';
 
 function today(): string {
@@ -363,6 +361,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   readonly viewTabs = VIEW_TABS;
   readonly sortColumns = SORT_COLUMNS;
   readonly periods = COMPLETION_SCOPES;
+  readonly periodOptions: { value: string; label: string }[] = COMPLETION_SCOPES.map((p) => ({
+    value: p.value,
+    label: p.label,
+  }));
 
   readonly statusLabels = STATUS_LABELS;
   readonly priorityLabels = PRIORITY_LABELS;
@@ -397,13 +399,8 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly store = signal<TaskStore>({ tasks: [], comments: [], histories: [] });
   readonly loading = signal(true);
   readonly loadError = signal(false);
-  /**
-   * סעיף 7.3.8 — כשל בחישוב המדדים מסומן בנפרד מכשל ברשימה.
-   * הרשימה מוצגת גם כשהמדדים נכשלו, ולהפך.
-   */
   readonly metricsError = signal(false);
   readonly metricsLoading = signal(false);
-  /** ממתינים לתוצאת רענון המדדים בלבד (לחיצה על "ניסיון חוזר" במדדים) */
   private metricsRetryWaiters: ((success: boolean) => void)[] = [];
 
   private readonly teamsSignal = signal<Team[]>([]);
@@ -415,19 +412,21 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return this.peopleSignal();
   }
   readonly role = signal<Role>('admin');
-  /**
-   * סעיף 7.3.2 — זהות המשתמש המחובר ושיוך הצוות שלו מגיעים מהשרת
-   * (api/Tasks/lookups) ולא מקבוע בקוד (#33). אתר ה-signal הוא הזהות
-   * שהשרת דיווח; השיוך יכול להיות מוחלף ידנית רק לצורך בחירת "עובד אחראי".
-   */
   readonly currentUserId = signal<string | null>(null);
   readonly user = signal<string | null>(null);
-  /** צוות המשתמש המחובר — לפי מקור הנתונים הארגוני. */
   readonly teamRole = signal<number | null>(null);
   readonly view = signal<View>(DEFAULT_VIEW);
-  readonly period = signal<string>('');
+  readonly period = signal<string>(ALL_PERIOD);
   readonly keyword = signal('');
   readonly filters = signal<Filters>(EMPTY_FILTERS());
+  readonly selected = signal<Record<MultiFilterKey, string[]>>({
+    status: [],
+    priority: [],
+    team: [],
+    worker: [],
+    source: [],
+    state: [],
+  });
   readonly sort = signal<keyof Task>('DueDate');
   readonly direction = signal<'asc' | 'desc'>('asc');
   readonly loaded = signal(PAGE_SIZE);
@@ -439,6 +438,8 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   /** בחירת טווח תאריך יעד בלוח השנה — נשמרת כאובייקט תאריך לתצוגת p-datepicker */
   readonly dueFromDate = signal<Date | null>(null);
   readonly dueToDate = signal<Date | null>(null);
+  readonly dueFromMax = computed<Date | null>(() => this.dueToDate());
+  readonly dueToMin = computed<Date | null>(() => this.dueFromDate());
   readonly detailId = signal<number | null>(null);
   readonly detailTab = signal('info');
   /** סעיף 7.4.3 — תפריט "שינוי סטטוס" בראש מסך הפרטים */
@@ -448,22 +449,12 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   readonly working = signal(false);
   readonly formErrors = signal<FormErrors>({});
   readonly creating = signal(false);
-  /**
-   * צילום מצב הטופס לצורך זיהוי "שינויים שלא נשמרו" (סעיפים 7.2.4 ו-7.4.4).
-   * אובייקט ולא מחרוזת JSON: השוואה שדה-מול-שדה אינה תלויה בסדר המפתחות
-   * ובמרווחים, ולכן אינה מדווחת על "שינויים" שלא קרו (#34).
-   */
   private readonly formSnapshot = signal<FormModel | null>(null);
-
-  /** יעד הקישור הישיר (/tasks/:id) — נשמר גם אם המשימה טרם נטענה לרשימה */
   private readonly routeTaskId = signal<number | null>(null);
-  /** פתיחת המשימה מהכתובת מתבצעת רק לאחר שהרשימה הראשונה נטענה */
   private listReady = false;
   private routeIdPending: number | null = null;
-  /** מיקום הגלילה ומיקום המסך בזמן פתיחת המשימה — משוחזר בחזרה לרשימה */
   private listScrollTop = 0;
   private listWindowY = 0;
-  /** האם להחזיר את מיקום הגלילה ברגע שהרשימה תסיים להיטען */
   private restoreScrollPending = false;
 
   ngOnInit(): void {
@@ -481,9 +472,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
   readonly loadingMore = signal(false);
   readonly totalCount = signal(0);
-  /** מזהי בקשות רענון — כדי לדעת אם התשובה שמגיעה שייכת לרענון האחרון */
   private resetRequestId = 0;
-  /** ממתינים לתוצאת הרענון הידני (סעיף 7.3.8) */
   private listResetWaiters: { id: number; ok: (success: boolean) => void }[] = [];
   private wireTableRequests(): void {
     this.listReq
@@ -543,14 +532,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       )
       .subscribe((m) => {
         this.metricsLoading.set(false);
-        // סעיף 7.3.8 — כשל במדדים לא משפיע על הרשימה, אלא מסומן ומוצג ליד המדדים
         this.metricsError.set(m === null);
         if (m) this.metrics.set(m);
         this.settleMetricsWaiters(m !== null);
       });
-    // "טען עוד" משנה את loaded דרך listReq('append') — ולכן loaded אינו נרשם
-    // כתלות של ה-effect. אחרת כל טעינה נוספת הייתה מפעילה בקשת reset מלאה,
-    // מחזירה loaded ל-20 ומוחקת את השורות שנטענו.
     this.track(() => [
       this.view(),
       this.keyword(),
@@ -560,20 +545,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       this.metricFocus(),
       this.period(),
     ]);
-
-    // הבקשה הראשונה נשלחת ע"י ה-effect עצמו (הרצה ראשונית של effect קורית
-    // מיד עם ההרשמה), ולכן אין צורך בקריאה נוספת כאן — היא הייתה יוצרת
-    // בקשת reset כפולה בכל כניסה למסך.
   }
-  /**
-   * משלים את הממתינים לרענון. בקשה שמזהה של ניסיון קודם (שבוטל ב-switchMap)
-   * נזרקת, כדי שלא תוצג הודעה על תוצאה שאינה של הרענון האחרון.
-   */
   private settleResetWaiters(requestId: number, success: boolean): void {
     if (!this.listResetWaiters.length) return;
-    // ממתינים של ניסיון שבוטל — נזרקים בלי הודעה, הם לא היו האחרונים.
-    // אותם ניסיונות ביטלו גם את בקשת המדדים שלהם, ולכן ממתיני המדדים
-    // שמחכים לתוצאה נדחים גם הם — אחרת "רענון" היה ממתין לנצח לתשובה שלא תגיע.
+   
     const stale = this.listResetWaiters.filter((w) => w.id < requestId).length;
     this.listResetWaiters = this.listResetWaiters.filter((w) => w.id >= requestId);
     if (stale > 0) this.settleMetricsWaiters(false);
@@ -582,55 +557,30 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.listResetWaiters = [];
     waiters.forEach((w) => w.ok(success));
   }
-  /**
-   * משלים את ממתיני רענון המדדים. בקשה חדשה שמגיעה בזמן שניסיון קודם בדרך
-   * מבטלת אותו (switchMap), ולא תוצג הודעה על תוצאה שאינה של הרענון האחרון.
-   * כל ממתין מקבל את התוצאה של הבקשה הבאה שתגיע.
-   */
   private settleMetricsWaiters(success: boolean): void {
     const waiters = this.metricsRetryWaiters;
     this.metricsRetryWaiters = [];
     waiters.forEach((ok) => ok(success));
   }
-  /**
-   * רענון יזום: איפוס לעמוד הראשון ושליחת בקשה אחת לרשימה ולמדדים.
-   * שים לב — אין כאן שדה "מפתח" כדי להפעיל את ה-effect ב-track;
-   * הקריאה ל-listReq/metricsReq היא הפעולה היחידה שננקטת.
-   */
   requestList(): void {
     this.loaded.set(PAGE_SIZE);
     this.listReq.next('reset');
     this.metricsReq.next();
   }
-  /**
-   * רענון הרשימה והמדדים אחרי שינוי במשימה (סעיף 7.3.8).
-   * markViewed מופעל רק בפתיחת מסך הפרטים, ולכן markViewed כאן היה מיותר —
-   * עריכת משימה אינה "צפייה" באפיון. לא נשלחת עוד בקשת /view מיותרת.
-   */
   private refreshAfterChange(): void {
     this.requestList();
   }
-  /**
-   * סעיף 7.3.4 — כל שינוי בחיפוש, במסנן או בתצוגה מוחק את התוצאות הקודמות
-   * ומחזיר את הרשימה לעמוד הראשון, כדי שלא יוצגו משימות של שאילתה קודמת
-   * בזמן שהבקשה החדשה בדרך.
-   */
   private resetStore(): void {
     this.store.update((s) => ({ ...s, tasks: [] }));
     this.totalCount.set(0);
     this.focusTaskId.set(null);
     this.loadError.set(false);
   }
-  /**
-   * רושם effect על מפתחות השאילתה. כל שינוי שלהם מפעיל בקשת reset אחת
-   * (רשימה + מדדים). חובה שה-getter יקרא *רק* את שדות השאילתה —
-   * אם הוא יקרא גם signal שנכתב בתוך ה-effect עצמו (כמו loaded),
-   * ה-effect יפעיל את עצמו שוב וישלח בקשה כפולה בכל פעם.
-   */
   private track(getter: () => unknown): void {
     effect(
       () => {
         getter();
+        this.syncAllSelectLikeValues();
         this.loaded.set(PAGE_SIZE);
         this.resetStore();
         this.listReq.next('reset');
@@ -643,26 +593,32 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const f = this.filters();
     const view = this.view();
     const focus = this.metricFocus();
+    const status = this.realFilterValues(f.status);
+    const priority = this.realFilterValues(f.priority);
+    const source = this.realFilterValues(f.source);
+    const state = this.realFilterValues(f.state);
+    const team = this.realFilterValues(f.team);
+    const worker = this.realFilterValues(f.worker);
     const query: TaskQuery = {
       search: this.keyword() || null,
-      status: f.status.length ? f.status : null,
-      priority: f.priority.length ? f.priority : null,
-      sourceType: f.source.length ? f.source : null,
-      state: f.state.length ? f.state.map((s) => s.toUpperCase()) : null,
-      teamID: f.team.length ? f.team.map((t) => +t) : null,
+      status: status.length ? status : null,
+      priority: priority.length ? priority : null,
+      sourceType: source.length ? source : null,
+      state: state.length ? state.map((s) => s.toUpperCase()) : null,
+      teamID: team.length ? team.map((t) => +t) : null,
       dueFrom: f.dueFrom || null,
       dueTo: f.dueTo || null,
-      assignedUserID: f.worker.length
-        ? f.worker
+      assignedUserID: worker.length
+        ? worker
         : view === 'MY_TASKS'
           ? this.user()
             ? [this.user()!]
             : null
           : null,
-      explicitAssignee: f.worker.length > 0,
+      explicitAssignee: worker.length > 0,
       overdueOnly: view === 'OVERDUE',
       metricFocus: focus ? METRIC_FOCUS_QUERY[focus] || null : null,
-      completionScope: this.period() || null,
+      completionScope: this.period() === ALL_PERIOD ? null : this.period(),
       sortKey: String(this.sort()),
       sortDirection: this.direction(),
       skip: 0,
@@ -671,12 +627,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
 
     return query;
   }
-
-  /**
-   * קטלוגים (צוותים ועובדים) — נדרשים לשמות בטבלה, לסינון ולטופס המשימה.
-   * אם הטעינה נכשלה אין לה ניסיון חוזר אחר, ולכן "איפוס נתונים" קורא לה מחדש
-   * כשהדגל lookupFailure דלוק.
-   */
   private loadLookups(): void {
     this.api.getLookups().subscribe({
       next: (l) => {
@@ -685,10 +635,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
         this.peopleSignal.set(
           l.people.map((p) => ({ id: p.value, name: p.label, team: p.teamID ?? 0 })),
         );
-
-        // #33 — הזהות והצוות מגיעים מהשרת. הצוות: השיוך הארגוני של המשתמש;
-        // בהיעדרו (משתמש ללא שיוך) — הצוות הפעיל הראשון, כדי שהסינון והטופס
-        // לא יישארו בלי ערך. אין כאן ערך קשיח בקוד.
         this.currentUserId.set(l.currentUserId);
         this.teamRole.set(l.currentUserTeamId ?? teams[0]?.id ?? null);
         if (this.role() === 'employee') this.user.set(l.currentUserId);
@@ -701,7 +647,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       },
     });
   }
-  /** האם טעינת הקטלוגים נכשלה — לניסיון חוזר דרך "איפוס נתונים" */
   private readonly lookupFailure = signal(false);
 
   private loadComments(taskId: number): void {
@@ -723,7 +668,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
 
     this.api.getHistory(taskId).subscribe({
       next: (rows) => {
-        // ההיסטוריה מוצגת כפי שנשמרה בשרת (סעיף 7.4.7) — ללא סינון או איחוד בצד הלקוח
         const mapped = rows.map(historyFromDto);
         this.store.update((s) => {
           if (this.historyLoadSeq.get(taskId) !== seq) return s;
@@ -751,7 +695,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   dateTimeText(d: string): string {
     return new Date(d).toLocaleString('he-IL');
   }
-  /** תאריך בלי שעה; מחזיר "—" כשאין ערך. נועד לשדות מועדים אופציונליים (ביטול/עדכון). */
   dateTimeTextOrDash(d: string | null): string {
     return d ? this.dateTimeText(d) : '—';
   }
@@ -784,11 +727,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   priorityClass(p: Priority): string {
     return p === 'URGENT' ? 'priority-urgent' : p === 'HIGH' ? 'priority-high' : '';
   }
-  /**
-   * סעיף 7.1.1 — היקף הצפייה לפי תפקיד. admin = כל המשימות; manager = משימות
-   * הצוות שלו; employee = המשימות שהוא העובד האחראי בהן.
-   * השוואת המזהים מוגנת מפני null — כל עוד הזהות לא נטענה מהשרת אין לראות דבר.
-   */
   allowed(t: Task): boolean {
     const role = this.role();
     if (role === 'admin') return true;
@@ -809,7 +747,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       .map((t) => ({ value: t.id, label: t.name }));
   }
   workerFilterOptions(): { value: string; label: string }[] {
-    const teams = new Set(this.filters().team.map((t) => Number(t)));
+    const teams = new Set(this.realFilterValues(this.filters().team).map((t) => Number(t)));
     const ownTeam = this.teamRole();
     return this.peopleSignal()
       .filter(
@@ -824,7 +762,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       .filter((p) => p.team === +team)
       .map((p) => ({ value: p.id, label: p.name }));
   }
-  /** האם העובד שנבחר משויך לצוות הנתון (סעיף 7.2.4) */
   private isAssignedToTeam(assigned: string, team: string): boolean {
     if (!assigned) return false;
     const person = this.peopleSignal().find((p) => p.id === assigned);
@@ -837,8 +774,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       { value: 'employee', label: 'תצוגת עובד – ' + this.myUserName() },
     ];
   }
-  periodSelectOptions(): { value: string; label: string }[] {
-    return this.periods.map((p) => ({ value: p.value, label: p.label }));
+  onPeriodChange(value: string): void {
+    this.period.set(value);
+    this.loaded.set(PAGE_SIZE);
   }
   statusSelectOptions(): SelectOption[] {
     return withAllOption(this.statusOptions);
@@ -852,19 +790,15 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   stateSelectOptions(): SelectOption[] {
     return withAllOption(this.stateOptions);
   }
-  teamSelectOptions(): { value: number | null; label: string }[] {
+  teamSelectOptions(): SelectOption[] {
     return withAllOption(
       this.teamFilterOptions().map((t) => ({ value: String(t.value), label: t.label })),
-    ) as { value: number | null; label: string }[];
+    );
   }
-  workerSelectOptions(): { value: string | null; label: string }[] {
+  workerSelectOptions(): SelectOption[] {
     return withAllOption(this.workerFilterOptions());
   }
   readonly allFiltered = computed(() => this.store().tasks);
-  /**
-   * בזמן טעינת עמוד חדש (אחרי שינוי חיפוש/מסנן/תצוגה) לא מציגים את השורות
-   * הקודמות — רק את הספינר (סעיף 7.3.4). בטעינת "עוד משימות" השורות נשארות.
-   */
   readonly visibleTasks = computed(() => (this.loading() ? [] : this.store().tasks));
   readonly hasMore = computed(() => !this.loading() && this.totalCount() > this.store().tasks.length);
   readonly metrics = signal<TaskMetricsDto | null>(null);
@@ -883,50 +817,34 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       },
     ];
   });
-  /**
-   * החלפת תפקיד. כל תפקיד הוא ההקשר צפייה אחר, ולכן גם תקופת מדדי ההשלמה
-   * מתאפסת — כדי שלא תישאר עלייה תקופה שנבחרה בתפקיד הקודם.
-   * כל signal שמשתנה כאן מפעיל את ה-effect ב-track (בקשת reset אחת).
-   */
   setRole(value: string): void {
     const role = value as Role;
     if (role === this.role()) return;
     this.role.set(role);
     this.resetRoleScope();
   }
-  /**
-   * איפוס ההקשר של צפייה אחרי החלפת תפקיד — תצוגה, מסננים, חיפוש, מיקוד מדד
-   * וגם תקופת מדדי ההשלמה. נקרא גם ע"י setRole וגם ע"י "איפוס נתונים",
-   * ש״בוחר מחדש״ את תפקיד ברירת המחדל גם כשהוא כבר admin.
-   */
   private resetRoleScope(): void {
     this.view.set('MY_TASKS');
     this.dueFromDate.set(null);
     this.dueToDate.set(null);
     this.filters.set(EMPTY_FILTERS());
+    this.resetSelectedFilters();
     this.keyword.set('');
     this.metricFocus.set('');
-    this.period.set('');
+    this.period.set(ALL_PERIOD);
     this.loaded.set(PAGE_SIZE);
     if (this.role() === 'employee') this.user.set(this.currentUserId());
   }
-  /** שם המשתמש המחובר לפי הקטלוג; כשאין מזהה עדיין — תווית כללית. */
   readonly myUserName = computed(() => {
     const id = this.currentUserId();
     if (!id) return 'המשתמש המחובר';
     return this.peopleSignal().find((p) => p.id === id)?.name ?? id;
   });
-  /**
-   * סעיף 7.3.2 / 7.3.5 — החלפת תצוגה נשמרת בשרת.
-   * אם השמירה נכשלה (רשת/הרשאה) — התצוגה חוזרת לערך הקודם ומוצגת הודעה,
-   * כדי שהמשתמש יראה את אותה תצוגה גם בכניסה הבאה.
-   */
   setView(v: View): void {
     const previous = this.view();
     if (v === previous) {
       return;
     }
-    // סעיף 7.3.4 — איפוס הרשימה מיידי; הבקשה נשלחת ע"י ה-effect על view
     this.resetStore();
     this.loading.set(true);
     this.view.set(v);
@@ -943,7 +861,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** טעינת התצוגה השמורה מהשרת בכניסה לעמוד. */
   private loadLastTaskView(): void {
     this.api.getLastTaskView().subscribe({
       next: (res) => {
@@ -960,12 +877,21 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.keyword.set(value);
     this.loaded.set(PAGE_SIZE);
   }
-  isOptionChecked(item: unknown, values: readonly string[]): boolean {
+  isOptionChecked(
+    item: unknown,
+    values: readonly string[],
+    allValues: readonly string[],
+  ): boolean {
     if (this.isAllItem(item)) {
-      return values.length === 0;
+      return this.allChecked(values, allValues);
     }
     const value = this.optionValueOf(item);
     return value !== null && values.includes(value);
+  }
+  private allChecked(values: readonly string[], allValues: readonly string[]): boolean {
+    if (!allValues.length) return false;
+    const real = this.realFilterValues(values);
+    return real.length === allValues.length && allValues.every((v) => real.includes(v));
   }
   private optionValueOf(item: unknown): string | null {
     const value =
@@ -975,40 +901,110 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return value == null || value === '' ? null : String(value);
   }
   isAllItem(item: unknown): boolean {
-    if (item === null || item === undefined) {
-      return true;
+    if (item === null || item === undefined) return false;
+    if (typeof item !== 'object') return false;
+    const option = item as { value?: unknown; label?: unknown };
+    if (option.value === ALL_VALUE) return true;
+    return option.value == null && this.optionLabel(item) === ALL_OPTION_LABEL;
+  }
+  optionLabel(item: unknown): string {
+    if (item !== null && typeof item === 'object') {
+      const option = item as { value?: unknown; label?: unknown };
+      if (option.label != null) return String(option.label);
+      return option.value == null ? ALL_OPTION_LABEL : String(option.value);
     }
-    if (typeof item !== 'object') {
-      return !item;
-    }
-    const value = (item as { value?: unknown }).value;
-    return value == null || value === '';
+    return item == null ? '' : String(item);
   }
   /**
-   * שינוי במסנן רב-ערכי. בחירת הפריט "הכל" (ערך ריק) מנקה את שאר הבחירות בשדה —
-   * זו התנהגות של בחירה מוחלטת ולא תוספת לערכים הקיימים.
+   * ערכי כל הפריטים במסנן (ללא "הכל") — לחישוב מצב "הכל" ולסימון הפריטים.
+   * הרשימה נגזרת מהאפשרויות המוצגות כעת, ולכן משתנה יחד עם הצוות הפעיל.
    */
-  onMultiOptionChange(key: MultiFilterKey, value: unknown): void {
-    const raw = Array.isArray(value) ? value : [value];
-    const values = raw.map((v) =>
-      v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v,
-    );
-    // "הכל" נבחר — מאפסים את כל הערכים בשדה הזה.
-    if (values.some((v) => v == null || v === '')) {
-      this.setMultiFilter(key, []);
+  filterOptionValues(key: MultiFilterKey): string[] {
+    switch (key) {
+      case 'status':
+        return this.statusOptions.map((o) => String(o.value));
+      case 'priority':
+        return this.priorityOptions.map((o) => String(o.value));
+      case 'source':
+        return this.sourceOptions.map((o) => String(o.value));
+      case 'state':
+        return this.stateOptions.map((o) => String(o.value));
+      case 'team':
+        return this.teamFilterOptions().map((t) => String(t.value));
+      default:
+        return this.workerFilterOptions().map((w) => String(w.value));
+    }
+  }
+  
+  onFilterOptionClick(event: Event, key: MultiFilterKey, item: unknown): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (this.isAllItem(item)) {
+      this.toggleAllOption(key, item);
       return;
     }
-    const list = values.filter(
-      (v): v is string => typeof v === 'string' && v !== '',
-    );
-    this.setMultiFilter(key, list);
+    const value = this.optionValueOf(item);
+    if (value === null) return;
+    this.toggleOption(key, value);
   }
-  setMultiFilter(key: MultiFilterKey, value: readonly (string | null)[] | null): void {
-    const list = Array.isArray(value)
-      ? value.filter((v): v is string => typeof v === 'string' && v !== '')
-      : [];
-    this.filters.update((f) => ({ ...f, [key]: list }));
+  toggleAllOption(key: MultiFilterKey, item: unknown): void {
+    if (!this.isAllItem(item)) return;
+    const allValues = this.filterOptionValues(key);
+    const wasAll = this.allChecked(this.selected()[key], allValues);
+    this.applyMultiSelection(key, wasAll ? [] : allValues);
+  }
+
+  toggleOption(key: MultiFilterKey, value: string): void {
+    const current = this.realFilterValues(this.selected()[key]);
+    const next = current.includes(value)
+      ? current.filter((v) => v !== value)
+      : [...current, value];
+    this.applyMultiSelection(key, next);
+  }
+  private applyMultiSelection(key: MultiFilterKey, values: readonly string[]): void {
+    const checked = [...values];
+    this.selected.update((s) => ({ ...s, [key]: checked }));
+    // הרשימה המסומנת וה-ngModel הם אותו דבר; הסינון נגזר ממנה כאן ומיד,
+    // בלי לעבור דרך מצב ביניים שבו filters מכיל את כל הערכים.
+    this.filters.update((f) => ({ ...f, [key]: this.effectiveFilterValues(key, checked) }));
     this.loaded.set(PAGE_SIZE);
+  }
+  private effectiveFilterValues(key: MultiFilterKey, checked: readonly string[]): string[] {
+    const real = this.realFilterValues(checked);
+    const allValues = this.filterOptionValues(key);
+    const noEffectiveFilter =
+      real.length === 0 || (allValues.length > 0 && real.length === allValues.length);
+    return noEffectiveFilter ? [] : real;
+  }
+  private syncAllSelectLikeValues(): void {
+    (['status', 'priority', 'team', 'worker', 'source', 'state'] as MultiFilterKey[]).forEach((k) =>
+      this.syncSelectLikeValue(k),
+    );
+  }
+  syncSelectLikeValue(key: MultiFilterKey): void {
+    const effective = this.effectiveFilterValues(key, this.selected()[key]);
+    if (this.sameMembers(this.filters()[key], effective)) return;
+    this.filters.update((f) => ({ ...f, [key]: [...effective] }));
+  }
+  private sameMembers(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((v) => b.includes(v));
+  }
+  private realFilterValues(values: readonly string[]): string[] {
+    return values.filter((v) => v !== '' && v !== ALL_VALUE);
+  }
+  onMultiOptionChange(key: MultiFilterKey, value: unknown): void {
+    const incoming = (Array.isArray(value) ? value : [value])
+      .map((v) => (v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v))
+      .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+      .map((v) => String(v))
+      .filter((v) => v !== '');
+    const allValues = this.filterOptionValues(key);
+    const next = !incoming.length
+      ? allValues
+      : this.sameMembers(incoming, this.realFilterValues(this.selected()[key]))
+        ? this.selected()[key]
+        : incoming;
+    this.applyMultiSelection(key, next);
   }
   sizePanelOverlay(): void {
     const doc: Document = this.elRef.nativeElement.ownerDocument;
@@ -1028,63 +1024,77 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       });
     });
   }
-  /** תצוגת הבחירה במסנן רב-ערכי — רשימה ריקה מציגה "הכל". */
   multiLabel(
     values: readonly string[] | readonly number[],
     options: readonly { value: unknown; label: string }[],
   ): string {
-    if (!values.length) {
+    const real = this.realFilterValues(values.map(String));
+    if (!real.length) {
       return 'הכל';
     }
-    return values
+    return real
       .map((v) => options.find((o) => String(o.value) === String(v))?.label ?? String(v))
       .join(', ');
   }
   filterSummary(values: readonly string[], labels: Record<string, string>): string {
-    if (!values.length) {
+    const real = this.realFilterValues(values);
+    if (!real.length) {
       return 'הכל';
     }
-    return values.map((v) => labels[v] ?? v).join(', ');
+    return real.map((v) => labels[v] ?? v).join(', ');
   }
   /** מסננים בעלי ערך יחיד — טווח תאריך יעד בלבד. */
   setFilter(key: 'dueFrom' | 'dueTo', value: string | null): void {
     this.filters.update((f) => ({ ...f, [key]: value == null ? '' : String(value) }));
     this.loaded.set(PAGE_SIZE);
   }
-  /**
-   * בחירת תאריך בלוח של PrimeNG. הערך מגיע כאובייקט Date;
-   * הפילטר עצמו נשמר כמחרוזת ISO (yyyy-mm-dd) כפי שהוא נשלח לשרת.
-   */
+
   onDateFilterChange(key: 'dueFrom' | 'dueTo', value: Date | null): void {
-    const iso = value instanceof Date ? this.toIso(value) : '';
-    (key === 'dueFrom' ? this.dueFromDate : this.dueToDate).set(value instanceof Date ? value : null);
-    this.setFilter(key, iso || null);
+    let picked = value instanceof Date ? value : null;
+    if (!picked) {
+      (key === 'dueFrom' ? this.dueFromDate : this.dueToDate).set(null);
+      this.setFilter(key, null);
+      return;
+    }
+    if (key === 'dueFrom') {
+      const to = this.dueToDate();
+      if (to && picked > to) {
+        picked = to;
+        this.notify.warn('"מתאריך" לא יכול להיות מאוחר מ"עד תאריך" — לא נבחר תאריך מוקדם יותר');
+      }
+      this.dueFromDate.set(picked);
+    } else {
+      const from = this.dueFromDate();
+      if (from && picked < from) {
+        picked = from;
+        this.notify.warn('"עד תאריך" לא יכול להיות מוקדם מ"מתאריך" — לא נבחר תאריך מאוחר יותר');
+      }
+      this.dueToDate.set(picked);
+    }
+    this.setFilter(key, this.toIso(picked) || null);
   }
-  /** המרת תאריך מקומי למחרוזת yyyy-mm-dd בלי להזיז את היום לפי אזור זמן */
   private toIso(value: Date): string {
     const y = value.getFullYear();
     const m = String(value.getMonth() + 1).padStart(2, '0');
     const d = String(value.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
-  /**
-   * סעיף 7.3.4 — "ניקוי מסננים" מאפס את החיפוש, כל המסננים וגם את הסינון
-   * לפי מדד (metricFocus), כדי שלא יישארו משימות מסוננות לפי המדד.
-   */
   clearFilters(): void {
-    // איפוס מיידי של הרשימה לפני שינוי metricFocus — כמו ב-toggleMetric
     this.resetStore();
     this.dueFromDate.set(null);
     this.dueToDate.set(null);
     this.loading.set(true);
     this.keyword.set('');
     this.filters.set(EMPTY_FILTERS());
+    this.resetSelectedFilters();
     this.metricFocus.set('');
     this.loaded.set(PAGE_SIZE);
   }
+  private resetSelectedFilters(): void {
+    this.selected.set({ status: [], priority: [], team: [], worker: [], source: [], state: [] });
+  }
   toggleMetric(key: MetricKey): void {
     const next = this.metricFocus() === key ? '' : key;
-    // סעיף 7.3.4 — איפוס הרשימה מיידי; הבקשה נשלחת ע"י ה-effect על metricFocus
     this.resetStore();
     this.loading.set(true);
     this.metricFocus.set(next);
@@ -1107,7 +1117,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.loadError.set(false);
     this.requestList();
   }
-  /** סעיף 7.3.8 — ניסיון חוזר לטעינת המדדים בלבד, בלי לפגוע ברשימה. */
   retryMetrics(): void {
     this.metricsError.set(false);
     this.metricsRetryWaiters.push((success) => {
@@ -1115,13 +1124,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     });
     this.metricsReq.next();
   }
-  /**
-   * סעיף 7.3.8 — "רענון" מרענן את הרשימה ואת המדדים יחד, ושומר על התצוגה,
-   * החיפוש והמסננים הפעילים. כל צד נבדק בנפרד: כשל באחד אינו מונע את השני,
-   * וההודעה למשתמש נקבעת לפי שתי התוצאות.
-   * הניסיונות הנוכחיים נרשמים בממתינים ומפנים את מקומם לניסיון חדש
-   * בזמן שהקודם עוד בדרך (switchMap מבטל אותו).
-   */
   refresh(): void {
     let listResult: boolean | null = null;
     let metricsResult: boolean | null = null;
@@ -1152,30 +1154,18 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.requestList();
   }
   resetDemo(): void {
-    // "איפוס נתונים" חוזר לתפקיד ברירת המחדל ומאפס את כל ההקשר — גם כשהתפקיד
-    // כבר admin, ולכן resetRoleScope נקרא ישירות ולא דרך setRole (שמחזיר מיד
-    // כשהתפקיד לא משתנה). אין קריאה ל-requestList(): שינויי ה-signals כאן
-    // מפעילים את ה-effect ב-track, שמספיק לבקשת reset אחת.
     this.role.set('admin');
     this.resetRoleScope();
     this.setView('ALL');
     this.closeModal();
-    // קטלוגים — ניסיון חוזר אם הטעינה נכשלה בעלייה למסך (סעיף 31)
     if (this.lookupFailure()) this.loadLookups();
     this.notify.success('הנתונים נטענו מחדש');
   }
-  /** צילום מצב הטופס — העתקה שדה-שדה, כדי ששינוי בטופס לא ישנה את הצילום. */
   private takeFormSnapshot(): void {
     this.formSnapshot.set(this.form() ? { ...this.form()! } : null);
   }
-  /**
-   * האם קיימים שינויים שלא נשמרו (סעיפים 7.2.4 / 7.4.4 — בקשת אישור לפני יציאה).
-   * השוואה מפורשת של שדות FormModel: יציב, לא תלוי בסדר מפתחות או בסוגי
-   * ערכים עתידיים, ולא מחזיר "שינויים" מדומים.
-   */
   private hasUnsavedChanges(mode: 'edit' | 'detail' = 'edit'): boolean {
     if (mode === 'detail') {
-      // בתצוגה אין טופס — רק טיוטת הערה חוסמת סגירה
       return this.commentsDraft().trim().length > 0;
     }
     const f = this.form();
@@ -1191,7 +1181,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       f.due !== base.due
     );
   }
-  /** חזרה ממצב עריכה לתצוגה — בלי לצאת ממסך הפרטים (סעיף 7.4.4) */
   private exitEdit(): void {
     this.form.set(null);
     this.formSnapshot.set(null);
@@ -1199,10 +1188,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.editingId.set(null);
     this.editMode.set(false);
   }
-  /**
-   * סגירת מסך הפרטים. במצב עריכה — קודם יוצאים מהעריכה (עם אישור אם יש שינויים),
-   * ורק אחר כך סוגרים. כך "חזרה לרשימה" ו"ביטול" מתנהגים לפי האפיון, בלי קשר למצב.
-   */
   private discardForm(): void {
     this.exitEdit();
     this.modalTitle.set(null);
@@ -1222,7 +1207,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) this.closeModal();
   }
-  /** סעיף 7.4.4 — "ביטול" מחזיר למצב צפייה; עם שינויים שלא נשמרו — מבקש אישור */
   cancelForm(): void {
     if (!this.hasUnsavedChanges('edit')) {
       this.exitEdit();
@@ -1230,11 +1214,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
     this.confirmDiscard('cancel');
   }
-  /**
-   * אישור נטישת שינויים.
-   * cancel — חזרה למצב צפייה בתוך מסך הפרטים;
-   * close  — יציאה מהמסך כולו לרשימה.
-   */
   private confirmDiscard(action: 'cancel' | 'close'): void {
     this.confirmationService.confirm({
       header: 'ביטול השינויים',
@@ -1258,29 +1237,18 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       },
     });
   }
-  /** פתיחת חלון יצירת משימה — אותה קומפוננטה כמו בכרטיס הפירוט */
   openCreate(): void {
     this.showCreateTask.set(true);
   }
 
   onTaskCreated(created?: TaskDto): void {
     this.showCreateTask.set(false);
-    // רענון שקט — ההודעה על ההצלחה כבר מוצגת, ולא צריך הודעת "הנתונים רועננו"
     this.requestList();
-    // ההורה מעביר את TaskDto המלא של המשימה שנוצרה
     if (!created) return;
-    // סעיף 7.2.6 — מוודאים שהמשימה החדשה אכן מופיעה ברשימה שמוצגת למשתמש
     this.verifyTaskVisible(created);
   }
 
-  /** המשימה נוצרה אך אינה בתוצאות הסינון/התצוגה הנוכחיות */
   readonly createdOutsideList = signal<Task | null>(null);
-
-  /**
-   * סעיף 7.2.6 — בדיקה שהמשימה החדשה נכנסה לעמוד שנטען.
-   * השרת מחזיר את מיקומה ברשימה המסוננת; אם המשימה אינה עוברת את הסינון
-   * או שהמיקום שלה מעבר לעמוד שנטען — מוצגת הודעה עם דרך להגיע אליה.
-   */
   private verifyTaskVisible(created: TaskDto): void {
     const query = this.buildQuery();
     this.api.findPosition(created.taskID, query).subscribe({
@@ -1290,35 +1258,28 @@ export class TasksControlComponent implements OnInit, OnDestroy {
           return;
         }
         if (position < this.loaded()) {
-          // בתוך העמוד שנטען — אין מה להתריע (הרשימה כבר רועננה)
           this.createdOutsideList.set(null);
           return;
         }
-        // בתוצאות אך מעבר לעמוד הנוכחי: טוענים עד אליה ומסמנים אותה למיקוד
         this.loaded.set(position + 1);
         this.focusTaskId.set(created.taskID);
         this.notify.info('המשימה נוצרה — מוצגת ברשימה');
       },
       error: (err) => {
-        // הבדיקה עצמה נכשלה — לא מפריעים למשתמש, הרשימה כבר רועננה
         console.error('בדיקת הצגת המשימה החדשה נכשלה', err);
       },
     });
   }
 
-  /** המשימה שצריכה להיות מודגשת אחרי שהוספה לתצוגה */
   readonly focusTaskId = signal<number | null>(null);
 
-  /** סגירת ההודעה "נוצרה אך אינה מוצגת" */
   dismissCreatedNotice(): void {
     this.createdOutsideList.set(null);
   }
 
-  /** איפוס הסינון והתצוגה עד שהמשימה החדשה נראית — ומעבר לפרטיה */
   resetFiltersToTask(): void {
     const t = this.createdOutsideList();
     if (!t) return;
-    // clearFilters כבר מאפס תקופה, מסננים, חיפוש ומיקוד מדד, ומפעיל את ה-effect
     this.createdOutsideList.set(null);
     this.clearFilters();
     this.setView('ALL');
@@ -1326,13 +1287,8 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.focusTaskId.set(t.TaskID);
     this.openDetails(t.TaskID);
   }
-  /**
-   * סעיף 7.4.4 — "עריכה" משנה את השדות בתוך מסך הפרטים עצמו,
-   * ולא פותחת דיאלוג נפרד: הכותרת והלשוניות נשארות במקומן, ורק אזור "פרטי משימה" מוחלף בטופס.
-   */
   readonly editMode = signal(false);
 
-  /** האם אפשר להיכנס לעריכה: יש הרשאה, והמשימה אינה סגורה (COMPLETED/CANCELLED) */
   canEdit(t: Task): boolean {
     return this.allowed(t) && this.isActive(t);
   }
@@ -1374,7 +1330,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   }
   onFormTeamChange(team: string | number): void {
     const value = String(team);
-    // סעיף 7.2.4 — מאפסים את העובד האחראי רק אם אינו משויך לצוות החדש
     const keepsAssigned = this.isAssignedToTeam(this.form()?.assigned ?? '', value);
     this.form.update((f) =>
       f ? { ...f, team: value, assigned: keepsAssigned ? f.assigned : '' } : f,
@@ -1390,15 +1345,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const id = this.editingId();
     return id ? this.store().tasks.find((x) => x.TaskID === id) ?? null : null;
   }
-
-  /**
-   * סעיף 7.2.3 — שדות המקור של המשימה הנערכת, לתצוגה בלבד.
-   * השרת אינו מקבל שדות מקור ב-Update, ולכן אין להם עורך בטופס.
-   */
   readonly editSourceView = computed<TaskSourceView | null>(() => {
     const t = this.editingTask;
     if (!t) return null;
-    // מודל המשימה מאחסן את השדות בשמות PascalCase — ממפים אותם לתצוגה
     return sourceViewOf({
       sourceType: t.SourceType,
       sourceSystemCode: t.SourceSystemCode,
@@ -1463,8 +1412,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const due = f.due;
     if (!this.validateTaskForm(f)) return;
     if (!id) {
-      // הספינר מוצג כל עוד הבקשה בדרך, ונכבה עם תשובת השרת —
-      // ההודעה "המשימה נוצרה בהצלחה" נשלחת מיד לאחר מכן.
       this.working.set(true);
       this.creating.set(true);
       this.api
@@ -1520,8 +1467,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => {
           this.refreshAfterChange();
-          // הרשימה מתרעננת ברקע; את התצוגה מרעננים מהתשובה העדכנית של השרת,
-          // בלי לחכות לרענון הרשימה (סעיף 7.4.4 — "לאחר שמירה מוצלחת יוצגו הערכים המעודכנים")
           this.reloadDetailFromServer(id);
           this.working.set(false);
           this.exitEdit();
@@ -1532,8 +1477,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
           this.working.set(false);
           console.error('עדכון נכשל', err);
           if (this.isConcurrencyConflict(err)) {
-            // עדכון מקבילי (409): מרעננים את הנתונים ומציגים את נוסח האפיון,
-            // כדי שהמשתמש יראה את הגרסה העדכנית ויוכל לנסות שוב.
             this.refreshAfterChange();
             this.notify.warn(CONCURRENCY_MESSAGE);
             return;
@@ -1545,23 +1488,17 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private isConcurrencyConflict(err: unknown): boolean {
     return err instanceof HttpErrorResponse && err.status === 409;
   }
-  /** יצירה הסתיימה (הצלחה או כשל) — מכבים את הספינר ומריצים את המשך הזרימה. */
   private finishCreate(done: () => void): void {
     this.creating.set(false);
     this.working.set(false);
     done();
   }
-  /**
-   * סעיף 7.3.6 — לחיצה על שורת המשימה בכל תא שהוא פותחת את מסך הפרטים.
-   * לחיצות שהגיעו מתוך אלמנט אינטראקטיבי (כפתור "לפרטים", קישור הכותרת)
-   * מטופלות ע"י אותו אלמנט — לא פותחים את הפרטים פעמיים.
-   */
+
   onRowClick(event: Event, id: number): void {
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, textarea, [data-no-row-click]')) {
       return;
     }
-    // מקש הרווח גולל את הדף כברירת מחדל — מונעים זאת כשהשורה לחיצה
     if (event instanceof KeyboardEvent) event.preventDefault();
     this.openDetails(id);
   }
@@ -1589,10 +1526,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.loadHistory(id);
     this.markViewed(id);
   }
-  /**
-   * רענון שקט של המשימה מהשרת אחרי שמירה — מעדכן את הרשומה המקומית
-   * (כולל RowVersion חדש לעריכה הבאה), בלי לפתוח מחדש את מסך הפרטים.
-   */
   private reloadDetailFromServer(id: number): void {
     this.api.getById(id).subscribe({
       next: (dto) => {
@@ -1620,7 +1553,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
             : [...s.tasks, task],
         }));
         this.openDetails(id, tab);
-        // המשימה מהכתובת לא הייתה ברשימה — משלימים אותה בעמוד הבא ("עוד משימות")
         if (this.hasMore() && !this.loadingMore()) this.listReq.next('append');
       },
       error: (err) => {
@@ -1630,13 +1562,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       },
     });
   }
-
-  // ---------- כניסה בקישור ישיר (/tasks/ID) ושמירת מצב החזרה לרשימה ----------
-
-  /**
-   * מאזין לשינויי מזהה המשימה בכתובת (קישור ישיר, כפתור אחורה/קדימה).
-   * המנוי על ה-Router חיוני: הניווט בתוך אותו רכיב לא מחדש את המנוי על ActivatedRoute.
-   */
   private wireRouteTaskId(): void {
     const sync = () => {
       this.routeTaskId.set(this.readTaskIdFromRoute());
@@ -1649,17 +1574,14 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntil(this.destroy$))
       .subscribe(() => {
         const id = this.readTaskIdFromRoute();
-        // חזרה מהכתובת (אחורה בדפדפן / חזרה לרשימה) סוגרת את חלון הפרטים
         if (id === null && this.detailId() !== null) {
           this.closeDetailSafely();
           return;
         }
-        // ניווט למשימה אחרת כשהחלון סגור — פותח אותה
         sync();
       });
   }
 
-  /** סגירת פרטי המשימה מניווט — שומר על טיוטת הערה או על שינויים בטופס */
   private closeDetailSafely(): void {
     const mode: 'edit' | 'detail' = this.form() ? 'edit' : 'detail';
     if (!this.hasUnsavedChanges(mode)) {
@@ -1678,7 +1600,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return Number.isInteger(id) && id > 0 ? id : null;
   }
 
-  /** פותח את המשימה מהכתובת — רק אחרי שהרשימה מוכנה, כדי לא ליצור בקשה כפולה */
   private applyRouteTaskId(): void {
     const id = this.routeTaskId();
     if (id === null) return;
@@ -1704,7 +1625,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** בזמן פתיחת פרטי משימה לא נרשם "כניסה חדשה" — כדי שהחזרה תשחזר את אותו מקום */
   private saveListScroll(): void {
     if (this.listWindowY > 0 || this.listScrollTop > 0) return;
     const doc: Document = this.elRef.nativeElement.ownerDocument;
@@ -1720,7 +1640,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.listWindowY = window.scrollY || 0;
   }
 
-  /** שחזור מיקום הגלילה רק כשאנו באמת ברשימה (ולא אחרי מעבר למשימה אחרת) */
   private restoreScroll(): void {
     if (this.detailId() !== null || this.readTaskIdFromRoute() !== null) return;
     this.restoreListScroll();
@@ -1729,7 +1648,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private restoreListScroll(): void {
     const top = this.listScrollTop;
     const winY = this.listWindowY;
-    // פריים אחד להמתין לרינדור הרשימה (שורות/ספינר), ואז שחזור
     requestAnimationFrame(() => {
       const host = this.elRef.nativeElement;
       if (!host.isConnected) return;
@@ -1739,7 +1657,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** הכתובת מסונכרנת לפרטי המשימה — "חזרה" בדפדפן סוגרת את החלון */
   private syncRouteToTask(id: number): void {
     this.saveListScroll();
     this.routeTaskId.set(id);
@@ -1751,7 +1668,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
 
   private backToList(): void {
     this.restoreScrollPending = true;
-    // ניקוי היסטוריית הכתובת קודם, כדי שהמאזין לא יפתח את המשימה מחדש
     this.routeTaskId.set(null);
     this.routeIdPending = null;
     if (this.readTaskIdFromRoute() !== null) {
@@ -1768,11 +1684,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       this.router.navigate(['/tasks'], { replaceUrl: true, queryParamsHandling: 'preserve' });
     }
   }
-  /**
-   * סימון מועד הצפייה בשרת (CTRL_TaskViews). אינו תלוי עוד ב-IsNewForMe —
-   * השדה הוסר מהמודל ומהתצוגה כי אינו מופיע באפיון סעיף 7 (#35);
-   * מועד הצפייה נשמר בלי קשר לכך אם המשימה "חדשה" עבור המשתמש.
-   */
   private markViewed(id: number): void {
     this.api.markViewed(id).subscribe({
       error: (err) => console.error('סימון הצפייה נכשל', err),
@@ -1792,10 +1703,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       { key: 'history', label: 'היסטוריית שינויים' },
     ];
   }
-  /**
-   * סעיף 7.4.5 — רק המעברים המותרים מהסטטוס הנוכחי מוצגים בתפריט "שינוי סטטוס".
-   * משימה שהושלמה/בוטלה מציגה מעבר יחיד — "פתיחה מחדש".
-   */
   detailTransitions(t: Task): StatusTransition[] {
     return TRANSITIONS[t.Status].map((s) => ({
       status: s,
@@ -1812,18 +1719,14 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   closeStatusMenu(): void {
     this.statusMenuOpen.set(false);
   }
-  /** בחירת סטטוס מהתפריט — סוגר אותו לפני שליחת הבקשה */
   pickStatus(id: number, status: Status): void {
     this.statusMenuOpen.set(false);
-    // ביטול משימה הוא פעולה בלתי הפיכה מבחינת המשתמש — מבקשים אישור לפני הביצוע.
-    // האפיון (7.3.10 / 7.4.5) אינו מחייב אישור; זו שכבת הגנה נוספת בצד הלקוח בלבד.
     if (status === 'CANCELLED') {
       this.confirmCancel(id);
       return;
     }
     this.changeStatus(id, status);
   }
-  /** אישור לפני ביטול משימה */
   private confirmCancel(id: number): void {
     const t = this.store().tasks.find((x) => x.TaskID === id);
     if (!t) return;
@@ -1839,12 +1742,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       accept: () => this.changeStatus(id, 'CANCELLED'),
     });
   }
-  /** תפריט פתוח נסגר ב-Escape (החלון עצמו גם עלול להיסגר — לא נוגעים בכך) */
   @HostListener('document:keydown.escape')
   onEscape(): void {
     this.closeStatusMenu();
   }
-  /** לחיצה מחוץ לתפריט סוגרת אותו; לחיצה על הכפתור עצמו מטופלת ע"י הכפתור */
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     if (!this.statusMenuOpen()) return;

@@ -1,13 +1,27 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, computed, inject, input, NgZone, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MessageModule } from 'primeng/message';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ConfirmationService } from 'primeng/api';
 import { NotificationService } from '../shared/services/notification.service';
 import { LookupItemDto, TaskApiService, TaskDto } from '../tasks-control/task-api.service';
-import { createSourceView, metricLabel, sourceTypeLabel } from '../tasks-control/task-source';
+import {
+  createSourceView,
+  metricLabel,
+  sourceTypeLabel,
+  TaskOrigin,
+} from '../tasks-control/task-source';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+export interface CreateTaskSource {
+  origin?: TaskOrigin;
+  sourceSystemCode?: string | null;
+  sourceEntityType?: string | null;
+  sourceEntityId?: string | null;
+  sourceURL?: string | null;
+  metricId?: number | null;
+}
 
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
@@ -71,7 +85,7 @@ const EMPTY_CREATE_FORM = (): FormModel => ({
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [CommonModule, FormsModule, MessageModule, ProgressSpinnerModule, ConfirmDialogModule],
+  imports: [CommonModule, FormsModule, RouterLink, MessageModule, ProgressSpinnerModule, ConfirmDialogModule],
   providers: [ConfirmationService],
   templateUrl: './create-task.component.html',
   styleUrl: './create-task.component.scss',
@@ -80,18 +94,14 @@ export class CreateTaskComponent implements OnInit {
   private readonly api = inject(TaskApiService);
   private readonly notify = inject(NotificationService);
   private readonly confirmationService = inject(ConfirmationService);
-  readonly sourceSystemCode = input<string | null>(null);
-  readonly sourceEntityType = input<string | null>(null);
-  readonly sourceEntityId = input<string | null>(null);
-  readonly metricId = input<number | null>(null);
-  readonly sourceView = computed(() =>
-    createSourceView({
-      sourceSystemCode: this.sourceSystemCode(),
-      sourceEntityType: this.sourceEntityType(),
-      sourceEntityId: this.sourceEntityId(),
-      metricId: this.metricId(),
-    }),
-  );
+  /** פרטי המקור של היצירה — null ביצירה ידנית (סעיף 7.2.4.1) */
+  readonly source = input<CreateTaskSource | null>(null);
+  readonly sourceView = computed(() => createSourceView(this.source() ?? {}));
+  /** סעיף 7.2.4.5 — פרטי המקור מוצגים רק כשהם הגיעו מהמערכת */
+  readonly hasSourceDetails = computed(() => {
+    const s = this.sourceView();
+    return !!(s.sourceSystemCode || s.sourceEntityType || s.sourceEntityID || s.metricID);
+  });
 
   readonly sourceTypeLabel = sourceTypeLabel;
   readonly metricLabel = metricLabel;
@@ -150,6 +160,83 @@ export class CreateTaskComponent implements OnInit {
     });
   }
 
+  /**
+   * האם השדה אושר (קיבל ערך) על ידי המשתמש.
+   * ברירת המחדל של הצוות והעדיפות אינה נחשבת "אושרה" — היא מוצגת בטקסט רגיל
+   * עד שהמשתמש בוחר בה במפורש (כולל בחירה חוזרת של אותה ברירת מחדל),
+   * כדי שיהיה ברור מה קבע המשתמש ומה נותר בברירת המחדל.
+   */
+  readonly touched = signal<ReadonlySet<keyof FormModel>>(new Set());
+
+  /**
+   * האם הגיע קלט חדש של המשתמש מאז פתיחת החלון.
+   * קלט (או ערך שנבחר ברשימה) נחשב שינוי גם אם הוא זהה לברירת המחדל —
+   * כל עוד לא הורץ Angular change detection מאז, כדי שפוקוס/לחיצה של
+   * הפתיחה עצמה לא ייספרו.
+   */
+  private readonly dirty = signal(false);
+
+  isFilled(key: keyof FormModel): boolean {
+    const f = this.form();
+    if (!f) return false;
+    const value = f[key];
+    return this.touched().has(key) && typeof value === 'string' && value.trim() !== '';
+  }
+
+  /**
+   * סימון שדה כאושר — נקרא כאשר המשתמש בוחר בו (גם אם הערך זהה לברירת המחדל).
+   * <select> אינו פולט change כשנבחרת אותה אפשרות שכבר מוצגת, ולכן "בחירה"
+   * מזוהה לפי פתיחת הרשימה (pointerdown/focus).                */
+  /** האם הרשימה נפתחה כבר (רק פעם אחת לכל פתיחה) */
+  private readonly selectOpened = new Set<keyof FormModel>();
+  /** האם ה-mousedown האחרון אירע ברשימה סגורה (פתיחתה הקודמת נרשמה או שהרשימה טרם נפתחה) */
+  private readonly selectPressedClosed = new Set<keyof FormModel>();
+
+  onSelectOpen(key: keyof FormModel): void {
+    if (this.selectOpened.has(key)) return;
+    this.selectOpened.add(key);
+    this.markTouched(key);
+  }
+
+  /** pointerdown על השדה: מבדיל בין לחיצה שפותחת את הרשימה ללחיצה שבוחרת אפשרות */
+  onSelectPointerDown(key: keyof FormModel): void {
+    if (this.selectOpened.has(key)) this.selectPressedClosed.delete(key);
+    else this.selectPressedClosed.add(key);
+    this.onSelectOpen(key);
+  }
+
+  onSelectClosed(key: keyof FormModel): void {
+    this.selectOpened.delete(key);
+  }
+
+  /** change של <select>: בוחרים אפשרות, ולכן זו בחירה מפורשת גם בערך זהה לברירת המחדל */
+  onSelectChange(key: keyof FormModel, value: string): void {
+    if (this.selectOpened.has(key) && !this.selectPressedClosed.has(key)) this.markDirty();
+    this.selectPressedClosed.delete(key);
+    this.onSelectClosed(key);
+    if (key === 'team') {
+      // לצוות יש לוגיקה ייעודית (איפוס העובד כשאינו שייך לצוות החדש)
+      this.onFormTeamChange(value);
+      return;
+    }
+    this.markTouched(key);
+    this.updateForm(key, value);
+  }
+
+  markTouched(key: keyof FormModel): void {
+    if (this.touched().has(key)) return;
+    this.markDirty();
+    this.touched.update((prev) => new Set([...prev, key]));
+  }
+
+  /**
+   * סימון שהמשתמש שינה משהו בטופס. קלט שמגיע לפני ה-change detection של
+   * פתיחת החלון (מיקוד אוטומטי, לחיצה על הרקע) מתעלמים ממנו.
+   */
+  private markDirty(): void {
+    if (!NgZone.isInAngularZone()) this.dirty.set(true);
+  }
+
   workerOptionsForTeam(team: string): { value: string; label: string }[] {
     return this.peopleSignal()
       .filter((p) => p.team === +team)
@@ -158,6 +245,8 @@ export class CreateTaskComponent implements OnInit {
 
   updateForm<K extends keyof FormModel>(key: K, value: FormModel[K]): void {
     this.form.update((f) => (f ? { ...f, [key]: value } : f));
+    // בחירה מפורשת — גם כשהערך שווה לברירת המחדל — מסמנת את השדה כאושר
+    if (typeof value === 'string' && value.trim() !== '') this.markTouched(key);
     const errors = this.formErrors();
     if (errors[key]) {
       this.formErrors.update((e) => {
@@ -175,6 +264,9 @@ export class CreateTaskComponent implements OnInit {
     this.form.update((f) =>
       f ? { ...f, team: value, assigned: keepsAssigned ? f.assigned : '' } : f,
     );
+    // הצוות נבחר במפורש (גם אם זהה לברירת המחדל); העובד אופס לשיוך — לא "אושר"
+    if (value.trim() !== '') this.markTouched('team');
+    if (!keepsAssigned) this.touched.update((prev) => new Set([...prev].filter((k) => k !== 'assigned')));
     this.formErrors.update((e) => {
       const next = { ...e };
       delete next.team;
@@ -188,6 +280,8 @@ export class CreateTaskComponent implements OnInit {
   }
 
   private hasUnsavedChanges(): boolean {
+    // ערך שנבחר או הוקלד — גם אם הוא שווה לברירת המחדל — הוא שינוי של המשתמש
+    if (this.dirty()) return true;
     const f = this.form();
     if (!f) return false;
     const baseline = this.formSnapshot();
@@ -255,9 +349,10 @@ export class CreateTaskComponent implements OnInit {
 
     if (!this.validateForm(f)) return;
 
-    const sys = this.sourceSystemCode()?.trim() || null;
-    const entityType = this.sourceEntityType()?.trim() || null;
-    const entityId = this.sourceEntityId()?.trim() || null;
+    const src = this.sourceView();
+    const sys = src.sourceSystemCode;
+    const entityType = src.sourceEntityType;
+    const entityId = src.sourceEntityID;
     const hasSource = !!(sys || entityType || entityId);
     if (hasSource && !(sys && entityType && entityId)) {
       this.notify.warn('קישור לרשומת מקור מחייב מערכת מקור, סוג ישות ומזהה ישות');
@@ -277,6 +372,7 @@ export class CreateTaskComponent implements OnInit {
         assignedUserID: f.assigned || null,
         priority: f.priority,
         dueDate: f.due,
+        sourceType: src.sourceType,
         ...(hasSource
           ? {
               sourceSystemCode: sys,
@@ -284,7 +380,8 @@ export class CreateTaskComponent implements OnInit {
               sourceEntityID: entityId,
             }
           : {}),
-        metricID: this.metricId(),
+        sourceURL: src.sourceURL,
+        metricID: src.metricID,
       })
       .subscribe({
         next: (created) => {
