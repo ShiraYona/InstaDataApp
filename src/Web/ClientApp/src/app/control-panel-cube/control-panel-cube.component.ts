@@ -43,14 +43,14 @@ export class ControlPanelCubeComponent implements OnInit, OnChanges {
   readonly refreshing = signal(false);
 
   @Input() columns = 4;
-  @Input() period: number = 30;
+
+  /** התקופה שנבחרה בסינון — null פירושו "כל כרטיס לפי ברירת המחדל שלו" (רענון) */
+  @Input() period: number | null = null;
+
   // @Input() fromDate: string | null = null;
   // @Input() toDate: string | null = null;
   @Input() searchMetricName = '';
 @Input() refreshToken = 0;
-
-/** ריענון מכפתור — מחזיר לברירת מחדל של הכרטיס */
-private isRefreshMode = false;
 
   /** הסתיים החישוב של כל הכרטיסים — ההורה משחרר את כפתור הריענון */
   readonly refreshFinished = output<void>();
@@ -113,50 +113,44 @@ private isRefreshMode = false;
         this.error.set(false);
       });
   }
-
   ngOnInit(): void {
-    this.pushFilters();
+    // אין טווח → כל כרטיס לפי ברירת המחדל שלו (DateRangeType)
+    this.filter$.next({ period: null, fromDate: null, toDate: null });
   }
 
 ngOnChanges(changes: SimpleChanges): void {
-  if (changes['refreshToken'] && !changes['refreshToken'].firstChange) {
-    this.isRefreshMode = true;
-  }
-
-  if (changes['period'] || changes['fromDate'] || changes['toDate'] || changes['refreshToken']) {
-    this.pushFilters();
-  }
   if (changes['searchMetricName']) {
     this.searchTerm.set(this.searchMetricName ?? '');
   }
-}
 
-private pushFilters(): void {
-  // ריענון מכפתור → כל כרטיס לפי DateRangeType שלו
-  if (this.isRefreshMode) {
-    this.isRefreshMode = false;
+  // ריענון גובר על כל שינוי אחר באותו מחזור — ושולח בקשה אחת בלבד.
+  // ה-period שמגיע בהורָה באותו רגע (null) לא מפעיל בקשה נוספת.
+  if (changes['refreshToken'] && !changes['refreshToken'].firstChange) {
     this.filter$.next({ period: null, fromDate: null, toDate: null });
     return;
   }
 
-  // טעינה ראשונה / שינוי תקופה → הטווח שנבחר
-  const { from, to } = this.resolveRange();
-  this.filter$.next({ period: this.period, fromDate: from, toDate: to });
+  if (changes['period']) {
+    // period === null → ריענון (אין טווח) ; אחרת טווח לפי התקופה
+    if (this.period == null) {
+      this.filter$.next({ period: null, fromDate: null, toDate: null });
+      return;
+    }
+    const { from, to } = this.resolveRange();
+    this.filter$.next({ period: this.period, fromDate: from, toDate: to });
+  }
 }
 
-  /** טווח: בחירה ידנית אם קיימת, אחרת [today - period, today] */
-  private resolveRange(): { from: string | null; to: string | null } {
-    // if (this.fromDate && this.toDate) {
-    //   return { from: this.fromDate, to: this.toDate };
-    // }
-    if (this.period == null || this.period < 0) {
-      return { from: null, to: null };
-    }
-    const to = new Date();
-    const from = new Date();
-from.setDate(from.getDate() - this.period);  
-    return { from: this.toIso(from), to: this.toIso(to) };
+/** טווח: [today - (period - 1), today] — זהה לחישוב של ההורה */
+private resolveRange(): { from: string | null; to: string | null } {
+  if (this.period == null || this.period < 0) {
+    return { from: null, to: null };
   }
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - (this.period - 1));
+  return { from: this.toIso(from), to: this.toIso(to) };
+}
 
   private toIso(d: Date): string {
     const y = d.getFullYear();
@@ -165,9 +159,8 @@ from.setDate(from.getDate() - this.period);
     return `${y}-${m}-${day}`;
   }
 
-  /** "נסה שוב" — מפעיל מחדש את החישוב (השליפה שולפת את כל הכרטיסים, כי זו קריאת השרת) */
   retry(): void {
-    this.pushFilters();
+    this.filter$.next({ period: null, fromDate: null, toDate: null });
   }
 
   openDetails(key: string): void {

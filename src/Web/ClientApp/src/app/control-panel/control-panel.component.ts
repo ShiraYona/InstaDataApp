@@ -1,4 +1,4 @@
-import { Component, signal, computed, viewChild } from '@angular/core';
+import { Component, signal, computed, viewChild, ElementRef } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { Button } from 'primeng/button';
 import { AddingNewDataEntryComponent } from '../adding-new-data-entry/adding-new-data-entry.component';
@@ -24,6 +24,11 @@ import { MetricCard } from '../shared/models/controlPanel/MetricCard';
 export class ControlPanelComponent {
   private readonly cube = viewChild(ControlPanelCubeComponent);
 
+  /** אלמנט ה-DOM של הקובייה — ממנו מחפשים את מיכל הגלילה */
+  private readonly cubeHost = viewChild(ControlPanelCubeComponent, { read: ElementRef<HTMLElement> });
+
+  /** אלמנט ה-DOM של הסרגל הדביק — גובהו קובע את נקודת העצירה */
+  private readonly filtersHost = viewChild(ControlPanelFiltersComponent, { read: ElementRef<HTMLElement> });
 
   readonly detailKey = signal<string | null>(null);
 
@@ -50,13 +55,68 @@ export class ControlPanelComponent {
   onFiltersChanged(state: FilterState): void {
     this.period.set(state.period);
     this.searchMetricName.set(state.searchMetricName);
+  private scrollPending = false;
+  private requestScroll(): void {
+    this.scrollPending = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!this.scrollPending) return;
+      this.scrollPending = false;
+      this.scrollToCubeTop();
+    }));
+  }
+
+  /** הקובייה סיימה טעינה — אם הנתונים הגיעו באיחור, הגלילה מתבצעת עכשיו */
+  onCubeRefreshed(): void {
+    this.requestScroll();
+  }
+
+  /** גולל לראש הכרטיסים, כך שהם נוחתים 8px מתחת לסרגל הסינונים הדביק */
+  private scrollToCubeTop(): void {
+    const cubeEl = this.cubeHost()?.nativeElement;
+    if (!cubeEl) return;
+
+    const startEl = (cubeEl.querySelector('.cube-cards') as HTMLElement | null) ?? cubeEl;
+    const filtersHeight = this.filtersHost()?.nativeElement.getBoundingClientRect().height ?? 0;
+
+    const container = this.getScrollContainer();
+    // מיקום הכרטיסים ביחס לתוכן המיכל (ולא ביחס לחלון)
+    const topInContainer =
+      startEl.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop;
+
+    const target = Math.max(topInContainer - filtersHeight - 8, 0);
+    container.scrollTo({ top: target, behavior: 'auto' });
+  }
+
+  /** מיכל הגלילה האמיתי — העמוד עצמו לא גולל, אלא `.page-contect` ש-overflow-y שלו auto */
+  private getScrollContainer(): HTMLElement {
+    let el: HTMLElement | null = this.cubeHost()?.nativeElement ?? null;
+    while (el && el !== document.documentElement) {
+      const overflowY = getComputedStyle(el).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll') return el;
+      el = el.parentElement;
+    }
+    return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  }
+
+onFiltersChanged(state: FilterState): void {
+  if (state.period !== null) {
+    this.period.set(state.period);
+  }
+  this.searchMetricName.set(state.searchMetricName);
+}
+
+  /** הקלדה בשדה החיפוש — גלילה לראש הקובייה */
+  onSearchQueryChanged(): void {
+    this.requestScroll();
   }
 
   private static resolveRange(period: number | null): { from: string | null; to: string | null } {
     if (period == null || period < 0) return { from: null, to: null };
     const to = new Date();
     const from = new Date();
-    from.setDate(from.getDate() - period - 1);
+    from.setDate(from.getDate() - (period - 1));
     return { from: ControlPanelComponent.toIso(from), to: ControlPanelComponent.toIso(to) };
   }
 
@@ -69,6 +129,7 @@ export class ControlPanelComponent {
 
   onCardsPerRowChanged(cardsPerRow: number | null): void {
     this.cardsPerRow.set(cardsPerRow);
+    this.requestScroll();
   }
 
   openDetail(card: MetricCard): void {
@@ -81,13 +142,11 @@ export class ControlPanelComponent {
     this.detailCard.set(null);
   }
 
-  openNewData(): void {
-    this.newDataVisible.set(true);
-  }
-
-  onRefreshRequested(): void {
-    this.refreshToken.update(value => value + 1);
-  }
+/** לחיצה על "ריענון" — כל נתון לפי ברירת המחדל שלו, והתקופה בתצוגה חוזרת ל-30 */
+onRefreshRequested(): void {
+  this.period.set(null);          // מאפס את הסינון הידני
+  this.refreshToken.update(value => value + 1);
+}
 
   /** פתיחת דיאלוג יצירת נתון חדש */
   openNewDataDialog(): void {
