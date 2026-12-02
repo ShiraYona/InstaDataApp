@@ -22,10 +22,16 @@
 </div>
 @if (detailKey() !== null) {
   <app-detailed-dialogue [metricKey]="detailKey()!"
+                         [metricId]="detailMetricId()"
                          [card]="detailCard()"
                          [fromDate]="dateRange().from" [toDate]="dateRange().to"
                          (closed)="closeDetail()" />
 }
+
+<app-adding-new-data-entry
+  [(visible)]="newDataVisible"
+  (saved)="onNewDataSaved()" />
+
 
 <app-control-panel-filters
   [refreshing]="refreshing()"

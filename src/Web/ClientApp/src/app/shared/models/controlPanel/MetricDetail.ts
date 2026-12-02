@@ -20,6 +20,7 @@ export interface MetricDetail {
   dataValue: string;
   recordsInSample: number;
   sourceName: string;
+  sourceId?: number | null;
   createdDate: string;
   valueFieldName?: string | null;
   groupFieldName?: string | null;
@@ -31,6 +32,5 @@ export interface MetricDetail {
   records: Record<string, unknown>[];
   isStale: boolean;
   signType?: string | null;
-  /** סוג החישוב עצמו (CTRL_CalculationTypes.Value) — COUNT/SUM/DIRECT */
   calcType?: string | null;
 }

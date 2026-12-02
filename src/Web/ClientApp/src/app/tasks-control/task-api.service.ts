@@ -115,6 +115,7 @@ export interface CreateTaskRequest {
   assignedUserID?: string | null;
   priority: string;
   dueDate: string;
+  sourceType?: string | null;
   sourceSystemCode?: string | null;
   sourceEntityType?: string | null;
   sourceEntityID?: string | null;

@@ -32,28 +32,29 @@ export class ControlPanelComponent {
 
   readonly detailKey = signal<string | null>(null);
 
-  /** הכרטיס שנבחר לפתיחת הפירוט — גיבוי לתצוגה אם הקריאה לשרת נכשלת */
+  readonly detailMetricId = computed<number | null>(() => {
+    const key = this.detailKey();
+    const n = key == null ? NaN : Number(key);
+    return Number.isInteger(n) ? n : null;
+  });
+
   readonly detailCard = signal<MetricCard | null>(null);
 
-  /** מצב פתיחת דיאלוג "נתון חדש" */
   readonly newDataVisible = signal<boolean>(false);
 
-  /** טריגר לרענון הקובייה — עולה ב-1 בכל בקשת ריענון (כפתור הריענון או שמירה בדיאלוג) */
   readonly refreshToken = signal<number>(0);
 
-  /** האם הקובייה מחשבת כעת — בזמן הזה כפתור הריענון disabled */
   readonly refreshing = computed(() => this.cube()?.refreshing() ?? false);
-
-readonly period = signal<number | null>(null); 
+  readonly period = signal<number | null>(null);
   readonly searchMetricName = signal<string>('');
 
-  /** מספר הכרטיסים בשורה — מגיע מהשרת לפי נתוני המשתמש, ולכן אינו קשיח כאן */
   readonly cardsPerRow = signal<number | null>(null);
 
-  /** טווח התאריכים שמוחל גם על הפירוט — נגזר מהתקופה באותו אופן כמו בקובייה */
-/** טווח התאריכים שמוחל גם על דיאלוג הפירוט בלבד */
-readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
+  readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
+  onFiltersChanged(state: FilterState): void {
+    this.period.set(state.period);
+    this.searchMetricName.set(state.searchMetricName);
   private scrollPending = false;
   private requestScroll(): void {
     this.scrollPending = true;

@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, Input, output, OnInit, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, inject, signal, computed, input, Input, output, OnInit, OnChanges, SimpleChanges } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MetricDetail, SystemGroup } from '../shared/models/controlPanel/MetricDetail';
@@ -88,6 +88,19 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   readonly search = signal('');
   readonly selectedGroup = signal<string | null>(null);
   readonly showCreateTask = signal(false);
+  /** סעיף 7.2.3 — המזהה המספרי של הנתון, מועבר למשימה כ-MetricID. */
+  readonly metricId = input<number | null>(null);
+  /** סעיף 7.2.2.2 / 7.2.4.4 — פרטי המקור שמועברים לטופס יצירת המשימה מלוח הבקרה. */
+  readonly createTaskSource = computed(() => ({
+    origin: 'dashboard' as const,
+    sourceSystemCode: this.detail()?.sourceId != null ? String(this.detail()!.sourceId) : null,
+    sourceEntityType: 'metric',
+    sourceEntityId: this._metricKey() || null,
+    sourceURL: this._metricKey()
+      ? `/detailed-dialogue/${encodeURIComponent(this._metricKey())}`
+      : null,
+    metricId: this.metricId(),
+  }));
   readonly exporting = signal(false);
   readonly exportError = signal<string | null>(null);
   private searchTimer?: ReturnType<typeof setTimeout>;

@@ -17,24 +17,22 @@
         [ngModel]="role()"
         (ngModelChange)="setRole($event)"
         [options]="roleSelectOptions()"
+        optionLabel="label"
         optionValue="value"
-                        optionLabel="label"
-                optionValue="value"
-                fluid>
-        <ng-template let-item pTemplate="selectedItem">
-          <span class="selectlike-text">{{ item?.label }}</span>
-        </ng-template>
+        fluid>
         <ng-template let-item pTemplate="item">
-          <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+          <span class="dd-label">{{ item.label }}</span>
+        </ng-template>
+        <ng-template let-item pTemplate="selectedItem">
+          <span class="dd-label">{{ item.label }}</span>
         </ng-template>
       </p-select>
-
       <button class="btn light" type="button" (click)="resetDemo()">איפוס נתונים</button>
       <button class="btn" type="button" (click)="openCreate()">＋ משימה חדשה</button>
     </div>
   </div>
 
-        <div class="filter filter--cards periodline">
+        <div class="filter filter--cards">
         <label class="filter__label" for="period">תקופת מדדי ההשלמה</label>
     <p-select
       overlayStyleClass="tasks-dd-overlay"
@@ -43,17 +41,17 @@
       class="period"
       panelStyleClass="tasks-dd"
       ariaLabel="תקופת מדדי ההשלמה"
+      placeholder="כל המשימות"
       [ngModel]="period()"
-      (ngModelChange)="period.set($event); loaded.set(20)"
-      [options]="periodSelectOptions()"
+      (ngModelChange)="onPeriodChange($event)"
+      [options]="periodOptions"
+      optionLabel="label"
       optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-      <ng-template let-item pTemplate="selectedItem">
-        <span class="selectlike-text">{{ item?.label }}</span>
-      </ng-template>
+      fluid>
       <ng-template let-item pTemplate="item">
+        <span class="dd-label">{{ item.label }}</span>
+      </ng-template>
+      <ng-template let-item pTemplate="selectedItem">
         <span class="dd-label">{{ item.label }}</span>
       </ng-template>
     </p-select>
@@ -126,7 +124,7 @@
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי סטטוס"
-          [ngModel]="filters().status"
+          [ngModel]="selected().status"
           (ngModelChange)="onMultiOptionChange('status', $event)"
           [options]="statusSelectOptions()"
           optionValue="value"
@@ -138,9 +136,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().status, statusLabels) }}</span>
           </ng-template>
-<ng-template let-item pTemplate="item">
-  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-</ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'status', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().status, filterOptionValues('status'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
 
         </p-multiselect>
       </div>
@@ -154,7 +160,7 @@
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי עדיפות"
-          [ngModel]="filters().priority"
+          [ngModel]="selected().priority"
           (ngModelChange)="onMultiOptionChange('priority', $event)"
           [options]="prioritySelectOptions()"
           optionValue="value"
@@ -166,9 +172,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().priority, priorityLabels) }}</span>
           </ng-template>
-<ng-template let-item pTemplate="item">
-  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-</ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'priority', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().priority, filterOptionValues('priority'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
 
         </p-multiselect>
       </div>
@@ -181,7 +195,7 @@
           inputId="filterTeam"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
-          [ngModel]="filters().team"
+          [ngModel]="selected().team"
           (ngModelChange)="onMultiOptionChange('team', $event)"
           [options]="teamSelectOptions()"
           optionValue="value"
@@ -194,9 +208,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ multiLabel(filters().team, teamSelectOptions()) }}</span>
           </ng-template>
-<ng-template let-item pTemplate="item">
-  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-</ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'team', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().team, filterOptionValues('team'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
 
         </p-multiselect>
       </div>
@@ -211,7 +233,7 @@
           inputId="filterWorker"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
-          [ngModel]="filters().worker"
+          [ngModel]="selected().worker"
           (ngModelChange)="onMultiOptionChange('worker', $event)"
           [options]="workerSelectOptions()"
           optionValue="value"
@@ -224,9 +246,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ multiLabel(filters().worker, workerSelectOptions()) }}</span>
           </ng-template>
-<ng-template let-item pTemplate="item">
-  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-</ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'worker', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().worker, filterOptionValues('worker'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
 
         </p-multiselect>
       </div>
@@ -240,7 +270,7 @@
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי מקור"
-          [ngModel]="filters().source"
+          [ngModel]="selected().source"
           (ngModelChange)="onMultiOptionChange('source', $event)"
           [options]="sourceSelectOptions()"
           optionValue="value"
@@ -252,9 +282,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().source, sourceLabels) }}</span>
           </ng-template>
-<ng-template let-item pTemplate="item">
-  <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-</ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'source', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().source, filterOptionValues('source'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
 
         </p-multiselect>
       </div>
@@ -268,7 +306,7 @@
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי מצב טיפול"
-          [ngModel]="filters().state"
+          [ngModel]="selected().state"
           (ngModelChange)="onMultiOptionChange('state', $event)"
           [options]="stateSelectOptions()"
           optionValue="value"
@@ -280,9 +318,17 @@
           <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().state, stateLabels) }}</span>
           </ng-template>
-           <ng-template let-item pTemplate="item">
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-           </ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'state', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().state, filterOptionValues('state'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
         </p-multiselect>
       </div>
       <div class="field">
@@ -302,6 +348,7 @@
             appendTo="body"
             ariaLabel="מתאריך"
             placeholder="מתאריך"
+            [maxDate]="dueFromMax()"
             fluid />
           <p-datepicker
             styleClass="due-date"
@@ -317,6 +364,7 @@
             appendTo="body"
             ariaLabel="עד תאריך"
             placeholder="עד תאריך"
+            [minDate]="dueToMin()"
             fluid />
         </div>
       </div>

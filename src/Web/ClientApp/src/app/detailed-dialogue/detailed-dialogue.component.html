@@ -128,5 +128,6 @@
   </div>
 </div>
 @if (showCreateTask()) {
-  <app-create-task (created)="onTaskCreated()" (closed)="showCreateTask.set(false)" />
+  <app-create-task [source]="createTaskSource()"
+                   (created)="onTaskCreated()" (closed)="showCreateTask.set(false)" />
 }
