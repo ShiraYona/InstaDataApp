@@ -11,7 +11,7 @@ public record GetMetricsQuery : IRequest<List<MetricListItemDto>>;
 public record MetricListItemDto(
     int MetricId,
     string MetricName,
-    int SourceId,
+    int? SourceId,
     int CalculationTypeId,
     string? CalculationType,
     int? SumFieldId,

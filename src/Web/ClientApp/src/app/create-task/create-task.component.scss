@@ -82,7 +82,7 @@ textarea {
 
 .req {
   color: #d64545;
-}                                            */
+}
 input.filled,
 select.filled,
 textarea.filled {
@@ -116,7 +116,7 @@ input[type='date'].filled::-webkit-calendar-picker-indicator {
   filter: brightness(0);
   cursor: pointer;
 }
-                    */
+
 .field > label.field__label:has(+ .filled) {
   color: #0b1b2e;
   font-weight: 800;

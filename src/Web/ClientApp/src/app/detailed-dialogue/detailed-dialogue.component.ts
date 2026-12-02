@@ -53,6 +53,7 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
       .subscribe(d => {
         if (d === null) return;
         this.detail.set(d);
+        this.hasLoadedOnce.set(true);   // תשובה התקבלה — מעכשיו מותר להחליט "אין נתונים"
         this.endLoading();
       });
   }
@@ -77,7 +78,7 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   }
 
   /** האם כבר נשלחה הבקשה הראשונה — מונע בקשה כפולה מ-ngOnChanges כפול */
-  private hasLoadedOnce = false;
+  private hasLoadedOnce = signal(false);
 
   readonly closed = output<void>();
 
@@ -145,7 +146,7 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   return new Set(names.map(n => n.toLowerCase()));
 });
 
- readonly hasGrouping = computed(() => this.groupName() !== '');
+ readonly hasGrouping = computed(() => this.groupName().size > 0);
   readonly columns = computed(() =>
     (this.detail()?.columns ?? []).map(c => ({ key: c.fieldName, label: c.label, dataType: c.dataType }))
   );
@@ -160,7 +161,7 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   readonly noData = computed(() => {
     const d = this.detail();
     if (this.loading()) return false;
-    if (!this.hasLoadedOnce) return false;        // ← חדש: לא לפני שהתשובה התקבלה
+    if (!this.hasLoadedOnce()) return false;      // ← לא לפני שהתשובה התקבלה
     if (!d) return false;                          // ← חדש: אין תשובה = אין "ריק"
     if ((d.records?.length ?? 0) > 0) return false;
     if ((d.totalRecords ?? 0) > 0) return false;

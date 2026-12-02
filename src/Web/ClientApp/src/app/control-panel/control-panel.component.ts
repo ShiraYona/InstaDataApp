@@ -53,8 +53,13 @@ export class ControlPanelComponent {
   readonly dateRange = computed(() => ControlPanelComponent.resolveRange(this.period()));
 
   onFiltersChanged(state: FilterState): void {
-    this.period.set(state.period);
+    // period == null ⇒ ריענון; אחרת עדכון הסינון הידני
+    if (state.period !== null && state.period !== this.period()) {
+      this.period.set(state.period);
+    }
     this.searchMetricName.set(state.searchMetricName);
+  }
+
   private scrollPending = false;
   private requestScroll(): void {
     this.scrollPending = true;
@@ -99,13 +104,6 @@ export class ControlPanelComponent {
     }
     return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
   }
-
-onFiltersChanged(state: FilterState): void {
-  if (state.period !== null) {
-    this.period.set(state.period);
-  }
-  this.searchMetricName.set(state.searchMetricName);
-}
 
   /** הקלדה בשדה החיפוש — גלילה לראש הקובייה */
   onSearchQueryChanged(): void {
