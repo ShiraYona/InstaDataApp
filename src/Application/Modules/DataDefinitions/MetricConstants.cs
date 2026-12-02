@@ -5,19 +5,32 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 /// </summary>
 public static class MetricConstants
 {
+    // ------------------------------------------------------------ סוגי חישוב
+
     public const string CalculationCount = "COUNT";
     public const string CalculationSum = "SUM";
     public const string CalculationDirect = "DIRECT";
 
     public static readonly string[] CalculationTypes = [CalculationCount, CalculationSum, CalculationDirect];
 
-    /// <summary>ערך הייצוג ל"ללא קיבוץ" — נשמר כ-NULL בעמודה</summary>
     public const string NoGrouping = "none";
 
-    /// <summary>"לפי מסנן הלוח" — התקופה מגיעה מהמסנן הפעיל במערכת הניהול</summary>
-    public const string DateRangeBoardFilter = "BOARD_FILTER";
+    // -------------------------------------------------------- סוגי מקור נתונים
+    public const string SourceTypeTable = "TABLE";
 
-    public const string DateRangeBoardFilterLabel = "לפי מסנן הלוח";
+    public const string SourceTypeProcedure = "PROCEDURE";
+
+    public const string OutputTypeRows = "ROWS";
+
+    public const string OutputTypeScalar = "SCALAR";
+
+    // ---------------------------------------------------- תקופת / טווח החישוב
+
+    public const string DateRangeDashboard = "DASHBOARD";
+
+    public const string DateRangeDashboardLabel = "לפי מסנן הלוח";
+
+    public const string DateRangeLegacyBoardFilter = "BOARD_FILTER";
 
     public const string DateRangeLast7Days = "LAST_7_DAYS";
 
@@ -25,39 +38,63 @@ public static class MetricConstants
 
     public const string DateRangeLast90Days = "LAST_90_DAYS";
 
-    // הערכים הישנים נשמרים לתאימות לאחור — נתונים קיימים בטבלה עדיין משתמשים בהם
     public const string DateRangeCurrentMonth = "MONTH";
     public const string DateRangeQuarter = "QUARTER";
     public const string DateRangeYear = "YEAR";
 
-  
+
     public static readonly string[] DateRanges =
-        [DateRangeBoardFilter, DateRangeLast7Days, DateRangeLast30Days, DateRangeLast90Days];
+        [DateRangeDashboard, DateRangeLast7Days, DateRangeLast30Days, DateRangeLast90Days];
 
-    /// <summary>
-    /// כל הערכים החוקיים בעמודה — כולל הישנים, כדי שנתונים קיימים יישארו תקינים.
-    /// האימות משתמש בזה; הטופס מציג רק את <see cref="DateRanges"/>.
-    /// מספרי הימים (7 / 30 / 90) נשמרים כמחרוזת — הם מגיעים מ-CTRL_CalculationDays.Value.
-    /// </summary>
     public static readonly string[] AllowedDateRanges =
-        [.. DateRanges, DateRangeCurrentMonth, DateRangeQuarter, DateRangeYear, "7", "30", "90"];
+    [
+        .. DateRanges,
+        DateRangeLegacyBoardFilter,
+        DateRangeCurrentMonth,
+        DateRangeQuarter,
+        DateRangeYear,
+        "7",
+        "30",
+        "90"
+    ];
 
-    public const int DateRangeNameMaxLength = 100;
+    public static bool IsPeriodDaysValue(string? value) =>
+        int.TryParse((value ?? string.Empty).Trim(), out var days) && days > 0;
 
-    /// <summary>
-    /// האם הערך הוא ה-Name של תקופה (כמו "30 ימים") ולא אחד הערכים הקבועים.
-    /// רשימת התקופות יושבת ב-CTRL_CalculationDays, ולכן ה-Name נבדק מולה
-    /// בנפרד (ראה MetricCatalogCheck.ResolveDateRangeAsync).
-    /// </summary>
-    public static bool IsStoredDateRange(string? value) =>
-        !string.IsNullOrWhiteSpace(value)
-        && value.Length <= DateRangeNameMaxLength
-        && !string.Equals(value, DateRangeBoardFilter, StringComparison.Ordinal);
+    public const int DateRangeNameMaxLength = 20;
 
-    /// <summary>
-    /// הערך שנכתב ב-CTRL_Metrics.CreatedBy כל עוד לא הוגדר מנגנון התחברות.
-    /// עם בניית ניהול המשתמשים — מחליפים במקום אחד (ראו CreateMetricCommandHandler).
-    /// </summary>
+    public static bool IsDashboard(string? value) =>
+        string.Equals(value, DateRangeDashboard, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value, DateRangeLegacyBoardFilter, StringComparison.OrdinalIgnoreCase);
+
+    public static bool TryGetPeriodDays(string? value, out int days)
+    {
+        days = 0;
+        var trimmed = (value ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        if (int.TryParse(trimmed, out var parsed) && parsed > 0)
+        {
+            days = parsed;
+            return true;
+        }
+
+        days = trimmed.ToUpperInvariant() switch
+        {
+            DateRangeLast7Days => 7,
+            DateRangeLast30Days => 30,
+            DateRangeLast90Days => 90,
+            _ => 0
+        };
+
+        return days > 0;
+    }
+
+    // ------------------------------------------------------------------ כללי
+
     public const string FallbackUserName = "USER";
 
     public const int MetricNameMaxLength = 80;

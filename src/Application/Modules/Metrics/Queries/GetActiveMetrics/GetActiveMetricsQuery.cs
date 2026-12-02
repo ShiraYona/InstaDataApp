@@ -1,5 +1,6 @@
 using InstaDataApp.Application.Common.Interfaces;
 using InstaDataApp.Application.Common.Models;
+using InstaDataApp.Application.Modules.DataDefinitions;
 using InstaDataApp.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             query = query.Where(m => visibleMetricIds.Contains(m.MetricID));
 
         var metrics = await query.ToListAsync(ct);
+
         if (userOrder is not null)
         {
             metrics = metrics
@@ -56,15 +58,45 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var sources = await context.CtrlDataSources.AsNoTracking()
             .ToDictionaryAsync(s => s.SourceID, ct);
 
-        Dictionary<int, List<MetricGroupDto>> groupsByMetric;
-        try
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var fromDate = request.FromDate;
+        var toDate = request.ToDate;
+
+        // אין טווח = ריענון → כל כרטיס לפי ברירת המחדל שלו
+        var isRefresh = fromDate is null && toDate is null;
+
+        var rangeByMetric = new Dictionary<int, (DateOnly? From, DateOnly To)>();
+        foreach (var metric in metrics)
         {
-            groupsByMetric = await LoadGroupsAsync(request.MetricName, request.FromDate, request.ToDate, ct);
+            var range = isRefresh
+                ? ResolveMetricDefaultRange(metric.DateRangeType, today)
+                : ResolveMetricRange(metric.DateRangeType, fromDate, toDate ?? today, today);
+            rangeByMetric[metric.MetricID] = range;
         }
-        catch (Exception ex)
+
+        var groupsByMetric = new Dictionary<int, List<MetricGroupDto>>();
+        var uniqueRanges = rangeByMetric.Values.Distinct().ToList();
+
+        foreach (var range in uniqueRanges)
         {
-            logger.LogWarning(ex, "טעינת הקבוצות נכשלה");
-            groupsByMetric = new();
+            try
+            {
+                var metricIdsInRange = rangeByMetric
+                    .Where(kv => kv.Value == range)
+                    .Select(kv => kv.Key)
+                    .ToHashSet();
+
+                var loaded = await LoadGroupsAsync(request.MetricName, range.From, range.To, ct);
+                foreach (var kv in loaded)
+                {
+                    if (metricIdsInRange.Contains(kv.Key))
+                        groupsByMetric[kv.Key] = kv.Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "טעינת הקבוצות נכשלה עבור טווח {From}–{To}", range.From, range.To);
+            }
         }
 
         var cards = new List<MetricCardDto>(metrics.Count);
@@ -73,8 +105,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
         foreach (var metric in metrics)
         {
-            if (metric.SourceID is not int sourceId
-                || !sources.TryGetValue(sourceId, out var source))
+            if (!sources.TryGetValue(metric.SourceID, out var source))
             {
                 cards.Add(new MetricCardDto
                 {
@@ -124,11 +155,67 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         return cards;
     }
 
+
+    private static (DateOnly? From, DateOnly To) ResolveMetricRange(
+        string? dateRangeType, DateOnly? dashboardFrom, DateOnly dashboardTo, DateOnly today)
+    {
+        // NULL / ריק / DASHBOARD / BOARD_FILTER → טווח הלוח (סעיף 6.2.4.4)
+        if (string.IsNullOrWhiteSpace(dateRangeType) || MetricConstants.IsDashboard(dateRangeType))
+        {
+            return (dashboardFrom ?? today.AddDays(-29), dashboardTo);
+        }
+
+        if (MetricConstants.TryGetPeriodDays(dateRangeType, out var days))
+        {
+            return (today.AddDays(-(days - 1)), today);
+        }
+
+        var upper = dateRangeType.Trim().ToUpperInvariant();
+        switch (upper)
+        {
+            case MetricConstants.DateRangeCurrentMonth:
+                return (new DateOnly(today.Year, today.Month, 1), today);
+            case MetricConstants.DateRangeQuarter:
+                var quarterStartMonth = ((today.Month - 1) / 3) * 3 + 1;
+                return (new DateOnly(today.Year, quarterStartMonth, 1), today);
+            case MetricConstants.DateRangeYear:
+                return (new DateOnly(today.Year, 1, 1), today);
+            default:
+                return (dashboardFrom ?? today.AddDays(-29), dashboardTo); // ערך לא מוכר — כמו לוח
+        }
+    }
+
+private static (DateOnly? From, DateOnly To) ResolveMetricDefaultRange(
+    string? dateRangeType, DateOnly today)
+{
+    if (string.IsNullOrWhiteSpace(dateRangeType) || MetricConstants.IsDashboard(dateRangeType))
+        return (today.AddDays(-29), today);
+
+    if (MetricConstants.TryGetPeriodDays(dateRangeType, out var days))
+        return (today.AddDays(-(days - 1)), today);
+
+    var upper = dateRangeType.Trim().ToUpperInvariant();
+    switch (upper)
+    {
+        case MetricConstants.DateRangeCurrentMonth:
+            return (new DateOnly(today.Year, today.Month, 1), today);
+        case MetricConstants.DateRangeQuarter:
+            var q = ((today.Month - 1) / 3) * 3 + 1;
+            return (new DateOnly(today.Year, q, 1), today);
+        case MetricConstants.DateRangeYear:
+            return (new DateOnly(today.Year, 1, 1), today);
+        default:
+            return (today.AddDays(-29), today);
+    }
+}
+
     private static bool IsCount(CtrlCalculationType? calc) =>
         string.Equals((calc?.Value ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase)
         || string.Equals((calc?.SignType ?? "").Trim(), "COUNT", StringComparison.OrdinalIgnoreCase);
+
     private static string FormatValue(decimal value, CtrlCalculationType? calc) =>
         value.ToString(IsCount(calc) ? "N0" : "0.##", CultureInfo.GetCultureInfo("he-IL"));
+
     private async Task<Dictionary<int, List<MetricGroupDto>>> LoadGroupsAsync(
         string? metricName, DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
     {

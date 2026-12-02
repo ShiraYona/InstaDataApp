@@ -10,7 +10,14 @@ import { MetricCard } from '../shared/models/controlPanel/MetricCard';
 @Component({
   selector: 'app-control-panel',
   standalone: true,
-  imports: [Button, RouterModule, DetailedDialogueComponent, ControlPanelCubeComponent, ControlPanelFiltersComponent, AddingNewDataEntryComponent],
+  imports: [
+    Button,
+    RouterModule,
+    DetailedDialogueComponent,
+    ControlPanelCubeComponent,
+    ControlPanelFiltersComponent,
+    AddingNewDataEntryComponent
+  ],
   templateUrl: './control-panel.component.html',
   styleUrl: './control-panel.component.scss'
 })
@@ -49,7 +56,7 @@ export class ControlPanelComponent {
     if (period == null || period < 0) return { from: null, to: null };
     const to = new Date();
     const from = new Date();
-    from.setDate(from.getDate() - period);
+    from.setDate(from.getDate() - period - 1);
     return { from: ControlPanelComponent.toIso(from), to: ControlPanelComponent.toIso(to) };
   }
 
@@ -82,7 +89,14 @@ export class ControlPanelComponent {
     this.refreshToken.update(value => value + 1);
   }
 
-  onNewDataSaved(): void {
+  /** פתיחת דיאלוג יצירת נתון חדש */
+  openNewDataDialog(): void {
+    this.newDataVisible.set(true);
+  }
+
+  /** אחרי שמירה מוצלחת — סגירת הדיאלוג ורענון הקובייה */
+  onDataSaved(_id: number): void {
+    this.newDataVisible.set(false);
     this.refreshToken.update(value => value + 1);
   }
 }

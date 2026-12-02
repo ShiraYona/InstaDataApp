@@ -13,52 +13,67 @@ public class MetricDraftDto
 
     public int SourceId { get; set; }
 
-    /// <summary>מזהה סוג החישוב מ-CTRL_CalculationTypes — נשמר ב-CTRL_Metrics.CalculationTypeID</summary>
     public int CalculationTypeId { get; set; }
 
-    /// <summary>חובה ל-SUM — אחרת null</summary>
     public int? SumFieldId { get; set; }
 
-    /// <summary>null או "none" משמעו ללא קיבוץ</summary>
     public int? GroupFieldId { get; set; }
 
-    /// <summary>MONTH / QUARTER / YEAR</summary>
-    public string DateRangeType { get; set; } = MetricConstants.DateRangeBoardFilter;
+    public string? DateRangeType { get; set; } = MetricConstants.DateRangeDashboard;
+
+    public int? DateFromFieldId { get; set; }
+
+    public int? DateToFieldId { get; set; }
 
     public string? IconCode { get; set; }
 
-    /// <summary>שדות הפירוט לפי סדר התצוגה</summary>
     public List<int> DetailFieldIds { get; set; } = new();
 
-    /// <summary>האם להציג את הנתון במערכת הניהול והבקרה — נשמר ב-CTRL_Metrics.IsActive</summary>
     public bool DisplayInDashboard { get; set; } = true;
+
+    public string? FiltersJson { get; set; }
 }
 
-// ----------------------------------------------------------------- מוצא
 
-/// <summary>אפשרות ברשימה נפתחת</summary>
 public class LookupOptionDto
 {
     public string Value { get; init; } = string.Empty;
 
     public string Label { get; init; } = string.Empty;
 
-    /// <summary>קוד אייקון לתצוגה (PrimeIcons) — ריק כשאין אייקון</summary>
     public string? Icon { get; init; }
+    public bool IsSum { get; init; }
+
+    public string? Code { get; init; }
+
+    public bool RequiresSumField { get; init; }
 }
 
-/// <summary>שדה של מקור נתונים — כפי שמוצג בטופס</summary>
 public class DataSourceFieldDto
 {
     public int FieldId { get; init; }
 
     public string Label { get; init; } = string.Empty;
 
+    /// <summary>שם השדה הטכני (sysname) — המפתח בתוצאות המקור</summary>
+    public string FieldName { get; init; } = string.Empty;
+
     public string DataType { get; init; } = string.Empty;
 
     public bool IsSummable { get; init; }
 
     public bool IsGroupable { get; init; }
+
+    public bool IsFilterable { get; init; }
+
+    /// <summary>TEXT / NUMBER / DATE / LIST — קובע את רכיב הקלט של המסנן</summary>
+    public string? FilterInputType { get; init; }
+
+    /// <summary>CATALOG / FIXED — מהיכן מגיעים ערכי המסנן</summary>
+    public string? ValueSource { get; init; }
+
+    /// <summary>האם השדה יכול להיות ריק — IS_NULL / IS_NOT_NULL מוצעים רק לו</summary>
+    public bool? IsNullable { get; init; }
 }
 
 /// <summary>מקור נתונים יחד עם השדות שלו — התשובה ל-<c>sources/{id}</c></summary>
@@ -68,7 +83,19 @@ public class DataSourceDto
 
     public string Label { get; init; } = string.Empty;
 
+    /// <summary>TABLE / PROCEDURE — מוצג בתווית "סוג מקור"</summary>
+    public string SourceType { get; init; } = string.Empty;
+
+    /// <summary>ROWS / SCALAR — מקור של שורה אחת מציג חישוב ישיר, בלי קיבוץ וסינון</summary>
+    public string OutputType { get; init; } = string.Empty;
+
     public int? DateFieldId { get; init; }
+
+    /// <summary>
+    /// לפרוצדורה — האם הוגדרו בקטלוג פרמטרי תאריך התחלה וסיום.
+    /// הערכים עצמם אינם מוצגים ואינם נדרשים מהמשתמש: הטווח נגזר מתקופת החישוב.
+    /// </summary>
+    public bool HasDateParameters { get; init; }
 
     public List<DataSourceFieldDto> Fields { get; init; } = new();
 }

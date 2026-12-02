@@ -76,6 +76,9 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
     this.load(key);
   }
 
+  /** האם כבר נשלחה הבקשה הראשונה — מונע בקשה כפולה מ-ngOnChanges כפול */
+  private hasLoadedOnce = false;
+
   readonly closed = output<void>();
 
   readonly detail = signal<MetricDetail | null>(null);
@@ -137,9 +140,9 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   });
  readonly groupName = computed(() => {
   const d = this.detail();
-  if (d?.groupFieldName) return d.groupFieldLabel || d.groupFieldName;
-  if (!d && this.card?.groupField) return this.card.groupFieldLabel || this.card.groupField;
-  return '';
+  const names = [d?.groupFieldName, d?.valueFieldName]
+    .filter((n): n is string => !!n && n.trim() !== '');
+  return new Set(names.map(n => n.toLowerCase()));
 });
 
  readonly hasGrouping = computed(() => this.groupName() !== '');
@@ -152,6 +155,18 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
     const d = this.detail();
     const calc = (d?.calcType ?? d?.signType ?? '').trim().toUpperCase();
     return calc === 'COUNT';
+  });
+    /** אין נתונים להצגה — רק אחרי שהתקבלה תשובה מהשרת */
+  readonly noData = computed(() => {
+    const d = this.detail();
+    if (this.loading()) return false;
+    if (!this.hasLoadedOnce) return false;        // ← חדש: לא לפני שהתשובה התקבלה
+    if (!d) return false;                          // ← חדש: אין תשובה = אין "ריק"
+    if ((d.records?.length ?? 0) > 0) return false;
+    if ((d.totalRecords ?? 0) > 0) return false;
+    const hasGroups = this.systems().some(g => (g.records ?? 0) > 0);
+    if (hasGroups) return false;
+    return true;
   });
 
 readonly summary = computed(() => {

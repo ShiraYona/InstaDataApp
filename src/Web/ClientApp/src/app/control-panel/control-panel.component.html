@@ -14,7 +14,7 @@
       <span class="headlineBtn__icon" aria-hidden="true">⚙</span>
       <span>התאמת תצוגה</span>
     </p-button>
-    <p-button styleClass="headlineBtnPrimary" (onClick)="openNewData()">
+    <p-button styleClass="headlineBtnPrimary" (onClick)="openNewDataDialog()">
       <span class="headlineBtn__icon" aria-hidden="true">+</span>
       <span>נתון חדש</span>
     </p-button>
@@ -44,9 +44,11 @@
   #cube
   [columns]="cardsPerRow() ?? 4"
   [period]="period() ?? 30"
-  [fromDate]="dateRange().from"
-  [toDate]="dateRange().to"
   [searchMetricName]="searchMetricName()"
-  [refreshToken]="refreshToken()"
+  [refreshToken]="refreshToken()" 
   (detail)="openDetail($event)">
 </app-control-panel-cube>
+
+<app-adding-new-data-entry
+  [(visible)]="newDataVisible"
+  (saved)="onDataSaved($event)" />
