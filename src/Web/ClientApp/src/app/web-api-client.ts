@@ -2504,7 +2504,7 @@ export class UserDisplaySettingsClient {
 export class MetricListItemDto implements IMetricListItemDto {
     metricId?: number;
     metricName?: string;
-    sourceId?: number;
+    sourceId?: number | undefined;
     calculationTypeId?: number;
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;
@@ -2589,7 +2589,7 @@ export class MetricListItemDto implements IMetricListItemDto {
 export interface IMetricListItemDto {
     metricId?: number;
     metricName?: string;
-    sourceId?: number;
+    sourceId?: number | undefined;
     calculationTypeId?: number;
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;

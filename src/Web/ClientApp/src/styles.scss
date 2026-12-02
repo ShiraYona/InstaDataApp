@@ -787,6 +787,8 @@ p-button.actionButton {
   border: solid #fff;
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
+}
+
 /* ---------- פאנל הבחירה (p-select / p-multiSelect) בדיאלוג "נתון חדש" ----------
    הפאנל מרונדר *בתוך* ה-p-select (בלי appendTo), ולכן הוא יושב בתוך הדיאלוג
    ומיקומו נקבע במיקום יחסי (relativePosition) — הוא לא יכול לצאת מגבולותיו. */

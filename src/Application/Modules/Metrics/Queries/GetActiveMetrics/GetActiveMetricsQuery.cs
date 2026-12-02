@@ -122,7 +122,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
         foreach (var metric in metrics)
         {
-            if (!sources.TryGetValue(metric.SourceID, out var source))
+            if (metric.SourceID is not { } sourceId || !sources.TryGetValue(sourceId, out var source))
             {
                 cards.Add(new MetricCardDto
                 {
@@ -292,7 +292,8 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
     {
         var explicitMetrics = metrics
             .Where(m => DateRangeResolver.IsExplicitRange(m.DateRangeType))
-            .Where(m => sources.TryGetValue(m.SourceID, out var s)
+            .Where(m => m.SourceID is { } sourceId
+                        && sources.TryGetValue(sourceId, out var s)
                         && string.Equals(s.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
@@ -307,13 +308,15 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             .Select(m => new
             {
                 m.SourceID,
-                FieldId = m.DateFieldID ?? (sources.TryGetValue(m.SourceID, out var s) ? s.DateFieldID : null)
+                FieldId = m.DateFieldID ?? (m.SourceID is { } sourceId && sources.TryGetValue(sourceId, out var s)
+                    ? s.DateFieldID
+                    : null)
             })
             .Where(x => x.FieldId != null)
             .Distinct()
             .ToList();
 
-        var sourceIds = explicitMetrics.Select(m => m.SourceID).Distinct().ToList();
+        var sourceIds = explicitMetrics.Select(m => m.SourceID!.Value).Distinct().ToList();
         var fieldIds = wanted.Select(x => x.FieldId!.Value).Distinct().ToList();
         var dateFields = await context.CtrlDataSourceFields.AsNoTracking()
             .Where(f => sourceIds.Contains(f.SourceID) && fieldIds.Contains(f.FieldID))
@@ -322,13 +325,15 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
         // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
         string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
-            f.SourceID == metric.SourceID
+            f.SourceID == metric.SourceID!.Value
             && f.FieldID == (metric.DateFieldID
-                ?? (sources.TryGetValue(metric.SourceID, out var s) ? s.DateFieldID : null)))?.FieldName;
+                ?? (metric.SourceID is { } sourceId && sources.TryGetValue(sourceId, out var s)
+                    ? s.DateFieldID
+                    : null)))?.FieldName;
 
         foreach (var metric in explicitMetrics)
         {
-            var source = sources[metric.SourceID];
+            var source = sources[metric.SourceID!.Value];
             var fieldName = FieldNameFor(metric);
 
             try

@@ -145,7 +145,7 @@ export class DetailedDialogueComponent implements OnInit, OnChanges {
   return new Set(names.map(n => n.toLowerCase()));
 });
 
- readonly hasGrouping = computed(() => this.groupName() !== '');
+ readonly hasGrouping = computed(() => this.groupName().size > 0);
   readonly columns = computed(() =>
     (this.detail()?.columns ?? []).map(c => ({ key: c.fieldName, label: c.label, dataType: c.dataType }))
   );
