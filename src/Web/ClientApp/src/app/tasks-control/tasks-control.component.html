@@ -17,25 +17,23 @@
         [ngModel]="role()"
         (ngModelChange)="setRole($event)"
         [options]="roleSelectOptions()"
+        optionLabel="label"
         optionValue="value"
-                        optionLabel="label"
-                optionValue="value"
-                fluid>
-        <ng-template let-item pTemplate="selectedItem">
-          <span class="selectlike-text">{{ item?.label }}</span>
-        </ng-template>
+        fluid>
         <ng-template let-item pTemplate="item">
-          <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+          <span class="dd-label">{{ item.label }}</span>
+        </ng-template>
+        <ng-template let-item pTemplate="selectedItem">
+          <span class="dd-label">{{ item.label }}</span>
         </ng-template>
       </p-select>
-
       <button class="btn light" type="button" (click)="resetDemo()">איפוס נתונים</button>
       <button class="btn" type="button" (click)="openCreate()">＋ משימה חדשה</button>
     </div>
   </div>
 
-        <div class="filter filter--cards" class="periodline">
-        <label class="filter__label" for="filterCardsPerRow">תקופת מדדי ההשלמה</label>
+        <div class="filter filter--cards">
+        <label class="filter__label" for="period">תקופת מדדי ההשלמה</label>
     <p-select
       overlayStyleClass="tasks-dd-overlay"
       (onShow)="sizePanelOverlay()"
@@ -43,23 +41,31 @@
       class="period"
       panelStyleClass="tasks-dd"
       ariaLabel="תקופת מדדי ההשלמה"
+      placeholder="כל המשימות"
       [ngModel]="period()"
-      (ngModelChange)="period.set($event); loaded.set(20)"
-      [options]="periodSelectOptions()"
+      (ngModelChange)="onPeriodChange($event)"
+      [options]="periodOptions"
+      optionLabel="label"
       optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-      <ng-template let-item pTemplate="selectedItem">
-        <span class="selectlike-text">{{ item?.label }}</span>
-      </ng-template>
+      fluid>
       <ng-template let-item pTemplate="item">
+        <span class="dd-label">{{ item.label }}</span>
+      </ng-template>
+      <ng-template let-item pTemplate="selectedItem">
         <span class="dd-label">{{ item.label }}</span>
       </ng-template>
     </p-select>
   </div>
 
-  <div class="kpis">
+  <div
+    class="metrics-error"
+    role="alert"
+    *ngIf="metricsError() && !metricsLoading()">
+    <span>שגיאה בטעינת מדדי הסיכום. רשימת המשימות מוצגת כרגיל.</span>
+    <button class="btn light sm" type="button" (click)="retryMetrics()">ניסיון חוזר</button>
+  </div>
+
+  <div class="kpis" [class.stale]="metricsError()">
     <button
       type="button"
       class="kpi"
@@ -110,192 +116,281 @@
       </div>
 
     <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">סטטוס</label>
-        <p-select
+        <label class="filter__label" for="filterStatus">סטטוס</label>
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
+          inputId="filterStatus"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי סטטוס"
-          [ngModel]="filters().status"
+          [ngModel]="selected().status"
           (ngModelChange)="onMultiOptionChange('status', $event)"
           [options]="statusSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().status, statusLabels) }}</span>
           </ng-template>
           <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().status)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'status', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().status, filterOptionValues('status'))"
+                aria-hidden="true"></span>
+            </span>
           </ng-template>
-        </p-select>
-      </div>
-     
-      <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">עדיפות</label>
-        <p-select
-          overlayStyleClass="tasks-dd-overlay"
-          (onShow)="sizePanelOverlay()"
-          panelStyleClass="tasks-dd"
-          placeholder="הכל"
-          ariaLabel="סינון לפי עדיפות"
-          [ngModel]="filters().priority"
-          (ngModelChange)="onMultiOptionChange('priority', $event)"
-          [options]="prioritySelectOptions()"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
-            <span class="selectlike-text">{{ filterSummary(filters().priority, priorityLabels) }}</span>
-          </ng-template>
-          <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().priority)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
-          </ng-template>
-        </p-select>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">צוות מטפל</label>
-        <p-select
+        <label class="filter__label" for="filterPriority">עדיפות</label>
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
+          inputId="filterPriority"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
-          [ngModel]="filters().team"
-          (ngModelChange)="setFilter('team', $event)"
-          [options]="teamSelectOptions()"
+          ariaLabel="סינון לפי עדיפות"
+          [ngModel]="selected().priority"
+          (ngModelChange)="onMultiOptionChange('priority', $event)"
+          [options]="prioritySelectOptions()"
           optionValue="value"
-          ariaLabel="צוות מטפל"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
-            <span class="selectlike-text">{{ singleLabel(filters().team, teamSelectOptions()) }}</span>
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
+            <span class="selectlike-text">{{ filterSummary(filters().priority, priorityLabels) }}</span>
           </ng-template>
           <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isSingleChecked(item, filters().team)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'priority', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().priority, filterOptionValues('priority'))"
+                aria-hidden="true"></span>
+            </span>
           </ng-template>
-        </p-select>
+
+        </p-multiselect>
+      </div>
+
+      <div class="filter filter--cards">
+        <label class="filter__label" for="filterTeam">צוות מטפל</label>
+        <p-multiselect
+          overlayStyleClass="tasks-dd-overlay"
+          (onShow)="sizePanelOverlay()"
+          inputId="filterTeam"
+          panelStyleClass="tasks-dd"
+          placeholder="הכל"
+          [ngModel]="selected().team"
+          (ngModelChange)="onMultiOptionChange('team', $event)"
+          [options]="teamSelectOptions()"
+          optionValue="value"
+          optionLabel="label"
+          ariaLabel="צוות מטפל"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
+            <span class="selectlike-text">{{ multiLabel(filters().team, teamSelectOptions()) }}</span>
+          </ng-template>
+          <ng-template let-item pTemplate="item">
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'team', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().team, filterOptionValues('team'))"
+                aria-hidden="true"></span>
+            </span>
+          </ng-template>
+
+        </p-multiselect>
       </div>
     </div>
 
     <div class="filters second">
       <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">עובד אחראי</label>
-        <p-select
+        <label class="filter__label" for="filterWorker">עובד אחראי</label>
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
+          inputId="filterWorker"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
-          [ngModel]="filters().worker"
-          (ngModelChange)="setFilter('worker', $event)"
+          [ngModel]="selected().worker"
+          (ngModelChange)="onMultiOptionChange('worker', $event)"
           [options]="workerSelectOptions()"
           optionValue="value"
+          optionLabel="label"
           ariaLabel="עובד אחראי"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
-            <span class="selectlike-text">{{ singleLabel(filters().worker, workerSelectOptions()) }}</span>
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
+            <span class="selectlike-text">{{ multiLabel(filters().worker, workerSelectOptions()) }}</span>
           </ng-template>
           <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isSingleChecked(item, filters().worker)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'worker', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().worker, filterOptionValues('worker'))"
+                aria-hidden="true"></span>
+            </span>
           </ng-template>
-        </p-select>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">מקור המשימה</label>
-        <p-select
+        <label class="filter__label" for="filterSource">מקור המשימה</label>
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
+          inputId="filterSource"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי מקור"
-          [ngModel]="filters().source"
+          [ngModel]="selected().source"
           (ngModelChange)="onMultiOptionChange('source', $event)"
           [options]="sourceSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().source, sourceLabels) }}</span>
           </ng-template>
           <ng-template let-item pTemplate="item">
-            <!-- "הכל" נבחר כאשר אין בחירה; הסימון עצמו מחושב לפי filters() -->
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().source)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'source', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().source, filterOptionValues('source'))"
+                aria-hidden="true"></span>
+            </span>
           </ng-template>
-        </p-select>
+
+        </p-multiselect>
       </div>
 
       <div class="filter filter--cards">
-        <label class="filter__label" for="filterCardsPerRow">מצב טיפול</label>
-        <p-select
+        <label class="filter__label" for="filterState">מצב טיפול</label>
+        <p-multiselect
           overlayStyleClass="tasks-dd-overlay"
           (onShow)="sizePanelOverlay()"
+          inputId="filterState"
           panelStyleClass="tasks-dd"
           placeholder="הכל"
           ariaLabel="סינון לפי מצב טיפול"
-          [ngModel]="filters().state"
+          [ngModel]="selected().state"
           (ngModelChange)="onMultiOptionChange('state', $event)"
           [options]="stateSelectOptions()"
           optionValue="value"
-                optionLabel="label"
-                optionValue="value"
-                fluid>
-          <ng-template let-item pTemplate="selectedItem">
+          optionLabel="label"
+          [filter]="false"
+          [showToggleAll]="false"
+          [display]="'chip'"
+          fluid>
+          <ng-template let-values pTemplate="selectedItems">
             <span class="selectlike-text">{{ filterSummary(filters().state, stateLabels) }}</span>
           </ng-template>
           <ng-template let-item pTemplate="item">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="isOptionChecked(item, filters().state)"
-              [readonly]="true" />
-            <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ item.label }}</span>
+            <span
+              class="dd-pick"
+              (click)="onFilterOptionClick($event, 'state', item)">
+              <span class="dd-label" [class.dd-all]="isAllItem(item)">{{ optionLabel(item) }}</span>
+              <span
+                class="dd-tick"
+                [class.dd-tick--on]="!!isOptionChecked(item, selected().state, filterOptionValues('state'))"
+                aria-hidden="true"></span>
+            </span>
           </ng-template>
-        </p-select>
+        </p-multiselect>
       </div>
       <div class="field">
         <label>טווח תאריך יעד</label>
-        <div class="flex" style="gap: 4px">
-          <input
-            aria-label="מתאריך"
-            title="מתאריך"
-            type="date"
-            [ngModel]="filters().dueFrom"
-            (ngModelChange)="setFilter('dueFrom', $event)" />
-          <input
-            aria-label="עד תאריך"
-            title="עד תאריך"
-            type="date"
-            [ngModel]="filters().dueTo"
-            (ngModelChange)="setFilter('dueTo', $event)" />
+        <div class="datetools">
+          <p-datepicker
+            styleClass="due-date"
+            panelStyleClass="due-date-panel"
+            [ngModel]="dueFromDate()"
+            (ngModelChange)="onDateFilterChange('dueFrom', $event)"
+            [showIcon]="true"
+            iconDisplay="input"
+            dateFormat="dd.mm.yy"
+            [showClear]="false"
+            [showButtonBar]="true"
+            [readonlyInput]="true"
+            appendTo="body"
+            ariaLabel="מתאריך"
+            placeholder="מתאריך"
+            [maxDate]="dueFromMax()"
+            fluid />
+          <p-datepicker
+            styleClass="due-date"
+            panelStyleClass="due-date-panel"
+            [ngModel]="dueToDate()"
+            (ngModelChange)="onDateFilterChange('dueTo', $event)"
+            [showIcon]="true"
+            iconDisplay="input"
+            dateFormat="dd.mm.yy"
+            [showClear]="false"
+            [showButtonBar]="true"
+            [readonlyInput]="true"
+            appendTo="body"
+            ariaLabel="עד תאריך"
+            placeholder="עד תאריך"
+            [minDate]="dueToMin()"
+            fluid />
         </div>
       </div>
     </div>
+
+    <!-- סעיף 7.2.6 — המשימה נוצרה אך אינה מוצגת בסינון/בתצוגה הנוכחית -->
+    @if (createdOutsideList(); as created) {
+      <div class="created-notice" role="status">
+        <span class="created-notice__text">
+          המשימה #{{ created.TaskID }} ״{{ created.TaskTitle }}״ נוצרה, אך אינה מוצגת
+          ברשימה בעקבות הסינון או התצוגה הפעילים.
+        </span>
+        <span class="created-notice__actions">
+          <button class="btn light sm" type="button" (click)="resetFiltersToTask()">
+            הצג את המשימה
+          </button>
+          <button
+            class="created-notice__close"
+            type="button"
+            aria-label="סגירת ההודעה"
+            (click)="dismissCreatedNotice()">
+            ×
+          </button>
+        </span>
+      </div>
+    }
 
     <div class="tablewrap">
       <table>
@@ -308,18 +403,22 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let t of visibleTasks()">
+          <!-- סעיף 7.3.6 — לחיצה על השורה פותחת את מסך הפרטים -->
+          <tr
+            *ngFor="let t of visibleTasks()"
+            class="clickable-row"
+            tabindex="0"
+            role="button"
+            [attr.aria-label]="'פתיחת פרטי משימה ' + t.TaskID"
+            [class.row-focus]="focusTaskId() === t.TaskID"
+            (click)="onRowClick($event, t.TaskID)"
+            (keydown.enter)="onRowClick($event, t.TaskID)"
+            (keydown.space)="onRowClick($event, t.TaskID)">
             <td>#{{ t.TaskID }}</td>
             <td>
               <button class="link" type="button" (click)="openDetails(t.TaskID)">
                 {{ t.TaskTitle }}
               </button>
-              <span
-                *ngIf="t.IsNewForMe"
-                class="pill new"
-                title="נוצרה או עודכנה מאז הצפייה האחרונה שלך"
-                >חדש</span
-              >
             </td>
             <td>{{ sourceLabels[t.SourceType] }}</td>
             <td>{{ teamName(t.TeamID) }}</td>
@@ -355,7 +454,7 @@
 
           <tr *ngIf="!loading() && loadError()">
             <td colspan="10" class="empty">
-              שגיאה בטעינת המשימות מהשרת.
+              שגיאה בטעינת המשימות מהשרת. מדדי הסיכום מוצגים בנפרד לפי תוצאתם.
               <button class="btn light sm" type="button" (click)="retryLoad()">ניסיון חוזר</button>
             </td>
           </tr>
@@ -410,7 +509,10 @@
     </div>
 
     <div class="modalbody">
-      <form *ngIf="form() as f; else detailView" (ngSubmit)="saveTaskForm()">
+      <ng-container *ngIf="detailTask as t">
+        <!-- מצב עריכה בתוך מסך הפרטים עצמו (סעיף 7.4.4): הכותרת והלשוניות נשארות במקומן,
+             ורק אזור "פרטי משימה" מוחלף בטופס -->
+        <form *ngIf="editMode() && form() as f; else viewTabs" (ngSubmit)="saveTaskForm()">
         <div class="formgrid">
           <div class="field full">
             <label for="fTitle">נושא המשימה *</label>
@@ -533,13 +635,35 @@
           </div>
         </div>
 
-        <div
-          class="notice"
-          style="margin-top: 16px"
-          *ngIf="editingTask as t"
-          [hidden]="!t.SourceEntityID">
-          מקור המשימה: {{ t.SourceSystemCode }} · {{ t.SourceEntityType }} #{{ t.SourceEntityID }}
-          (לקריאה בלבד)
+        <!-- סעיף 7.2.3 — שדות המקור: קריאה-בלבד, אינם ניתנים לעריכה -->
+        <div class="source-block" style="margin-top: 16px" *ngIf="editSourceView() as src">
+          <div class="source-block__title">מקור המשימה (לקריאה בלבד)</div>
+          <dl class="source-block__grid">
+            <div class="source-block__item">
+              <dt>סוג מקור</dt>
+              <dd>{{ sourceTypeLabel(src.sourceType) }}</dd>
+            </div>
+            <div class="source-block__item">
+              <dt>מערכת מקור</dt>
+              <dd>{{ src.sourceSystemCode || '—' }}</dd>
+            </div>
+            <div class="source-block__item">
+              <dt>סוג ישות</dt>
+              <dd>{{ src.sourceEntityType || '—' }}</dd>
+            </div>
+            <div class="source-block__item">
+              <dt>מזהה ישות</dt>
+              <dd>{{ src.sourceEntityID || '—' }}</dd>
+            </div>
+            <div class="source-block__item">
+              <dt>קישור למקור</dt>
+              <dd>{{ src.sourceURL || '—' }}</dd>
+            </div>
+            <div class="source-block__item">
+              <dt>נתון מקושר</dt>
+              <dd>{{ metricLabel(src.metricID) || '—' }}</dd>
+            </div>
+          </dl>
         </div>
 
         <div class="modal-actions">
@@ -548,8 +672,7 @@
         </div>
       </form>
 
-      <ng-template #detailView>
-        <ng-container *ngIf="detailTask as t">
+        <ng-template #viewTabs>
           <div class="subnav">
             <button
               type="button"
@@ -573,22 +696,38 @@
                   >{{ detailDeadlineLabel(deadline(t)) }}</span
                 >
               </div>
-              <div class="flex">
+              <div class="flex detail-actions">
                 <button
                   class="btn light sm"
                   type="button"
-                  [disabled]="!isActive(t)"
+                  [disabled]="!canEdit(t)"
                   (click)="openEdit(t.TaskID)">
                   עריכה
                 </button>
-                <button
-                  *ngFor="let tr of detailTransitions(t)"
-                  type="button"
-                  class="btn sm"
-                  [class.light]="!tr.primary"
-                  [class.danger]="tr.primary"
-                  (click)="changeStatus(t.TaskID, tr.status)">
-                  {{ tr.label }}
+                <div class="status-menu-anchor">
+                  <button
+                    class="btn sm"
+                    type="button"
+                    [disabled]="!canChangeStatus(t)"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="statusMenuOpen()"
+                    (click)="toggleStatusMenu()">
+                    שינוי סטטוס
+                    <span class="caret" aria-hidden="true">▾</span>
+                  </button>
+                  <div class="status-menu" *ngIf="statusMenuOpen()" role="menu">
+                    <button
+                      *ngFor="let tr of detailTransitions(t)"
+                      type="button"
+                      role="menuitem"
+                      [class.danger]="tr.primary"
+                      (click)="pickStatus(t.TaskID, tr.status)">
+                      {{ tr.label }}
+                    </button>
+                  </div>
+                </div>
+                <button class="btn light sm" type="button" (click)="closeModal()">
+                  חזרה לרשימה
                 </button>
               </div>
             </div>
@@ -611,6 +750,16 @@
               </div>
               <div class="detailbox">
                 <small>מועד השלמה</small><strong>{{ dateText(t.CompletedDate) }}</strong>
+              </div>
+              <!-- סעיף 7.4.4 — שדות מועדים למערכת: לקריאה בלבד -->
+              <div class="detailbox">
+                <small>מועד ביטול</small><strong>{{ dateTimeTextOrDash(t.CancelledDate) }}</strong>
+              </div>
+              <div class="detailbox">
+                <small>מעדכן אחרון</small><strong>{{ userName(t.UpdatedBy) }}</strong>
+              </div>
+              <div class="detailbox">
+                <small>מועד עדכון</small><strong>{{ dateTimeTextOrDash(t.UpdatedDate) }}</strong>
               </div>
             </div>
 
@@ -644,38 +793,38 @@
 
           <ng-container *ngIf="detailTab() === 'comments'">
             <div class="detail-scroll">
-            <form (ngSubmit)="addComment(t)">
-              <div class="field">
-                <label for="newComment">הערת טיפול חדשה</label>
-                <textarea
-                  id="newComment"
-                  name="newComment"
-                  maxlength="2000"
-                  [ngModel]="commentsDraft()"
-                  (ngModelChange)="commentsDraft.set($event)"
-                  placeholder="תיעוד הפעולה שבוצעה או מידע להמשך טיפול"></textarea>
-              </div>
-              <div class="modal-actions">
-                <button class="btn sm" type="submit">הוסף הערה</button>
-              </div>
-            </form>
+              <form (ngSubmit)="addComment(t)">
+                <div class="field">
+                  <label for="newComment">הערת טיפול חדשה</label>
+                  <textarea
+                    id="newComment"
+                    name="newComment"
+                    maxlength="2000"
+                    [ngModel]="commentsDraft()"
+                    (ngModelChange)="commentsDraft.set($event)"
+                    placeholder="תיעוד הפעולה שבוצעה או מידע להמשך טיפול"></textarea>
+                </div>
+                <div class="modal-actions">
+                  <button class="btn sm" type="submit">הוסף הערה</button>
+                </div>
+              </form>
 
-            <div class="divider"></div>
+              <div class="divider"></div>
 
-            <ng-container *ngIf="detailComments(t).length; else noComments">
-              <div class="event" *ngFor="let c of detailComments(t)">
-                <b>{{ userName(c.CreatedBy) }} · {{ dateTimeText(c.CreatedDate) }}</b>
-                <div>{{ c.CommentText }}</div>
-              </div>
-            </ng-container>
-            <ng-template #noComments><p>לא נוספו הערות למשימה</p></ng-template>
+              <ng-container *ngIf="detailComments(t).length; else noComments">
+                <div class="event" *ngFor="let c of detailComments(t)">
+                  <b>{{ userName(c.CreatedBy) }} · {{ dateTimeText(c.CreatedDate) }}</b>
+                  <div>{{ c.CommentText }}</div>
+                </div>
+              </ng-container>
+              <ng-template #noComments><p>לא נוספו הערות למשימה</p></ng-template>
             </div>
           </ng-container>
 
           <ng-container *ngIf="detailTab() === 'history'">
             <div class="detail-scroll">
               <div class="timeline">
-                <div class="event" *ngFor="let h of detailHistoryRows(t)">
+                <div class="event" *ngFor="let h of detailHistory(t)">
                   <b>
                     {{ historyLabels[h.ActionType]
                     }}<ng-container *ngIf="h.FieldName">
@@ -690,12 +839,15 @@
               </div>
             </div>
           </ng-container>
+        </ng-template>
 
-          <div class="modal-actions">
-            <button class="btn light" type="button" (click)="closeModal()">חזרה לרשימה</button>
-          </div>
-        </ng-container>
-      </ng-template>
+        <!-- הקשר מצב עריכה: הטופס מחליף את אזור "פרטי משימה", והסגירה/כיבוי נשארים למעלה -->
+        <p class="muted edit-hint" *ngIf="editMode()">מצב עריכה — השינויים יישמרו בלחיצה על "שמירה"</p>
+      </ng-container>
     </div>
   </div>
 </div>
+
+@if (showCreateTask()) {
+  <app-create-task (created)="onTaskCreated($event)" (closed)="showCreateTask.set(false)" />
+}

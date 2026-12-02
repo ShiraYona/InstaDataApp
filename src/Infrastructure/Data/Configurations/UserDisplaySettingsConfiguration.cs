@@ -3,11 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace InstaDataApp.Infrastructure.Data.Configurations;
-
-/// <summary>
-/// מיפוי לטבלה הקיימת CTRL_UserDisplaySettings.
-/// PUT/POST לא יוצרים טבלה חדשה — ה-SchemaAlreadyExists נבדק ב-Migration.
-/// </summary>
 public class UserDisplaySettingsConfiguration : IEntityTypeConfiguration<UserDisplaySettings>
 {
     public void Configure(EntityTypeBuilder<UserDisplaySettings> builder)
@@ -27,12 +22,14 @@ public class UserDisplaySettingsConfiguration : IEntityTypeConfiguration<UserDis
         builder.Property(x => x.PeriodCalculation)
             .HasColumnName("PeriodCalculation");
 
+        builder.Property(x => x.LastTaskView)
+            .HasColumnName("LastTaskView")
+            .HasMaxLength(20)
+            .IsRequired(false);
+
         builder.Property(x => x.UpdatedDate)
             .HasColumnName("UpdatedDate")
             .HasColumnType("datetime2")
             .IsRequired();
-
-        // לא מגדירים CHECK Constraint בקוד — הוא קיים בטבלה.
-        // MetaState = No CHECK -> כדי שה-Migration לא תנסה להמציא אחד חדש.
     }
 }

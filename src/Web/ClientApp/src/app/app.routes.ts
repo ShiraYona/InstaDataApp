@@ -36,7 +36,12 @@ export const routes: Routes = [
       ),
     data: { crumb: 'ניהול תצוגה', title: 'פריסת כרטיסים' }
   },
-    {
+  {
+    path: 'tasks/:id',
+    loadComponent: () => import('./tasks-control/tasks-control.component').then(m => m.TasksControlComponent),
+    data: { crumb: 'משימות ובקרה', title: 'ניהול טיפול' }
+  },
+  {
     path: 'tasks',
     loadComponent: () => import('./tasks-control/tasks-control.component').then(m => m.TasksControlComponent),
     data: { crumb: 'משימות ובקרה', title: 'ניהול טיפול' }

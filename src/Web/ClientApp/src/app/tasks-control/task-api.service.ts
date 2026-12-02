@@ -1,8 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-
-/** תואם ל-TaskDto בשרת (GET api/Tasks) */
 export interface TaskDto {
   taskID: number;
   taskTitle: string;
@@ -25,11 +23,9 @@ export interface TaskDto {
   updatedBy: string | null;
   updatedDate: string | null;
   rowVersion: string;
-  /** נוצרה או עודכנה אחרי הצפייה האחרונה של המשתמש הנוכחי. */
   isNewForMe: boolean;
 }
 
-/** תואם ל-CommentDto */
 export interface TaskCommentDto {
   commentID: number;
   taskID: number;
@@ -38,7 +34,6 @@ export interface TaskCommentDto {
   createdDate: string;
 }
 
-/** תואם ל-HistoryDto */
 export interface TaskHistoryDto {
   historyID: number;
   taskID: number;
@@ -60,24 +55,27 @@ export interface LookupItemDto {
 export interface TaskLookupsDto {
   teams: LookupItemDto[];
   people: LookupItemDto[];
+  /** מזהה המשתמש המחובר — מגיע מהשרת, אינו קבוע בקוד הלקוח. */
+  currentUserId: string | null;
+  /** צוות המשתמש המחובר לפי מקור הנתונים הארגוני. */
+  currentUserTeamId: number | null;
 }
 
-/** שאילתת רשימת משימות — סינון, מיון ודפדוף בצד השרת. */
 export interface TaskQuery {
   search?: string | null;
   status?: string[] | null;
   priority?: string[] | null;
   sourceType?: string[] | null;
   state?: string[] | null;
-  teamID?: number | null;
-  assignedUserID?: string | null;
+  teamID?: number[] | null;
+  assignedUserID?: string[] | null;
+  /** בחירה מפורשת בעובד אחראי — מבטלת את שקיעת הזהות של "המשימות שלי" (סעיף 7.3.5). */
+  explicitAssignee?: boolean;
   dueFrom?: string | null;
   dueTo?: string | null;
   mineOnly?: boolean;
   overdueOnly?: boolean;
-  /** מדד סיכום שנבחר — OPEN / PROGRESS / LATE / HIGH. שכבה נוספת מעל הסינון. */
   metricFocus?: string | null;
-  /** "תקופת מדדי ההשלמה": LAST_7 / LAST_30 / LAST_90 / ALL — סינון בצד השרת. */
   completionScope?: string | null;
   sortKey?: string | null;
   sortDirection?: string | null;
@@ -85,7 +83,6 @@ export interface TaskQuery {
   take?: number | null;
 }
 
-/** מדדי "משימות ובקרה" — מחושבים בשרת. */
 export interface TaskMetricsDto {
   open: number;
   inProgress: number;
@@ -97,6 +94,10 @@ export interface TaskMetricsDto {
   total: number;
 }
 
+export interface TaskPositionDto {
+  position: number | null;
+}
+
 export interface UpdateTaskRequest {
   taskTitle: string;
   taskDescription: string;
@@ -104,7 +105,6 @@ export interface UpdateTaskRequest {
   assignedUserID: string | null;
   priority: string;
   dueDate: string;
-  /** base64 של timestamp ה-SQL — לבדיקת דריסה מקבילה. */
   rowVersion: string;
 }
 
@@ -115,7 +115,8 @@ export interface CreateTaskRequest {
   assignedUserID?: string | null;
   priority: string;
   dueDate: string;
-    sourceSystemCode?: string | null;
+  sourceType?: string | null;
+  sourceSystemCode?: string | null;
   sourceEntityType?: string | null;
   sourceEntityID?: string | null;
   sourceURL?: string | null;
@@ -125,31 +126,24 @@ export interface CreateTaskRequest {
 @Injectable({ providedIn: 'root' })
 export class TaskApiService {
   private readonly http = inject(HttpClient);
-
-  /**
-   * רשימת משימות מסוננת, ממוינת ומדפדפת בשרת.
-   * המערכים נשלחים כ-param חוזר (status=A&status=B) — לפי מוסכמת ASP.NET Core;
-   * ערכים ריקים/null מושמטים כדי לא לשלוח פרמטרים חסרי משמעות.
-   */
   getAll(query: TaskQuery = {}): Observable<TaskDto[]> {
     return this.http.get<TaskDto[]>('/api/Tasks', { params: toParams(query) });
   }
 
-  /** סך הרשומות שמתאימות לאותה שאילתה (בלי דפדוף) — עבור "מוצגות X מתוך Y". */
   count(query: TaskQuery = {}): Observable<number> {
     return this.http.get<number>('/api/Tasks/count', { params: toParams(query) });
   }
+  findPosition(taskId: number, query: TaskQuery = {}): Observable<TaskPositionDto> {
+    return this.http.get<TaskPositionDto>(`/api/Tasks/${taskId}/position`, {
+      params: toParams(query),
+    });
+  }
 
-  /** משימה בודדת לפי מזהה — לפתיחת פרטים ישירה (GET api/Tasks/{id}). */
   getById(taskId: number): Observable<TaskDto> {
     return this.http.get<TaskDto>(`/api/Tasks/${taskId}`);
   }
 
-  /**
-   * מדדים לתצוגה העליונה — לפי אותה קבוצת נתונים שהמשתמש רואה (ללא סינון הטבלה).
-   * completionScope — LAST_7 / LAST_30 / LAST_90 / ALL, כמו בטבלה, כדי שהמדדים
-   * ייחשבו על אותה קבוצת משימות שהושלמו.
-   */
+
   getMetrics(completionScope?: string | null): Observable<TaskMetricsDto> {
     const params: Record<string, string> = {};
     if (completionScope) params['completionScope'] = completionScope;
@@ -174,7 +168,6 @@ export class TaskApiService {
   changeStatus(taskId: number, status: string, rowVersion: string): Observable<TaskDto> {
     return this.http.put<TaskDto>(`/api/Tasks/${taskId}/status`, { status, rowVersion });
   }
-  /** סימון "צפיתי במשימה" — מעדכן את מועד הצפייה של המשתמש בשרת. */
   markViewed(taskId: number): Observable<void> {
     return this.http.post<void>(`/api/Tasks/${taskId}/view`, {});
   }
@@ -184,13 +177,14 @@ export class TaskApiService {
   create(body: CreateTaskRequest): Observable<TaskDto> {
     return this.http.post<TaskDto>('/api/Tasks', body);
   }
+  getLastTaskView(): Observable<{ view: string }> {
+    return this.http.get<{ view: string }>('/api/user-display-settings/last-task-view');
+  }
+  saveLastTaskView(view: string): Observable<void> {
+    return this.http.put<void>('/api/user-display-settings/last-task-view', { view });
+  }
 }
 
-/**
- * בניית query string מהשאילתה.
- * מערך → פרמטר חוזר לכל ערך; null/מחרוזת ריקה → מדולג;
- * false לא נשלח כלל (ברירת המחדל בשרת), וכמו-כן 0 ו-'' אינם נושאים מידע.
- */
 function toParams(query: TaskQuery): HttpParams {
   let params = new HttpParams();
 

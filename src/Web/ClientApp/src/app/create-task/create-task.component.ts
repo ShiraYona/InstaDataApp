@@ -1,0 +1,440 @@
+import { CommonModule } from '@angular/common';
+import { Component, computed, inject, input, NgZone, OnInit, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { MessageModule } from 'primeng/message';
+import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { ConfirmationService } from 'primeng/api';
+import { NotificationService } from '../shared/services/notification.service';
+import { LookupItemDto, TaskApiService, TaskDto } from '../tasks-control/task-api.service';
+import {
+  createSourceView,
+  metricLabel,
+  sourceTypeLabel,
+  TaskOrigin,
+} from '../tasks-control/task-source';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+export interface CreateTaskSource {
+  origin?: TaskOrigin;
+  sourceSystemCode?: string | null;
+  sourceEntityType?: string | null;
+  sourceEntityId?: string | null;
+  sourceURL?: string | null;
+  metricId?: number | null;
+}
+
+export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+export interface Team {
+  id: number;
+  name: string;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  team: number;
+}
+
+type FormKey = keyof FormModel;
+type FormErrors = Partial<Record<FormKey, string>>;
+
+interface FormModel {
+  title: string;
+  description: string;
+  team: string;
+  assigned: string;
+  priority: Priority;
+  due: string;
+}
+
+const PRIORITY_LABELS: Record<Priority, string> = {
+  LOW: 'נמוכה',
+  MEDIUM: 'בינונית',
+  HIGH: 'גבוהה',
+  URGENT: 'דחופה',
+};
+
+const MAX_TITLE = 150;
+const MAX_DESCRIPTION = 2000;
+function today(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const val = (k: string) => parts.find((p) => p.type === k)?.value ?? '';
+  return `${val('year')}-${val('month')}-${val('day')}`;
+}
+function datePlus(days: number): string {
+  const d = new Date(`${today()}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const EMPTY_CREATE_FORM = (): FormModel => ({
+  title: '',
+  description: '',
+  team: '1',
+  assigned: '',
+  priority: 'MEDIUM',
+  due: datePlus(3),
+});
+
+@Component({
+  selector: 'app-create-task',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink, MessageModule, ProgressSpinnerModule, ConfirmDialogModule],
+  providers: [ConfirmationService],
+  templateUrl: './create-task.component.html',
+  styleUrl: './create-task.component.scss',
+})
+export class CreateTaskComponent implements OnInit {
+  private readonly api = inject(TaskApiService);
+  private readonly notify = inject(NotificationService);
+  private readonly confirmationService = inject(ConfirmationService);
+  /** פרטי המקור של היצירה — null ביצירה ידנית (סעיף 7.2.4.1) */
+  readonly source = input<CreateTaskSource | null>(null);
+  readonly sourceView = computed(() => createSourceView(this.source() ?? {}));
+  /** סעיף 7.2.4.5 — פרטי המקור מוצגים רק כשהם הגיעו מהמערכת */
+  readonly hasSourceDetails = computed(() => {
+    const s = this.sourceView();
+    return !!(s.sourceSystemCode || s.sourceEntityType || s.sourceEntityID || s.metricID);
+  });
+
+  readonly sourceTypeLabel = sourceTypeLabel;
+  readonly metricLabel = metricLabel;
+  readonly created = output<TaskDto>();
+  readonly closed = output<void>();
+  readonly form = signal<FormModel | null>(null);
+  readonly formErrors = signal<FormErrors>({});
+  readonly working = signal(false);
+  readonly creating = signal(false);
+  private readonly formSnapshot = signal<string | null>(null);
+  private readonly teamsSignal = signal<Team[]>([]);
+  private readonly peopleSignal = signal<Person[]>([]);
+  readonly lookupsLoading = signal(false);
+
+  readonly priorityOptions = (Object.keys(PRIORITY_LABELS) as Priority[]).map((k) => ({
+    value: k,
+    label: PRIORITY_LABELS[k],
+  }));
+
+  get teams(): Team[] {
+    return this.teamsSignal();
+  }
+
+  ngOnInit(): void {
+    this.form.set(EMPTY_CREATE_FORM());
+    this.loadLookups();
+  }
+
+  private loadLookups(): void {
+    this.lookupsLoading.set(true);
+    this.api.getLookups().subscribe({
+      next: (l) => {
+        const teams: Team[] = l.teams.map((t: LookupItemDto) => ({
+          id: Number(t.value),
+          name: t.label,
+        }));
+        const people: Person[] = l.people.map((p: LookupItemDto) => ({
+          id: p.value,
+          name: p.label,
+          team: p.teamID ?? 0,
+        }));
+        this.teamsSignal.set(teams);
+        this.peopleSignal.set(people);
+        const current = this.form();
+        if (current && teams.length && !teams.some((t) => String(t.id) === current.team)) {
+          this.form.set({ ...current, team: String(teams[0].id) });
+        }
+        this.takeFormSnapshot();
+        this.lookupsLoading.set(false);
+      },
+      error: (err) => {
+        console.error('טעינת קטלוגים נכשלה', err);
+        this.takeFormSnapshot();
+        this.lookupsLoading.set(false);
+      },
+    });
+  }
+
+  /**
+   * האם השדה אושר (קיבל ערך) על ידי המשתמש.
+   * ברירת המחדל של הצוות והעדיפות אינה נחשבת "אושרה" — היא מוצגת בטקסט רגיל
+   * עד שהמשתמש בוחר בה במפורש (כולל בחירה חוזרת של אותה ברירת מחדל),
+   * כדי שיהיה ברור מה קבע המשתמש ומה נותר בברירת המחדל.
+   */
+  readonly touched = signal<ReadonlySet<keyof FormModel>>(new Set());
+
+  /**
+   * האם הגיע קלט חדש של המשתמש מאז פתיחת החלון.
+   * קלט (או ערך שנבחר ברשימה) נחשב שינוי גם אם הוא זהה לברירת המחדל —
+   * כל עוד לא הורץ Angular change detection מאז, כדי שפוקוס/לחיצה של
+   * הפתיחה עצמה לא ייספרו.
+   */
+  private readonly dirty = signal(false);
+
+  isFilled(key: keyof FormModel): boolean {
+    const f = this.form();
+    if (!f) return false;
+    const value = f[key];
+    return this.touched().has(key) && typeof value === 'string' && value.trim() !== '';
+  }
+
+  /**
+   * סימון שדה כאושר — נקרא כאשר המשתמש בוחר בו (גם אם הערך זהה לברירת המחדל).
+   * <select> אינו פולט change כשנבחרת אותה אפשרות שכבר מוצגת, ולכן "בחירה"
+   * מזוהה לפי פתיחת הרשימה (pointerdown/focus).                */
+  /** האם הרשימה נפתחה כבר (רק פעם אחת לכל פתיחה) */
+  private readonly selectOpened = new Set<keyof FormModel>();
+  /** האם ה-mousedown האחרון אירע ברשימה סגורה (פתיחתה הקודמת נרשמה או שהרשימה טרם נפתחה) */
+  private readonly selectPressedClosed = new Set<keyof FormModel>();
+
+  onSelectOpen(key: keyof FormModel): void {
+    if (this.selectOpened.has(key)) return;
+    this.selectOpened.add(key);
+    this.markTouched(key);
+  }
+
+  /** pointerdown על השדה: מבדיל בין לחיצה שפותחת את הרשימה ללחיצה שבוחרת אפשרות */
+  onSelectPointerDown(key: keyof FormModel): void {
+    if (this.selectOpened.has(key)) this.selectPressedClosed.delete(key);
+    else this.selectPressedClosed.add(key);
+    this.onSelectOpen(key);
+  }
+
+  onSelectClosed(key: keyof FormModel): void {
+    this.selectOpened.delete(key);
+  }
+
+  /** change של <select>: בוחרים אפשרות, ולכן זו בחירה מפורשת גם בערך זהה לברירת המחדל */
+  onSelectChange(key: keyof FormModel, value: string): void {
+    if (this.selectOpened.has(key) && !this.selectPressedClosed.has(key)) this.markDirty();
+    this.selectPressedClosed.delete(key);
+    this.onSelectClosed(key);
+    if (key === 'team') {
+      // לצוות יש לוגיקה ייעודית (איפוס העובד כשאינו שייך לצוות החדש)
+      this.onFormTeamChange(value);
+      return;
+    }
+    this.markTouched(key);
+    this.updateForm(key, value);
+  }
+
+  markTouched(key: keyof FormModel): void {
+    if (this.touched().has(key)) return;
+    this.markDirty();
+    this.touched.update((prev) => new Set([...prev, key]));
+  }
+
+  /**
+   * סימון שהמשתמש שינה משהו בטופס. קלט שמגיע לפני ה-change detection של
+   * פתיחת החלון (מיקוד אוטומטי, לחיצה על הרקע) מתעלמים ממנו.
+   */
+  private markDirty(): void {
+    if (!NgZone.isInAngularZone()) this.dirty.set(true);
+  }
+
+  workerOptionsForTeam(team: string): { value: string; label: string }[] {
+    return this.peopleSignal()
+      .filter((p) => p.team === +team)
+      .map((p) => ({ value: p.id, label: p.name }));
+  }
+
+  updateForm<K extends keyof FormModel>(key: K, value: FormModel[K]): void {
+    this.form.update((f) => (f ? { ...f, [key]: value } : f));
+    // בחירה מפורשת — גם כשהערך שווה לברירת המחדל — מסמנת את השדה כאושר
+    if (typeof value === 'string' && value.trim() !== '') this.markTouched(key);
+    const errors = this.formErrors();
+    if (errors[key]) {
+      this.formErrors.update((e) => {
+        const next = { ...e };
+        delete next[key];
+        return next;
+      });
+    }
+  }
+
+  onFormTeamChange(team: string | number): void {
+    const value = String(team);
+    const person = this.peopleSignal().find((p) => p.id === (this.form()?.assigned ?? ''));
+    const keepsAssigned = !!person && person.team === +value;
+    this.form.update((f) =>
+      f ? { ...f, team: value, assigned: keepsAssigned ? f.assigned : '' } : f,
+    );
+    // הצוות נבחר במפורש (גם אם זהה לברירת המחדל); העובד אופס לשיוך — לא "אושר"
+    if (value.trim() !== '') this.markTouched('team');
+    if (!keepsAssigned) this.touched.update((prev) => new Set([...prev].filter((k) => k !== 'assigned')));
+    this.formErrors.update((e) => {
+      const next = { ...e };
+      delete next.team;
+      delete next.assigned;
+      return next;
+    });
+  }
+  private takeFormSnapshot(): void {
+    const f = this.form();
+    this.formSnapshot.set(f ? JSON.stringify(f) : null);
+  }
+
+  private hasUnsavedChanges(): boolean {
+    // ערך שנבחר או הוקלד — גם אם הוא שווה לברירת המחדל — הוא שינוי של המשתמש
+    if (this.dirty()) return true;
+    const f = this.form();
+    if (!f) return false;
+    const baseline = this.formSnapshot();
+    if (baseline === null) {
+      this.takeFormSnapshot();
+      return false;
+    }
+    return JSON.stringify(f) !== baseline;
+  }
+
+  /**
+   * בדיקת כל שדות הטופס — אותה לוגיקה כמו בשרת (TasksController.Create),
+   * כדי שהמשתמש יראה מה לא תקין מתחת לשדה עצמו, בלי המתנה לתשובת השרת.
+   * @returns true אם כל השדות תקינים
+   */
+  private validateForm(f: FormModel): boolean {
+    const errors: FormErrors = {};
+    const title = f.title.trim();
+    const team = +f.team;
+    const assigned = f.assigned;
+    const due = f.due;
+
+    if (!title) {
+      errors.title = 'נושא המשימה הוא שדה חובה';
+    } else if (title.length > MAX_TITLE) {
+      errors.title = `נושא המשימה ארוך מדי (עד ${MAX_TITLE} תווים)`;
+    }
+
+    if (f.description.trim().length > MAX_DESCRIPTION) {
+      errors.description = `תיאור המשימה ארוך מדי (עד ${MAX_DESCRIPTION} תווים)`;
+    }
+
+    if (!f.team || Number.isNaN(team)) {
+      errors.team = 'יש לבחור צוות מטפל';
+    }
+
+    if (assigned) {
+      const person = this.peopleSignal().find((p) => p.id === assigned);
+      if (!person || person.team !== team) {
+        errors.assigned = 'העובד שנבחר אינו משויך לצוות שנבחר';
+      }
+    }
+
+    if (!f.priority) {
+      errors.priority = 'יש לבחור עדיפות';
+    }
+
+    if (!due) {
+      errors.due = 'תאריך יעד הוא שדה חובה';
+    } else if (due < today()) {
+      errors.due = 'תאריך יעד לא יכול להיות מוקדם מהיום';
+    }
+
+    this.formErrors.set(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  save(): void {
+    if (this.working()) return;
+    const f = this.form();
+    if (!f) return;
+
+    const title = f.title.trim();
+    const description = f.description.trim();
+
+    if (!this.validateForm(f)) return;
+
+    const src = this.sourceView();
+    const sys = src.sourceSystemCode;
+    const entityType = src.sourceEntityType;
+    const entityId = src.sourceEntityID;
+    const hasSource = !!(sys || entityType || entityId);
+    if (hasSource && !(sys && entityType && entityId)) {
+      this.notify.warn('קישור לרשומת מקור מחייב מערכת מקור, סוג ישות ומזהה ישות');
+      return;
+    }
+
+    // סעיף 7.2.4 — אינדיקציית טעינה וכפתור חסום כל עוד הבקשה בדרך.
+    // אין השהיה מלאכותית: הספינר נכבה עם תשובת השרת.
+    this.working.set(true);
+    this.creating.set(true);
+
+    this.api
+      .create({
+        taskTitle: title,
+        taskDescription: description || null,
+        teamID: +f.team,
+        assignedUserID: f.assigned || null,
+        priority: f.priority,
+        dueDate: f.due,
+        sourceType: src.sourceType,
+        ...(hasSource
+          ? {
+              sourceSystemCode: sys,
+              sourceEntityType: entityType,
+              sourceEntityID: entityId,
+            }
+          : {}),
+        sourceURL: src.sourceURL,
+        metricID: src.metricID,
+      })
+      .subscribe({
+        next: (created) => {
+          this.finishCreate(() => {
+            this.formSnapshot.set(null);
+            this.form.set(null);
+            this.notify.success('המשימה נוצרה בהצלחה');
+            this.created.emit(created);
+            this.closed.emit();
+          });
+        },
+        error: (err) => {
+          this.finishCreate(() => {
+            console.error('יצירה נכשלה', err);
+            this.notify.errorFromServer(err, 'יצירת המשימה נכשלה');
+          });
+        },
+      });
+  }
+
+  private finishCreate(done: () => void): void {
+    this.creating.set(false);
+    this.working.set(false);
+    done();
+  }
+
+  onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.close();
+  }
+
+  close(): void {
+    if (!this.hasUnsavedChanges()) {
+      this.closed.emit();
+      return;
+    }
+    this.confirmDiscard();
+  }
+
+  cancel(): void {
+    this.close();
+  }
+
+  private confirmDiscard(): void {
+    this.confirmationService.confirm({
+      header: 'ביטול השינויים',
+      message: 'מילאת פרטים בטופס המשימה החדשה. האם לבטל את השינויים ולסגור את החלון?',
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'כן, בטל',
+      rejectLabel: 'המשך בעריכה',
+      acceptButtonStyleClass: 'dm-confirm__accept',
+      rejectButtonStyleClass: 'dm-confirm__reject',
+      dismissableMask: true,
+      accept: () => this.closed.emit(),
+    });
+  }
+}

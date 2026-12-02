@@ -1,8 +1,3 @@
-/* ============================================================
-   מסך "משימות ובקרה" — עיצוב זהה לדמו
-   התפריט הצדי והמעטפת מגיעים מ-app.component; כאן רק תוכן המסך.
-   ============================================================ */
-
 *,
 *::before,
 *::after {
@@ -44,7 +39,6 @@ textarea {
   min-height: 92px;
 }
 
-/* ---------- תוכן ---------- */
 .content {
   max-width: 1550px;
   margin: auto;
@@ -81,7 +75,6 @@ p {
   flex: 0 0 auto;
 }
 
-/* ---------- כפתורים ---------- */
 .btn {
   background: #1765cb;
   border: 1px solid #1765cb;
@@ -117,6 +110,54 @@ p {
   font-size: 12px;
 }
 
+.status-menu-anchor {
+  position: relative;
+}
+
+.status-menu-anchor .caret {
+  margin-inline-start: 6px;
+  font-size: 10px;
+}
+
+.status-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 20;
+  min-width: 150px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #d2dfee;
+  border-radius: 9px;
+  box-shadow: 0 8px 20px rgba(21, 51, 87, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.status-menu button {
+  text-align: start;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #315375;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-menu button:hover:not(:disabled) {
+  background: #f1f6fc;
+}
+
+.status-menu button.danger {
+  color: #b13d3d;
+}
+
+.status-menu button.danger:hover:not(:disabled) {
+  background: #fff3f1;
+}
+
 .link {
   border: 0;
   background: transparent;
@@ -138,7 +179,6 @@ p {
   line-height: 1;
 }
 
-/* ---------- כותרת המסך ---------- */
 .headline {
   display: flex;
   justify-content: space-between;
@@ -197,6 +237,25 @@ p {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
+}
+
+.kpis.stale .kpi {
+  opacity: 0.75;
+}
+
+.metrics-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e6c3bf;
+  border-radius: 11px;
+  background: #fdf3f2;
+  color: #8f3b33;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .kpi {
@@ -447,169 +506,154 @@ p {
   font-size: 14px;
   color: #243b58;
 }
+::ng-deep .headline p-select.role .p-select-label,
+::ng-deep .periodline p-select .p-select-label,
+::ng-deep .field p-select .p-select-label {
+  padding: 0;
+  font-size: 14px;
+  color: #243b58;
+  display: flex;
+  align-items: center;
+  overflow: visible;
+  min-width: 0;
+  flex: 1 1 auto;
+}
 
-.tasks-dd,
-.tasks-dd-overlay {
+
+.datetools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.clientapp-root .datetools p-datepicker.due-date {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+::ng-deep .datetools p-datepicker.due-date .p-datepicker,
+::ng-deep .datetools p-datepicker.due-date .p-datepicker-input {
   width: 100%;
-  min-width: 190px;
-  padding: 6px !important;
-  background: #fff !important;
-  border: 1px solid #dbe4ef !important;
-  border-radius: 10px !important;
-  box-shadow: 0 10px 28px #17314c1f !important;
+}
+
+::ng-deep .datetools p-datepicker.due-date .p-datepicker {
+  height: 40px;
+  border: 1px solid #cdd9e8;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: none;
+  color: #243b58;
+  font-family: inherit;
+  font-size: 14px;
+  padding: 0 12px;
   direction: rtl;
-  text-align: right;
-  font-family: 'Heebo', Arial, sans-serif;
 }
 
-.tasks-dd-overlay {
-  margin-top: 4px;
+::ng-deep .datetools p-datepicker.due-date .p-datepicker:not(.p-disabled):hover {
+  border-color: #83b4ee;
 }
 
-.tasks-dd .p-select-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 9px 10px !important;
-  border-radius: 7px;
-  font-size: 13px !important;
-  color: #243b58 !important;
-  cursor: pointer;
+::ng-deep .datetools p-datepicker.due-date .p-datepicker.p-focus {
+  border-color: #2676d8;
+  box-shadow: 0 0 0 2px #2676d822;
 }
 
-.tasks-dd .p-select-option:hover,
-.tasks-dd .p-select-option.p-focus:not(.p-select-option-selected) {
-  background: #f1f6fc !important;
-  color: #243b58 !important;
+::ng-deep .datetools p-datepicker.due-date .p-datepicker-input {
+  padding: 0;
+  font-size: 14px;
+  color: #243b58;
+  border: 0;
+  background: transparent;
 }
 
-.tasks-dd .p-select-option.p-select-option-selected,
-.tasks-dd .p-select-option.p-select-option-selected.p-focus {
-  background: #edf4fe !important;
-  color: #165caf !important;
+::ng-deep .datetools p-datepicker.due-date .p-datepicker-input::placeholder {
+  color: #7c91ab;
+}
+
+::ng-deep .datetools p-datepicker.due-date .p-datepicker-dropdown {
+  width: 1.6rem;
+  color: #7c91ab;
+}
+
+::ng-deep .due-date-panel.p-datepicker-panel {
+  border: 1px solid #d9e3f0;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #14304a26;
+  direction: rtl;
+}
+
+::ng-deep .due-date-panel .p-datepicker-header {
+  border-bottom: 1px solid #e6edf5;
+  background: #f7fafe;
+  border-radius: 12px 12px 0 0;
+  padding: 8px 10px;
+  color: #243b58;
+}
+
+::ng-deep .due-date-panel .p-datepicker-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #243b58;
+}
+
+::ng-deep .due-date-panel .p-datepicker-title button {
+  background: transparent;
+  border: 0;
+  color: #243b58;
   font-weight: 700;
 }
 
-.tasks-dd .p-select-option .p-select-option-label,
-.tasks-dd .p-select-option .dd-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+::ng-deep .due-date-panel .p-datepicker-prev-button,
+::ng-deep .due-date-panel .p-datepicker-next-button {
+  color: #2f5d9e;
 }
 
-.tasks-dd .p-select-option .p-checkbox {
-  order: -1;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+::ng-deep .due-date-panel .p-datepicker-day {
+  border-radius: 8px;
+  color: #243b58;
 }
 
-.tasks-dd .p-select-option .p-checkbox-box {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border-color: #c3d2e4;
+::ng-deep .due-date-panel .p-datepicker-day:not(.p-disabled):hover,
+::ng-deep .due-date-panel .p-datepicker-day:not(.p-disabled).p-focus {
+  background: #eaf2ff;
+  color: #1c4f92;
+}
+
+::ng-deep .due-date-panel .p-datepicker-day-selected,
+::ng-deep .due-date-panel .p-datepicker-day-selected:hover {
+  background: #2676d8;
+  color: #fff;
+}
+
+::ng-deep .due-date-panel .p-datepicker-today > .p-datepicker-day {
+  background: #dbe7f7;
+  color: #1c4f92;
+  font-weight: 700;
+}
+
+::ng-deep .due-date-panel .p-datepicker-weekday {
+  color: #8094ab;
+  font-weight: 600;
+}
+
+::ng-deep .due-date-panel .p-datepicker-buttonbar {
+  padding: 8px;
+  border-top: 1px solid #e6edf5;
+}
+
+::ng-deep .due-date-panel .p-datepicker-buttonbar .p-button {
+  border-radius: 9px;
+  font-size: 12px;
   background: #fff;
+  color: #315375;
+  border: 1px solid #d2dfee;
 }
 
-.tasks-dd .p-select-option .p-checkbox-checked .p-checkbox-box {
-  background: #2f5d9e !important;
-  border-color: #2f5d9e !important;
+::ng-deep .due-date-panel .p-datepicker-buttonbar .p-button:hover {
+  background: #f1f6fc;
 }
 
-.tasks-dd .p-select-list-container,
-.tasks-dd .p-select-list,
-.tasks-dd .p-select-list-wrapper {
-  padding: 0 !important;
-  margin: 0 !important;
-  max-height: 320px;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-.tasks-dd .p-select-option + .p-select-option {
-  margin-top: 2px;
-}
-
-.tasks-dd .dd-all {
-  font-weight: 700;
-}
-
-.tasks-dd .p-select-option:has(.dd-all),
-.tasks-dd .p-multiselect-option:has(.dd-all) {
-  border-bottom: 1px solid #dbe4ef;
-  border-radius: 7px 7px 0 0;
-  margin-bottom: 4px;
-}
-
-.tasks-dd .p-multiselect-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 9px 10px !important;
-  border-radius: 7px;
-  font-size: 13px !important;
-  color: #243b58 !important;
-  cursor: pointer;
-}
-
-.tasks-dd .p-multiselect-option:hover,
-.tasks-dd .p-multiselect-option.p-focus:not(.p-multiselect-option-selected) {
-  background: #f1f6fc !important;
-  color: #243b58 !important;
-}
-
-.tasks-dd .p-multiselect-option.p-multiselect-option-selected,
-.tasks-dd .p-multiselect-option.p-multiselect-option-selected.p-focus {
-  background: #edf4fe !important;
-  color: #165caf !important;
-  font-weight: 700;
-}
-
-.tasks-dd .p-multiselect-option .p-multiselect-option-label,
-.tasks-dd .p-multiselect-option .dd-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tasks-dd .p-multiselect-option .p-checkbox {
-  order: -1;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-}
-
-.tasks-dd .p-multiselect-option .p-checkbox-box {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border-color: #c3d2e4;
-  background: #fff;
-}
-
-.tasks-dd .p-multiselect-option .p-checkbox-checked .p-checkbox-box {
-  background: #2f5d9e !important;
-  border-color: #2f5d9e !important;
-}
-
-.tasks-dd .p-multiselect-list-container,
-.tasks-dd .p-multiselect-list {
-  padding: 0 !important;
-  margin: 0 !important;
-  max-height: 320px;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  list-style: none;
-}
 
 
 .tablewrap {
@@ -641,6 +685,59 @@ td {
 
 tbody tr:hover {
   background: #f8fbff;
+}
+
+tbody tr.clickable-row {
+  cursor: pointer;
+}
+
+tbody tr.clickable-row:focus-visible {
+  outline: 2px solid #2f6fb3;
+  outline-offset: -2px;
+}
+
+tbody tr.clickable-row button,
+tbody tr.clickable-row a {
+  cursor: auto;
+}
+
+tbody tr.row-focus {
+  background: #fff8e5;
+  box-shadow: inset 3px 0 0 #d9a520;
+}
+
+.created-notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff8e5;
+  border: 1px solid #f0dca4;
+  color: #7a5a12;
+  font-size: 13px;
+}
+
+.created-notice__text {
+  flex: 1 1 280px;
+}
+
+.created-notice__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.created-notice__close {
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
 }
 
 th.sort {
@@ -710,12 +807,6 @@ th.sort:hover {
 .pill.soon {
   background: #fff0d9;
   color: #96601f;
-}
-
-.pill.new {
-  background: #fdeaf3;
-  color: #a32a6d;
-  font-weight: 700;
 }
 
 .priority-high {
@@ -845,6 +936,10 @@ th.sort:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+
+.edit-hint {
+  margin-top: 14px;
 }
 
 .detailbox {
@@ -999,120 +1094,6 @@ th.sort:hover {
   .modalhead {
     padding: 14px;
   }
-}
-
-.dm-confirm-dialog {
-  direction: rtl;
-  width: min(28rem, calc(100vw - 2rem));
-  border-radius: 14px;
-  border: 1px solid #e3e8f0;
-  box-shadow: 0 18px 48px rgba(31, 47, 74, 0.2);
-  font-family: 'Heebo', Arial, sans-serif;
-  overflow: hidden;
-}
-
-.dm-confirm-dialog .p-dialog-header {
-  padding: 1.15rem 1.4rem 0.6rem;
-  gap: 0.8rem;
-  justify-content: flex-start;
-}
-
-.dm-confirm-dialog .p-dialog-title {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #1f2f4a;
-  text-align: right;
-}
-
-.dm-confirm-dialog .p-dialog-header-icon {
-  order: 2;
-  margin-inline-start: auto;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 8px;
-  color: #6b7a90;
-}
-
-.dm-confirm-dialog .p-dialog-header-icon:hover {
-  background: #f1f4f9;
-  color: #1f2f4a;
-}
-
-.dm-confirm-dialog .p-dialog-content {
-  padding: 0 1.4rem 1.2rem;
-  color: #4a5a72;
-  font-size: 0.98rem;
-  line-height: 1.7;
-  text-align: right;
-  border-top: 1px solid #eef1f6;
-  margin-top: 0.6rem;
-  padding-top: 1.1rem;
-}
-
-.dm-confirm-dialog .p-confirm-dialog-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  border-radius: 50%;
-  background: #fff4e5;
-  color: #c77700;
-  font-size: 1.15rem;
-  flex-shrink: 0;
-}
-
-.dm-confirm-dialog .p-confirm-dialog-message {
-  margin: 0;
-}
-
-.dm-confirm-dialog .p-dialog-footer {
-  display: flex;
-  justify-content: flex-start;
-  gap: 0.6rem;
-  padding: 0 1.4rem 1.3rem;
-  border: 0;
-}
-
-.dm-confirm-dialog .p-button.dm-confirm__accept {
-  background: #0052d4;
-  border: 1px solid #0052d4;
-  color: #fff;
-  border-radius: 10px;
-  padding: 0.55rem 1.35rem;
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0, 82, 212, 0.25);
-}
-
-.dm-confirm-dialog .p-button.dm-confirm__accept:enabled:hover {
-  background: #0046b5;
-  border-color: #0046b5;
-  color: #fff;
-}
-
-.dm-confirm-dialog .p-button.dm-confirm__accept:enabled:active {
-  background: #003c9c;
-  border-color: #003c9c;
-}
-
-.dm-confirm-dialog .p-button.dm-confirm__reject {
-  background: #fff;
-  border: 1px solid #d8e0eb;
-  color: #24344d;
-  border-radius: 10px;
-  padding: 0.55rem 1.35rem;
-  font-weight: 600;
-}
-
-.dm-confirm-dialog .p-button.dm-confirm__reject:enabled:hover {
-  background: #f5f8fc;
-  border-color: #c4d2e3;
-  color: #24344d;
-}
-
-.dm-confirm-dialog .p-button:focus-visible {
-  outline: 2px solid #3f6ba8;
-  outline-offset: 2px;
 }
 input.invalid,
 select.invalid,

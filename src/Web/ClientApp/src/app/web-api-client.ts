@@ -1251,7 +1251,7 @@ export class TasksClient {
         this.baseUrl = baseUrl ?? "";
     }
 
-    getAll(search: string | null | undefined, status: string[] | null | undefined, priority: string[] | null | undefined, sourceType: string[] | null | undefined, state: string[] | null | undefined, teamID: number | null | undefined, assignedUserID: string | null | undefined, dueFrom: string | null | undefined, dueTo: string | null | undefined, mineOnly: boolean | undefined, overdueOnly: boolean | undefined, period: number | null | undefined, metricFocus: string | null | undefined, sortKey: string | null | undefined, sortDirection: string | null | undefined, skip: number | null | undefined, take: number | null | undefined, completionScope: string | null | undefined): Observable<TaskDto[]> {
+    getAll(search: string | null | undefined, status: string[] | null | undefined, priority: string[] | null | undefined, sourceType: string[] | null | undefined, state: string[] | null | undefined, teamID: number[] | null | undefined, assignedUserID: string[] | null | undefined, explicitAssignee: boolean | undefined, dueFrom: string | null | undefined, dueTo: string | null | undefined, mineOnly: boolean | undefined, overdueOnly: boolean | undefined, period: number | null | undefined, metricFocus: string | null | undefined, sortKey: string | null | undefined, sortDirection: string | null | undefined, skip: number | null | undefined, take: number | null | undefined, completionScope: string | null | undefined): Observable<TaskDto[]> {
         let url_ = this.baseUrl + "/api/Tasks?";
         if (search !== undefined && search !== null)
             url_ += "Search=" + encodeURIComponent("" + search) + "&";
@@ -1264,9 +1264,13 @@ export class TasksClient {
         if (state !== undefined && state !== null)
             state && state.forEach(item => { url_ += "State=" + encodeURIComponent("" + item) + "&"; });
         if (teamID !== undefined && teamID !== null)
-            url_ += "TeamID=" + encodeURIComponent("" + teamID) + "&";
+            teamID && teamID.forEach(item => { url_ += "TeamID=" + encodeURIComponent("" + item) + "&"; });
         if (assignedUserID !== undefined && assignedUserID !== null)
-            url_ += "AssignedUserID=" + encodeURIComponent("" + assignedUserID) + "&";
+            assignedUserID && assignedUserID.forEach(item => { url_ += "AssignedUserID=" + encodeURIComponent("" + item) + "&"; });
+        if (explicitAssignee === null)
+            throw new Error("The parameter 'explicitAssignee' cannot be null.");
+        else if (explicitAssignee !== undefined)
+            url_ += "ExplicitAssignee=" + encodeURIComponent("" + explicitAssignee) + "&";
         if (dueFrom !== undefined && dueFrom !== null)
             url_ += "DueFrom=" + encodeURIComponent("" + dueFrom) + "&";
         if (dueTo !== undefined && dueTo !== null)
@@ -1504,7 +1508,102 @@ export class TasksClient {
         return _observableOf(null as any);
     }
 
-    getCount(search: string | null | undefined, status: string[] | null | undefined, priority: string[] | null | undefined, sourceType: string[] | null | undefined, state: string[] | null | undefined, teamID: number | null | undefined, assignedUserID: string | null | undefined, dueFrom: string | null | undefined, dueTo: string | null | undefined, mineOnly: boolean | undefined, overdueOnly: boolean | undefined, period: number | null | undefined, metricFocus: string | null | undefined, sortKey: string | null | undefined, sortDirection: string | null | undefined, skip: number | null | undefined, take: number | null | undefined, completionScope: string | null | undefined): Observable<number> {
+    getPosition(id: number, search: string | null | undefined, status: string[] | null | undefined, priority: string[] | null | undefined, sourceType: string[] | null | undefined, state: string[] | null | undefined, teamID: number[] | null | undefined, assignedUserID: string[] | null | undefined, explicitAssignee: boolean | undefined, dueFrom: string | null | undefined, dueTo: string | null | undefined, mineOnly: boolean | undefined, overdueOnly: boolean | undefined, period: number | null | undefined, metricFocus: string | null | undefined, sortKey: string | null | undefined, sortDirection: string | null | undefined, skip: number | null | undefined, take: number | null | undefined, completionScope: string | null | undefined): Observable<TaskPositionDto> {
+        let url_ = this.baseUrl + "/api/Tasks/{id}/position?";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        if (search !== undefined && search !== null)
+            url_ += "Search=" + encodeURIComponent("" + search) + "&";
+        if (status !== undefined && status !== null)
+            status && status.forEach(item => { url_ += "Status=" + encodeURIComponent("" + item) + "&"; });
+        if (priority !== undefined && priority !== null)
+            priority && priority.forEach(item => { url_ += "Priority=" + encodeURIComponent("" + item) + "&"; });
+        if (sourceType !== undefined && sourceType !== null)
+            sourceType && sourceType.forEach(item => { url_ += "SourceType=" + encodeURIComponent("" + item) + "&"; });
+        if (state !== undefined && state !== null)
+            state && state.forEach(item => { url_ += "State=" + encodeURIComponent("" + item) + "&"; });
+        if (teamID !== undefined && teamID !== null)
+            teamID && teamID.forEach(item => { url_ += "TeamID=" + encodeURIComponent("" + item) + "&"; });
+        if (assignedUserID !== undefined && assignedUserID !== null)
+            assignedUserID && assignedUserID.forEach(item => { url_ += "AssignedUserID=" + encodeURIComponent("" + item) + "&"; });
+        if (explicitAssignee === null)
+            throw new Error("The parameter 'explicitAssignee' cannot be null.");
+        else if (explicitAssignee !== undefined)
+            url_ += "ExplicitAssignee=" + encodeURIComponent("" + explicitAssignee) + "&";
+        if (dueFrom !== undefined && dueFrom !== null)
+            url_ += "DueFrom=" + encodeURIComponent("" + dueFrom) + "&";
+        if (dueTo !== undefined && dueTo !== null)
+            url_ += "DueTo=" + encodeURIComponent("" + dueTo) + "&";
+        if (mineOnly === null)
+            throw new Error("The parameter 'mineOnly' cannot be null.");
+        else if (mineOnly !== undefined)
+            url_ += "MineOnly=" + encodeURIComponent("" + mineOnly) + "&";
+        if (overdueOnly === null)
+            throw new Error("The parameter 'overdueOnly' cannot be null.");
+        else if (overdueOnly !== undefined)
+            url_ += "OverdueOnly=" + encodeURIComponent("" + overdueOnly) + "&";
+        if (period !== undefined && period !== null)
+            url_ += "Period=" + encodeURIComponent("" + period) + "&";
+        if (metricFocus !== undefined && metricFocus !== null)
+            url_ += "MetricFocus=" + encodeURIComponent("" + metricFocus) + "&";
+        if (sortKey !== undefined && sortKey !== null)
+            url_ += "SortKey=" + encodeURIComponent("" + sortKey) + "&";
+        if (sortDirection !== undefined && sortDirection !== null)
+            url_ += "SortDirection=" + encodeURIComponent("" + sortDirection) + "&";
+        if (skip !== undefined && skip !== null)
+            url_ += "Skip=" + encodeURIComponent("" + skip) + "&";
+        if (take !== undefined && take !== null)
+            url_ += "Take=" + encodeURIComponent("" + take) + "&";
+        if (completionScope !== undefined && completionScope !== null)
+            url_ += "CompletionScope=" + encodeURIComponent("" + completionScope) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetPosition(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetPosition(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<TaskPositionDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<TaskPositionDto>;
+        }));
+    }
+
+    protected processGetPosition(response: HttpResponseBase): Observable<TaskPositionDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = TaskPositionDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    getCount(search: string | null | undefined, status: string[] | null | undefined, priority: string[] | null | undefined, sourceType: string[] | null | undefined, state: string[] | null | undefined, teamID: number[] | null | undefined, assignedUserID: string[] | null | undefined, explicitAssignee: boolean | undefined, dueFrom: string | null | undefined, dueTo: string | null | undefined, mineOnly: boolean | undefined, overdueOnly: boolean | undefined, period: number | null | undefined, metricFocus: string | null | undefined, sortKey: string | null | undefined, sortDirection: string | null | undefined, skip: number | null | undefined, take: number | null | undefined, completionScope: string | null | undefined): Observable<number> {
         let url_ = this.baseUrl + "/api/Tasks/count?";
         if (search !== undefined && search !== null)
             url_ += "Search=" + encodeURIComponent("" + search) + "&";
@@ -1517,9 +1616,13 @@ export class TasksClient {
         if (state !== undefined && state !== null)
             state && state.forEach(item => { url_ += "State=" + encodeURIComponent("" + item) + "&"; });
         if (teamID !== undefined && teamID !== null)
-            url_ += "TeamID=" + encodeURIComponent("" + teamID) + "&";
+            teamID && teamID.forEach(item => { url_ += "TeamID=" + encodeURIComponent("" + item) + "&"; });
         if (assignedUserID !== undefined && assignedUserID !== null)
-            url_ += "AssignedUserID=" + encodeURIComponent("" + assignedUserID) + "&";
+            assignedUserID && assignedUserID.forEach(item => { url_ += "AssignedUserID=" + encodeURIComponent("" + item) + "&"; });
+        if (explicitAssignee === null)
+            throw new Error("The parameter 'explicitAssignee' cannot be null.");
+        else if (explicitAssignee !== undefined)
+            url_ += "ExplicitAssignee=" + encodeURIComponent("" + explicitAssignee) + "&";
         if (dueFrom !== undefined && dueFrom !== null)
             url_ += "DueFrom=" + encodeURIComponent("" + dueFrom) + "&";
         if (dueTo !== undefined && dueTo !== null)
@@ -2242,6 +2345,110 @@ export class UserDisplaySettingsClient {
         return _observableOf(null as any);
     }
 
+    getLastTaskView(): Observable<LastTaskViewDto> {
+        let url_ = this.baseUrl + "/api/user-display-settings/last-task-view";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetLastTaskView(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetLastTaskView(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<LastTaskViewDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<LastTaskViewDto>;
+        }));
+    }
+
+    protected processGetLastTaskView(response: HttpResponseBase): Observable<LastTaskViewDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = LastTaskViewDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    putLastTaskView(request: SaveLastTaskViewRequest): Observable<FileResponse> {
+        let url_ = this.baseUrl + "/api/user-display-settings/last-task-view";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(request);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/octet-stream"
+            })
+        };
+
+        return this.http.request("put", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processPutLastTaskView(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processPutLastTaskView(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<FileResponse>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<FileResponse>;
+        }));
+    }
+
+    protected processPutLastTaskView(response: HttpResponseBase): Observable<FileResponse> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return _observableOf({ fileName: fileName, data: responseBlob as any, status: status, headers: _headers });
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getMetrics(): Observable<MetricSettingsDto> {
         let url_ = this.baseUrl + "/api/user-display-settings/metrics";
         url_ = url_.replace(/[?&]$/, "");
@@ -2350,7 +2557,7 @@ export class UserDisplaySettingsClient {
 export class MetricListItemDto implements IMetricListItemDto {
     metricId?: number;
     metricName?: string;
-    sourceId?: number;
+    sourceId?: number | undefined;
     calculationTypeId?: number;
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;
@@ -2447,7 +2654,7 @@ export class MetricListItemDto implements IMetricListItemDto {
 export interface IMetricListItemDto {
     metricId?: number;
     metricName?: string;
-    sourceId?: number;
+    sourceId?: number | undefined;
     calculationTypeId?: number;
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;
@@ -3405,6 +3612,7 @@ export class MetricDetailDto implements IMetricDetailDto {
     dataValue?: string;
     recordsInSample?: number;
     sourceName?: string;
+    sourceId?: number | undefined;
     createdDate?: string;
     valueFieldName?: string | undefined;
     groupFieldName?: string | undefined;
@@ -3434,6 +3642,7 @@ export class MetricDetailDto implements IMetricDetailDto {
             this.dataValue = _data["dataValue"];
             this.recordsInSample = _data["recordsInSample"];
             this.sourceName = _data["sourceName"];
+            this.sourceId = _data["sourceId"];
             this.createdDate = _data["createdDate"];
             this.valueFieldName = _data["valueFieldName"];
             this.groupFieldName = _data["groupFieldName"];
@@ -3475,6 +3684,7 @@ export class MetricDetailDto implements IMetricDetailDto {
         data["dataValue"] = this.dataValue;
         data["recordsInSample"] = this.recordsInSample;
         data["sourceName"] = this.sourceName;
+        data["sourceId"] = this.sourceId;
         data["createdDate"] = this.createdDate;
         data["valueFieldName"] = this.valueFieldName;
         data["groupFieldName"] = this.groupFieldName;
@@ -3509,6 +3719,7 @@ export interface IMetricDetailDto {
     dataValue?: string;
     recordsInSample?: number;
     sourceName?: string;
+    sourceId?: number | undefined;
     createdDate?: string;
     valueFieldName?: string | undefined;
     groupFieldName?: string | undefined;
@@ -3811,6 +4022,42 @@ export interface ITaskDto {
     isNewForMe?: boolean;
 }
 
+export class TaskPositionDto implements ITaskPositionDto {
+    position?: number | undefined;
+
+    constructor(data?: ITaskPositionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.position = _data["position"];
+        }
+    }
+
+    static fromJS(data: any): TaskPositionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new TaskPositionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["position"] = this.position;
+        return data;
+    }
+}
+
+export interface ITaskPositionDto {
+    position?: number | undefined;
+}
+
 export class TaskMetricsDto implements ITaskMetricsDto {
     open?: number;
     inProgress?: number;
@@ -3878,6 +4125,8 @@ export interface ITaskMetricsDto {
 export class TaskLookupsDto implements ITaskLookupsDto {
     teams?: LookupItemDto[];
     people?: LookupItemDto[];
+    currentUserId?: string | undefined;
+    currentUserTeamId?: number | undefined;
 
     constructor(data?: ITaskLookupsDto) {
         if (data) {
@@ -3900,6 +4149,8 @@ export class TaskLookupsDto implements ITaskLookupsDto {
                 for (let item of _data["people"])
                     this.people!.push(LookupItemDto.fromJS(item));
             }
+            this.currentUserId = _data["currentUserId"];
+            this.currentUserTeamId = _data["currentUserTeamId"];
         }
     }
 
@@ -3922,6 +4173,8 @@ export class TaskLookupsDto implements ITaskLookupsDto {
             for (let item of this.people)
                 data["people"].push(item.toJSON());
         }
+        data["currentUserId"] = this.currentUserId;
+        data["currentUserTeamId"] = this.currentUserTeamId;
         return data;
     }
 }
@@ -3929,6 +4182,8 @@ export class TaskLookupsDto implements ITaskLookupsDto {
 export interface ITaskLookupsDto {
     teams?: LookupItemDto[];
     people?: LookupItemDto[];
+    currentUserId?: string | undefined;
+    currentUserTeamId?: number | undefined;
 }
 
 export class LookupItemDto implements ILookupItemDto {
@@ -4234,6 +4489,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
     assignedUserID?: string | undefined;
     priority?: string;
     dueDate?: string;
+    sourceType?: string | undefined;
     sourceSystemCode?: string | undefined;
     sourceEntityType?: string | undefined;
     sourceEntityID?: string | undefined;
@@ -4257,6 +4513,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
             this.assignedUserID = _data["assignedUserID"];
             this.priority = _data["priority"];
             this.dueDate = _data["dueDate"];
+            this.sourceType = _data["sourceType"];
             this.sourceSystemCode = _data["sourceSystemCode"];
             this.sourceEntityType = _data["sourceEntityType"];
             this.sourceEntityID = _data["sourceEntityID"];
@@ -4280,6 +4537,7 @@ export class CreateTaskRequest implements ICreateTaskRequest {
         data["assignedUserID"] = this.assignedUserID;
         data["priority"] = this.priority;
         data["dueDate"] = this.dueDate;
+        data["sourceType"] = this.sourceType;
         data["sourceSystemCode"] = this.sourceSystemCode;
         data["sourceEntityType"] = this.sourceEntityType;
         data["sourceEntityID"] = this.sourceEntityID;
@@ -4296,6 +4554,7 @@ export interface ICreateTaskRequest {
     assignedUserID?: string | undefined;
     priority?: string;
     dueDate?: string;
+    sourceType?: string | undefined;
     sourceSystemCode?: string | undefined;
     sourceEntityType?: string | undefined;
     sourceEntityID?: string | undefined;
@@ -4445,6 +4704,78 @@ export class SaveDisplayPeriodRequest implements ISaveDisplayPeriodRequest {
 
 export interface ISaveDisplayPeriodRequest {
     days?: number;
+}
+
+export class LastTaskViewDto implements ILastTaskViewDto {
+    view?: string;
+
+    constructor(data?: ILastTaskViewDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.view = _data["view"];
+        }
+    }
+
+    static fromJS(data: any): LastTaskViewDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new LastTaskViewDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["view"] = this.view;
+        return data;
+    }
+}
+
+export interface ILastTaskViewDto {
+    view?: string;
+}
+
+export class SaveLastTaskViewRequest implements ISaveLastTaskViewRequest {
+    view?: string;
+
+    constructor(data?: ISaveLastTaskViewRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.view = _data["view"];
+        }
+    }
+
+    static fromJS(data: any): SaveLastTaskViewRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SaveLastTaskViewRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["view"] = this.view;
+        return data;
+    }
+}
+
+export interface ISaveLastTaskViewRequest {
+    view?: string;
 }
 
 export class MetricSettingsDto implements IMetricSettingsDto {

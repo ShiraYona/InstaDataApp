@@ -1,14 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, ElementRef, inject, Injector, OnDestroy, OnInit, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, effect, ElementRef, HostListener, inject, Injector, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NavigationEnd, Router } from '@angular/router';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CheckboxModule } from 'primeng/checkbox';
+import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { ConfirmationService } from 'primeng/api';
 import { MessageModule } from 'primeng/message';
-import { Subject, catchError, forkJoin, of, switchMap, takeUntil } from 'rxjs';
+import { Subject, catchError, filter, forkJoin, of, switchMap, takeUntil } from 'rxjs';
 import { NotificationService } from '../shared/services/notification.service';
 import {
   TaskApiService,
@@ -18,10 +21,15 @@ import {
   TaskMetricsDto,
   TaskQuery,
 } from './task-api.service';
+import { CreateTaskComponent } from '../create-task/create-task.component';
+import { metricLabel, sourceTypeLabel, sourceViewOf, TaskSourceView } from './task-source';
+// מודל התצוגה מוגדר במקום אחד בלבד (task.model.ts) ומיובא לכאן — כולל
+// סוגי הבסיס שהוא נשען עליהם. ייצוא חוזר (re-export) שומר על ה-API הקיים
+// למי שממשיך לייבא אותם מהקומפוננטה.
+export type { Priority, Source, Status } from './task.model';
+import type { Priority, Source, Status } from './task.model';
+import { Task } from './task.model';
 
-export type Status = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-export type Source = 'MANUAL' | 'DASHBOARD' | 'EXTERNAL';
 export type Role = 'admin' | 'manager' | 'employee';
 export type View = 'ALL' | 'MY_TASKS' | 'TEAM' | 'OVERDUE';
 export type MetricKey = 'open' | 'progress' | 'late' | 'high' | 'completed' | 'rate';
@@ -49,31 +57,6 @@ export interface Person {
   team: number;
 }
 
-export interface Task {
-  TaskID: number;
-  TaskTitle: string;
-  TaskDescription: string;
-  TeamID: number;
-  AssignedUserID: string | null;
-  Priority: Priority;
-  Status: Status;
-  DueDate: string;
-  CompletedDate: string | null;
-  CancelledDate: string | null;
-  SourceType: Source;
-  SourceSystemCode: string | null;
-  SourceEntityType: string | null;
-  SourceEntityID: string | null;
-  SourceURL: string | null;
-  MetricID: number | null;
-  CreatedBy: string;
-  CreatedDate: string;
-  UpdatedBy: string | null;
-  UpdatedDate: string | null;
-  RowVersion: string;
-  IsNewForMe: boolean;
-}
-
 export interface HistoryEntry {
   HistoryID: number;
   TaskID: number;
@@ -94,9 +77,11 @@ export interface CommentEntry {
 }
 
 interface SelectOption {
-  value: string | null;
+  value: string;
   label: string;
 }
+
+export { Task };
 
 interface TaskStore {
   tasks: Task[];
@@ -104,11 +89,13 @@ interface TaskStore {
   histories: HistoryEntry[];
 }
 
+type MultiFilterKey = 'status' | 'priority' | 'team' | 'worker' | 'source' | 'state';
+
 interface Filters {
   status: string[];
   priority: string[];
-  team: string;
-  worker: string;
+  team: string[];
+  worker: string[];
   dueFrom: string;
   dueTo: string;
   source: string[];
@@ -141,15 +128,12 @@ interface FormModel {
 }
 
 
-const VIEW_STORAGE = 'jerusalem_tasks_spec7_view_v1';
-
-const CURRENT_USER_ID = 'user-1';
-
+const DEFAULT_VIEW: View = 'MY_TASKS';
 const EMPTY_FILTERS = (): Filters => ({
   status: [],
   priority: [],
-  team: '',
-  worker: '',
+  team: [],
+  worker: [],
   dueFrom: '',
   dueTo: '',
   source: [],
@@ -233,9 +217,9 @@ const VIEW_TABS: { key: View; label: string }[] = [
   { key: 'OVERDUE', label: 'משימות באיחור' },
 ];
 
+const ALL_PERIOD = 'ALL_PERIOD';
 const COMPLETION_SCOPES: { value: string; label: string }[] = [
-  { value: '', label: 'כל המשימות' },
-  { value: 'ALL', label: 'הושלמו' },
+  { value: ALL_PERIOD, label: 'כל המשימות' },
   { value: 'LAST_7', label: '7 ימים אחרונים' },
   { value: 'LAST_30', label: '30 ימים אחרונים' },
   { value: 'LAST_90', label: '90 ימים אחרונים' },
@@ -243,10 +227,12 @@ const COMPLETION_SCOPES: { value: string; label: string }[] = [
 
 const PAGE_SIZE = 20;
 
+const ALL_VALUE = '';
+const ALL_OPTION_LABEL = 'הכל';
 function withAllOption(
   options: readonly { value: string; label: string }[],
 ): SelectOption[] {
-  return [{ value: null, label: 'הכל' }, ...options];
+  return [{ value: ALL_VALUE, label: 'הכל' }, ...options];
 }
 
 const MIN_DROPDOWN_WIDTH = 190;
@@ -257,22 +243,13 @@ const METRIC_FOCUS_QUERY: Record<Exclude<MetricKey, ''>, string> = {
   late: 'LATE',
   high: 'HIGH',
   completed: 'COMPLETED',
-  rate: 'LATE_COMPLETED',
+  rate: 'ON_TIME_COMPLETED',
 };
-
-const EMPTY_CREATE_FORM = (): FormModel => ({
-  title: '',
-  description: '',
-  team: '1',
-  assigned: '',
-  priority: 'MEDIUM',
-  due: datePlus(3),
-});
-
-const CREATE_SPINNER_MS = 2000;
 
 const MAX_TITLE = 150;
 const MAX_DESCRIPTION = 2000;
+
+const CONCURRENCY_MESSAGE = 'פרטי המשימה עודכנו על ידי משתמש אחר. יש לרענן את הנתונים ולנסות שוב';
 
 function today(): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -323,7 +300,6 @@ function fromDto(dto: TaskDto): Task {
     UpdatedBy: dto.updatedBy,
     UpdatedDate: dto.updatedDate,
     RowVersion: dto.rowVersion,
-    IsNewForMe: dto.isNewForMe ?? false,
   };
 }
 
@@ -365,8 +341,10 @@ function commentFromDto(dto: TaskCommentDto): CommentEntry {
     ProgressSpinnerModule,
     ConfirmDialogModule,
     CheckboxModule,
+    DatePickerModule,
     SelectModule,
     MultiSelectModule,
+    CreateTaskComponent,
   ],
   providers: [ConfirmationService],
   templateUrl: './tasks-control.component.html',
@@ -378,10 +356,15 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly confirmationService = inject(ConfirmationService);
   private readonly injectorRef = inject(Injector);
   private readonly elRef = inject(ElementRef<HTMLElement>);
+  private readonly router = inject(Router);
 
   readonly viewTabs = VIEW_TABS;
   readonly sortColumns = SORT_COLUMNS;
   readonly periods = COMPLETION_SCOPES;
+  readonly periodOptions: { value: string; label: string }[] = COMPLETION_SCOPES.map((p) => ({
+    value: p.value,
+    label: p.label,
+  }));
 
   readonly statusLabels = STATUS_LABELS;
   readonly priorityLabels = PRIORITY_LABELS;
@@ -416,6 +399,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly store = signal<TaskStore>({ tasks: [], comments: [], histories: [] });
   readonly loading = signal(true);
   readonly loadError = signal(false);
+  readonly metricsError = signal(false);
+  readonly metricsLoading = signal(false);
+  private metricsRetryWaiters: ((success: boolean) => void)[] = [];
 
   private readonly teamsSignal = signal<Team[]>([]);
   private readonly peopleSignal = signal<Person[]>([]);
@@ -426,30 +412,56 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return this.peopleSignal();
   }
   readonly role = signal<Role>('admin');
-  readonly currentUserId = signal(CURRENT_USER_ID);
-  readonly user = signal(CURRENT_USER_ID);
-  readonly teamRole = signal(1);
-  readonly view = signal<View>((localStorage.getItem(VIEW_STORAGE) as View) || 'ALL');
-  readonly period = signal<string>('');
+  readonly currentUserId = signal<string | null>(null);
+  readonly user = signal<string | null>(null);
+  readonly teamRole = signal<number | null>(null);
+  readonly view = signal<View>(DEFAULT_VIEW);
+  readonly period = signal<string>(ALL_PERIOD);
   readonly keyword = signal('');
   readonly filters = signal<Filters>(EMPTY_FILTERS());
+  readonly selected = signal<Record<MultiFilterKey, string[]>>({
+    status: [],
+    priority: [],
+    team: [],
+    worker: [],
+    source: [],
+    state: [],
+  });
   readonly sort = signal<keyof Task>('DueDate');
   readonly direction = signal<'asc' | 'desc'>('asc');
   readonly loaded = signal(PAGE_SIZE);
   readonly metricFocus = signal<MetricKey | ''>('');
   readonly commentsDraft = signal('');
   readonly modalTitle = signal<string | null>(null);
+  /** האם חלון "משימה חדשה" (קומפוננטת create-task) פתוח */
+  readonly showCreateTask = signal(false);
+  /** בחירת טווח תאריך יעד בלוח השנה — נשמרת כאובייקט תאריך לתצוגת p-datepicker */
+  readonly dueFromDate = signal<Date | null>(null);
+  readonly dueToDate = signal<Date | null>(null);
+  readonly dueFromMax = computed<Date | null>(() => this.dueToDate());
+  readonly dueToMin = computed<Date | null>(() => this.dueFromDate());
   readonly detailId = signal<number | null>(null);
   readonly detailTab = signal('info');
+  /** סעיף 7.4.3 — תפריט "שינוי סטטוס" בראש מסך הפרטים */
+  readonly statusMenuOpen = signal(false);
   readonly editingId = signal<number | null>(null);
   readonly form = signal<FormModel | null>(null);
   readonly working = signal(false);
   readonly formErrors = signal<FormErrors>({});
   readonly creating = signal(false);
-  private readonly formSnapshot = signal<string>('');
+  private readonly formSnapshot = signal<FormModel | null>(null);
+  private readonly routeTaskId = signal<number | null>(null);
+  private listReady = false;
+  private routeIdPending: number | null = null;
+  private listScrollTop = 0;
+  private listWindowY = 0;
+  private restoreScrollPending = false;
+
   ngOnInit(): void {
     this.loadLookups();
+    this.loadLastTaskView();
     this.wireTableRequests();
+    this.wireRouteTaskId();
   }
   ngOnDestroy(): void {
     this.destroy$.next();
@@ -460,18 +472,22 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
   readonly loadingMore = signal(false);
   readonly totalCount = signal(0);
+  private resetRequestId = 0;
+  private listResetWaiters: { id: number; ok: (success: boolean) => void }[] = [];
   private wireTableRequests(): void {
     this.listReq
       .pipe(
         switchMap((mode) => {
           if (mode === 'reset') this.loading.set(true);
           else this.loadingMore.set(true);
+          const requestId = mode === 'reset' ? ++this.resetRequestId : this.resetRequestId;
           const query =
             mode === 'append'
               ? { ...this.buildQuery(), skip: this.store().tasks.length, take: PAGE_SIZE }
               : this.buildQuery();
           return forkJoin({
             mode: of(mode),
+            requestId: of(requestId),
             rows: this.api.getAll(query).pipe(
               catchError((err) => {
                 console.error('טעינת משימות נכשלה', err);
@@ -484,12 +500,14 @@ export class TasksControlComponent implements OnInit, OnDestroy {
         }),
         takeUntil(this.destroy$),
       )
-      .subscribe(({ mode, rows, total }) => {
+      .subscribe(({ mode, requestId, rows, total }) => {
         if (mode === 'reset') {
           this.loadError.set(rows === null);
           if (rows) this.store.update((s) => ({ ...s, tasks: rows.map(fromDto) }));
           if (total !== null) this.totalCount.set(total);
           this.loading.set(false);
+          this.onListResetLoaded();
+          this.settleResetWaiters(requestId, rows !== null);
           return;
         }
         if (rows) {
@@ -501,53 +519,70 @@ export class TasksControlComponent implements OnInit, OnDestroy {
 
     this.metricsReq
       .pipe(
-        switchMap(() =>
-          this.api.getMetrics(this.period()).pipe(
+        switchMap(() => {
+          this.metricsLoading.set(true);
+          return this.api.getMetrics(this.period()).pipe(
             catchError((err) => {
               console.error('טעינת מדדים נכשלה', err);
               return of(null);
             }),
-          ),
-        ),
+          );
+        }),
         takeUntil(this.destroy$),
       )
-      .subscribe((m) => this.metrics.set(m));
+      .subscribe((m) => {
+        this.metricsLoading.set(false);
+        this.metricsError.set(m === null);
+        if (m) this.metrics.set(m);
+        this.settleMetricsWaiters(m !== null);
+      });
     this.track(() => [
       this.view(),
       this.keyword(),
       this.filters(),
       this.sort(),
       this.direction(),
-      this.loaded(),
       this.metricFocus(),
       this.period(),
     ]);
-
-    this.requestList();
+  }
+  private settleResetWaiters(requestId: number, success: boolean): void {
+    if (!this.listResetWaiters.length) return;
+   
+    const stale = this.listResetWaiters.filter((w) => w.id < requestId).length;
+    this.listResetWaiters = this.listResetWaiters.filter((w) => w.id >= requestId);
+    if (stale > 0) this.settleMetricsWaiters(false);
+    if (requestId !== this.resetRequestId) return;
+    const waiters = this.listResetWaiters;
+    this.listResetWaiters = [];
+    waiters.forEach((w) => w.ok(success));
+  }
+  private settleMetricsWaiters(success: boolean): void {
+    const waiters = this.metricsRetryWaiters;
+    this.metricsRetryWaiters = [];
+    waiters.forEach((ok) => ok(success));
   }
   requestList(): void {
     this.loaded.set(PAGE_SIZE);
     this.listReq.next('reset');
     this.metricsReq.next();
   }
-  private refreshAfterChange(taskId?: number): void {
-    if (taskId == null) {
-      this.requestList();
-      return;
-    }
-    this.api.markViewed(taskId).subscribe({
-      next: () => this.requestList(),
-      error: (err) => {
-        console.error('סימון הצפייה נכשל', err);
-        this.requestList();
-      },
-    });
+  private refreshAfterChange(): void {
+    this.requestList();
+  }
+  private resetStore(): void {
+    this.store.update((s) => ({ ...s, tasks: [] }));
+    this.totalCount.set(0);
+    this.focusTaskId.set(null);
+    this.loadError.set(false);
   }
   private track(getter: () => unknown): void {
     effect(
       () => {
         getter();
+        this.syncAllSelectLikeValues();
         this.loaded.set(PAGE_SIZE);
+        this.resetStore();
         this.listReq.next('reset');
         this.metricsReq.next();
       },
@@ -558,20 +593,32 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const f = this.filters();
     const view = this.view();
     const focus = this.metricFocus();
+    const status = this.realFilterValues(f.status);
+    const priority = this.realFilterValues(f.priority);
+    const source = this.realFilterValues(f.source);
+    const state = this.realFilterValues(f.state);
+    const team = this.realFilterValues(f.team);
+    const worker = this.realFilterValues(f.worker);
     const query: TaskQuery = {
       search: this.keyword() || null,
-      status: f.status.length ? f.status : null,
-      priority: f.priority.length ? f.priority : null,
-      sourceType: f.source.length ? f.source : null,
-      state: f.state.length ? f.state.map((s) => s.toUpperCase()) : null,
-      teamID: f.team ? +f.team : null,
-      assignedUserID: f.worker || (view === 'MY_TASKS' ? this.user() : null),
+      status: status.length ? status : null,
+      priority: priority.length ? priority : null,
+      sourceType: source.length ? source : null,
+      state: state.length ? state.map((s) => s.toUpperCase()) : null,
+      teamID: team.length ? team.map((t) => +t) : null,
       dueFrom: f.dueFrom || null,
       dueTo: f.dueTo || null,
-      mineOnly: view === 'MY_TASKS',
+      assignedUserID: worker.length
+        ? worker
+        : view === 'MY_TASKS'
+          ? this.user()
+            ? [this.user()!]
+            : null
+          : null,
+      explicitAssignee: worker.length > 0,
       overdueOnly: view === 'OVERDUE',
       metricFocus: focus ? METRIC_FOCUS_QUERY[focus] || null : null,
-      completionScope: this.period() || null,
+      completionScope: this.period() === ALL_PERIOD ? null : this.period(),
       sortKey: String(this.sort()),
       sortDirection: this.direction(),
       skip: 0,
@@ -580,18 +627,27 @@ export class TasksControlComponent implements OnInit, OnDestroy {
 
     return query;
   }
-
   private loadLookups(): void {
     this.api.getLookups().subscribe({
       next: (l) => {
-        this.teamsSignal.set(l.teams.map((t) => ({ id: Number(t.value), name: t.label })));
+        const teams = l.teams.map((t) => ({ id: Number(t.value), name: t.label }));
+        this.teamsSignal.set(teams);
         this.peopleSignal.set(
           l.people.map((p) => ({ id: p.value, name: p.label, team: p.teamID ?? 0 })),
         );
+        this.currentUserId.set(l.currentUserId);
+        this.teamRole.set(l.currentUserTeamId ?? teams[0]?.id ?? null);
+        if (this.role() === 'employee') this.user.set(l.currentUserId);
+
+        this.lookupFailure.set(false);
       },
-      error: (err) => console.error('טעינת קטלוגים נכשלה', err),
+      error: (err) => {
+        console.error('טעינת קטלוגים נכשלה', err);
+        this.lookupFailure.set(true);
+      },
     });
   }
+  private readonly lookupFailure = signal(false);
 
   private loadComments(taskId: number): void {
     this.api.getComments(taskId).subscribe({
@@ -613,23 +669,11 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.api.getHistory(taskId).subscribe({
       next: (rows) => {
         const mapped = rows.map(historyFromDto);
-        const seenId = new Set<number>();
-        const seenCreate = new Set<string>();
-        const unique = mapped.filter((h) => {
-          if (seenId.has(h.HistoryID)) return false;
-          seenId.add(h.HistoryID);
-          if (h.ActionType === 'CREATE') {
-            const key = h.ChangedDate;
-            if (seenCreate.has(key)) return false;
-            seenCreate.add(key);
-          }
-          return true;
-        });
         this.store.update((s) => {
           if (this.historyLoadSeq.get(taskId) !== seq) return s;
           return {
             ...s,
-            histories: [...s.histories.filter((h) => h.TaskID !== taskId), ...unique],
+            histories: [...s.histories.filter((h) => h.TaskID !== taskId), ...mapped],
           };
         });
       },
@@ -650,6 +694,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   }
   dateTimeText(d: string): string {
     return new Date(d).toLocaleString('he-IL');
+  }
+  dateTimeTextOrDash(d: string | null): string {
+    return d ? this.dateTimeText(d) : '—';
   }
   isActive(t: Task): boolean {
     return t.Status === 'OPEN' || t.Status === 'IN_PROGRESS';
@@ -683,23 +730,30 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   allowed(t: Task): boolean {
     const role = this.role();
     if (role === 'admin') return true;
-    if (role === 'manager') return t.TeamID === this.teamRole();
-    return t.AssignedUserID === this.user();
+    if (role === 'manager') {
+      const team = this.teamRole();
+      return team !== null && t.TeamID === team;
+    }
+    const me = this.user();
+    return me !== null && t.AssignedUserID === me;
   }
   canFilterByTeam(): boolean {
     return this.role() === 'admin';
   }
   teamFilterOptions(): { value: number; label: string }[] {
+    const team = this.teamRole();
     return this.teamsSignal()
-      .filter((t) => this.role() === 'admin' || t.id === this.teamRole())
+      .filter((t) => this.role() === 'admin' || (team !== null && t.id === team))
       .map((t) => ({ value: t.id, label: t.name }));
   }
   workerFilterOptions(): { value: string; label: string }[] {
-    const team = this.filters().team;
+    const teams = new Set(this.realFilterValues(this.filters().team).map((t) => Number(t)));
+    const ownTeam = this.teamRole();
     return this.peopleSignal()
       .filter(
         (p) =>
-          (!team || p.team === Number(team)) && (this.role() === 'admin' || p.team === this.teamRole()),
+          (!teams.size || teams.has(p.team)) &&
+          (this.role() === 'admin' || (ownTeam !== null && p.team === ownTeam)),
       )
       .map((p) => ({ value: p.id, label: p.name }));
   }
@@ -708,6 +762,11 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       .filter((p) => p.team === +team)
       .map((p) => ({ value: p.id, label: p.name }));
   }
+  private isAssignedToTeam(assigned: string, team: string): boolean {
+    if (!assigned) return false;
+    const person = this.peopleSignal().find((p) => p.id === assigned);
+    return !!person && person.team === +team;
+  }
   roleSelectOptions(): { value: Role; label: string }[] {
     return [
       { value: 'admin', label: 'תצוגת מנהל בקרה' },
@@ -715,8 +774,9 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       { value: 'employee', label: 'תצוגת עובד – ' + this.myUserName() },
     ];
   }
-  periodSelectOptions(): { value: string; label: string }[] {
-    return this.periods.map((p) => ({ value: p.value, label: p.label }));
+  onPeriodChange(value: string): void {
+    this.period.set(value);
+    this.loaded.set(PAGE_SIZE);
   }
   statusSelectOptions(): SelectOption[] {
     return withAllOption(this.statusOptions);
@@ -730,15 +790,17 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   stateSelectOptions(): SelectOption[] {
     return withAllOption(this.stateOptions);
   }
-  teamSelectOptions(): { value: number | null; label: string }[] {
-    return [{ value: null, label: 'הכל' }, ...this.teamFilterOptions()];
+  teamSelectOptions(): SelectOption[] {
+    return withAllOption(
+      this.teamFilterOptions().map((t) => ({ value: String(t.value), label: t.label })),
+    );
   }
-  workerSelectOptions(): { value: string | null; label: string }[] {
-    return [{ value: null, label: 'הכל' }, ...this.workerFilterOptions()];
+  workerSelectOptions(): SelectOption[] {
+    return withAllOption(this.workerFilterOptions());
   }
   readonly allFiltered = computed(() => this.store().tasks);
-  readonly visibleTasks = computed(() => this.store().tasks);
-  readonly hasMore = computed(() => this.totalCount() > this.allFiltered().length);
+  readonly visibleTasks = computed(() => (this.loading() ? [] : this.store().tasks));
+  readonly hasMore = computed(() => !this.loading() && this.totalCount() > this.store().tasks.length);
   readonly metrics = signal<TaskMetricsDto | null>(null);
   readonly kpis = computed<Kpi[]>(() => {
     const m = this.metrics();
@@ -757,33 +819,79 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   });
   setRole(value: string): void {
     const role = value as Role;
+    if (role === this.role()) return;
     this.role.set(role);
+    this.resetRoleScope();
+  }
+  private resetRoleScope(): void {
     this.view.set('MY_TASKS');
+    this.dueFromDate.set(null);
+    this.dueToDate.set(null);
     this.filters.set(EMPTY_FILTERS());
+    this.resetSelectedFilters();
     this.keyword.set('');
     this.metricFocus.set('');
+    this.period.set(ALL_PERIOD);
     this.loaded.set(PAGE_SIZE);
-    if (role === 'employee') this.user.set(this.currentUserId());
+    if (this.role() === 'employee') this.user.set(this.currentUserId());
   }
   readonly myUserName = computed(() => {
     const id = this.currentUserId();
+    if (!id) return 'המשתמש המחובר';
     return this.peopleSignal().find((p) => p.id === id)?.name ?? id;
   });
   setView(v: View): void {
+    const previous = this.view();
+    if (v === previous) {
+      return;
+    }
+    this.resetStore();
+    this.loading.set(true);
     this.view.set(v);
-    localStorage.setItem(VIEW_STORAGE, v);
     this.loaded.set(PAGE_SIZE);
+    this.api.saveLastTaskView(v).subscribe({
+      error: (err) => {
+        console.error('שמירת התצוגה נכשלה', err);
+        this.resetStore();
+        this.loading.set(true);
+        this.view.set(previous);
+        this.loaded.set(PAGE_SIZE);
+        this.notify.error('שמירת התצוגה נכשלה — נסו שוב');
+      },
+    });
+  }
+
+  private loadLastTaskView(): void {
+    this.api.getLastTaskView().subscribe({
+      next: (res) => {
+        const view = res?.view as View;
+        if (view && view !== this.view()) {
+          this.view.set(view);
+          this.loaded.set(PAGE_SIZE);
+        }
+      },
+      error: (err) => console.error('טעינת התצוגה השמורה נכשלה', err),
+    });
   }
   onSearch(value: string): void {
     this.keyword.set(value);
     this.loaded.set(PAGE_SIZE);
   }
-  isOptionChecked(item: unknown, values: readonly string[]): boolean {
+  isOptionChecked(
+    item: unknown,
+    values: readonly string[],
+    allValues: readonly string[],
+  ): boolean {
     if (this.isAllItem(item)) {
-      return values.length === 0;
+      return this.allChecked(values, allValues);
     }
     const value = this.optionValueOf(item);
     return value !== null && values.includes(value);
+  }
+  private allChecked(values: readonly string[], allValues: readonly string[]): boolean {
+    if (!allValues.length) return false;
+    const real = this.realFilterValues(values);
+    return real.length === allValues.length && allValues.every((v) => real.includes(v));
   }
   private optionValueOf(item: unknown): string | null {
     const value =
@@ -793,39 +901,110 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     return value == null || value === '' ? null : String(value);
   }
   isAllItem(item: unknown): boolean {
-    if (item === null || item === undefined) {
-      return true;
+    if (item === null || item === undefined) return false;
+    if (typeof item !== 'object') return false;
+    const option = item as { value?: unknown; label?: unknown };
+    if (option.value === ALL_VALUE) return true;
+    return option.value == null && this.optionLabel(item) === ALL_OPTION_LABEL;
+  }
+  optionLabel(item: unknown): string {
+    if (item !== null && typeof item === 'object') {
+      const option = item as { value?: unknown; label?: unknown };
+      if (option.label != null) return String(option.label);
+      return option.value == null ? ALL_OPTION_LABEL : String(option.value);
     }
-    if (typeof item !== 'object') {
-      return !item;
+    return item == null ? '' : String(item);
+  }
+  /**
+   * ערכי כל הפריטים במסנן (ללא "הכל") — לחישוב מצב "הכל" ולסימון הפריטים.
+   * הרשימה נגזרת מהאפשרויות המוצגות כעת, ולכן משתנה יחד עם הצוות הפעיל.
+   */
+  filterOptionValues(key: MultiFilterKey): string[] {
+    switch (key) {
+      case 'status':
+        return this.statusOptions.map((o) => String(o.value));
+      case 'priority':
+        return this.priorityOptions.map((o) => String(o.value));
+      case 'source':
+        return this.sourceOptions.map((o) => String(o.value));
+      case 'state':
+        return this.stateOptions.map((o) => String(o.value));
+      case 'team':
+        return this.teamFilterOptions().map((t) => String(t.value));
+      default:
+        return this.workerFilterOptions().map((w) => String(w.value));
     }
-    const value = (item as { value?: unknown }).value;
-    return value == null || value === '';
   }
-  isSingleChecked(item: unknown, current: string): boolean {
-    return this.isAllItem(item) ? !current : this.optionValueOf(item) === current;
+  
+  onFilterOptionClick(event: Event, key: MultiFilterKey, item: unknown): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (this.isAllItem(item)) {
+      this.toggleAllOption(key, item);
+      return;
+    }
+    const value = this.optionValueOf(item);
+    if (value === null) return;
+    this.toggleOption(key, value);
   }
-  onMultiOptionChange(
-    key: 'status' | 'priority' | 'source' | 'state',
-    value: unknown,
-  ): void {
-    const raw = Array.isArray(value) ? value : [value];
-    const list = raw
-      .map((v) =>
-        v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v,
-      )
-      .filter((v): v is string => typeof v === 'string' && v !== '');
-    this.setMultiFilter(key, list);
+  toggleAllOption(key: MultiFilterKey, item: unknown): void {
+    if (!this.isAllItem(item)) return;
+    const allValues = this.filterOptionValues(key);
+    const wasAll = this.allChecked(this.selected()[key], allValues);
+    this.applyMultiSelection(key, wasAll ? [] : allValues);
   }
-  setMultiFilter(
-    key: 'status' | 'priority' | 'source' | 'state',
-    value: readonly (string | null)[] | null,
-  ): void {
-    const list = Array.isArray(value)
-      ? value.filter((v): v is string => typeof v === 'string' && v !== '')
-      : [];
-    this.filters.update((f) => ({ ...f, [key]: list }));
+
+  toggleOption(key: MultiFilterKey, value: string): void {
+    const current = this.realFilterValues(this.selected()[key]);
+    const next = current.includes(value)
+      ? current.filter((v) => v !== value)
+      : [...current, value];
+    this.applyMultiSelection(key, next);
+  }
+  private applyMultiSelection(key: MultiFilterKey, values: readonly string[]): void {
+    const checked = [...values];
+    this.selected.update((s) => ({ ...s, [key]: checked }));
+    // הרשימה המסומנת וה-ngModel הם אותו דבר; הסינון נגזר ממנה כאן ומיד,
+    // בלי לעבור דרך מצב ביניים שבו filters מכיל את כל הערכים.
+    this.filters.update((f) => ({ ...f, [key]: this.effectiveFilterValues(key, checked) }));
     this.loaded.set(PAGE_SIZE);
+  }
+  private effectiveFilterValues(key: MultiFilterKey, checked: readonly string[]): string[] {
+    const real = this.realFilterValues(checked);
+    const allValues = this.filterOptionValues(key);
+    const noEffectiveFilter =
+      real.length === 0 || (allValues.length > 0 && real.length === allValues.length);
+    return noEffectiveFilter ? [] : real;
+  }
+  private syncAllSelectLikeValues(): void {
+    (['status', 'priority', 'team', 'worker', 'source', 'state'] as MultiFilterKey[]).forEach((k) =>
+      this.syncSelectLikeValue(k),
+    );
+  }
+  syncSelectLikeValue(key: MultiFilterKey): void {
+    const effective = this.effectiveFilterValues(key, this.selected()[key]);
+    if (this.sameMembers(this.filters()[key], effective)) return;
+    this.filters.update((f) => ({ ...f, [key]: [...effective] }));
+  }
+  private sameMembers(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((v) => b.includes(v));
+  }
+  private realFilterValues(values: readonly string[]): string[] {
+    return values.filter((v) => v !== '' && v !== ALL_VALUE);
+  }
+  onMultiOptionChange(key: MultiFilterKey, value: unknown): void {
+    const incoming = (Array.isArray(value) ? value : [value])
+      .map((v) => (v !== null && typeof v === 'object' ? (v as { value?: unknown }).value : v))
+      .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+      .map((v) => String(v))
+      .filter((v) => v !== '');
+    const allValues = this.filterOptionValues(key);
+    const next = !incoming.length
+      ? allValues
+      : this.sameMembers(incoming, this.realFilterValues(this.selected()[key]))
+        ? this.selected()[key]
+        : incoming;
+    this.applyMultiSelection(key, next);
   }
   sizePanelOverlay(): void {
     const doc: Document = this.elRef.nativeElement.ownerDocument;
@@ -845,29 +1024,79 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       });
     });
   }
-  singleLabel(value: string, options: readonly { value: unknown; label: string }[]): string {
-    if (!value) {
+  multiLabel(
+    values: readonly string[] | readonly number[],
+    options: readonly { value: unknown; label: string }[],
+  ): string {
+    const real = this.realFilterValues(values.map(String));
+    if (!real.length) {
       return 'הכל';
     }
-    return options.find((o) => String(o.value) === value)?.label ?? value;
+    return real
+      .map((v) => options.find((o) => String(o.value) === String(v))?.label ?? String(v))
+      .join(', ');
   }
   filterSummary(values: readonly string[], labels: Record<string, string>): string {
-    if (!values.length) {
+    const real = this.realFilterValues(values);
+    if (!real.length) {
       return 'הכל';
     }
-    return values.map((v) => labels[v] ?? v).join(', ');
+    return real.map((v) => labels[v] ?? v).join(', ');
   }
-  setFilter(key: 'team' | 'worker' | 'dueFrom' | 'dueTo', value: string | number | null): void {
+  /** מסננים בעלי ערך יחיד — טווח תאריך יעד בלבד. */
+  setFilter(key: 'dueFrom' | 'dueTo', value: string | null): void {
     this.filters.update((f) => ({ ...f, [key]: value == null ? '' : String(value) }));
     this.loaded.set(PAGE_SIZE);
   }
+
+  onDateFilterChange(key: 'dueFrom' | 'dueTo', value: Date | null): void {
+    let picked = value instanceof Date ? value : null;
+    if (!picked) {
+      (key === 'dueFrom' ? this.dueFromDate : this.dueToDate).set(null);
+      this.setFilter(key, null);
+      return;
+    }
+    if (key === 'dueFrom') {
+      const to = this.dueToDate();
+      if (to && picked > to) {
+        picked = to;
+        this.notify.warn('"מתאריך" לא יכול להיות מאוחר מ"עד תאריך" — לא נבחר תאריך מוקדם יותר');
+      }
+      this.dueFromDate.set(picked);
+    } else {
+      const from = this.dueFromDate();
+      if (from && picked < from) {
+        picked = from;
+        this.notify.warn('"עד תאריך" לא יכול להיות מוקדם מ"מתאריך" — לא נבחר תאריך מאוחר יותר');
+      }
+      this.dueToDate.set(picked);
+    }
+    this.setFilter(key, this.toIso(picked) || null);
+  }
+  private toIso(value: Date): string {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
   clearFilters(): void {
+    this.resetStore();
+    this.dueFromDate.set(null);
+    this.dueToDate.set(null);
+    this.loading.set(true);
     this.keyword.set('');
     this.filters.set(EMPTY_FILTERS());
+    this.resetSelectedFilters();
+    this.metricFocus.set('');
     this.loaded.set(PAGE_SIZE);
+  }
+  private resetSelectedFilters(): void {
+    this.selected.set({ status: [], priority: [], team: [], worker: [], source: [], state: [] });
   }
   toggleMetric(key: MetricKey): void {
     const next = this.metricFocus() === key ? '' : key;
+    this.resetStore();
+    this.loading.set(true);
     this.metricFocus.set(next);
   }
 
@@ -888,53 +1117,89 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.loadError.set(false);
     this.requestList();
   }
+  retryMetrics(): void {
+    this.metricsError.set(false);
+    this.metricsRetryWaiters.push((success) => {
+      if (success) this.notify.success('המדדים נטענו מחדש');
+    });
+    this.metricsReq.next();
+  }
   refresh(): void {
+    let listResult: boolean | null = null;
+    let metricsResult: boolean | null = null;
+    const report = (): void => {
+      if (listResult === null || metricsResult === null) return;
+      if (listResult && metricsResult) {
+        this.notify.success('הנתונים רועננו מהשרת');
+      } else if (!listResult && !metricsResult) {
+        this.notify.error('רענון הנתונים נכשל — נסו שוב');
+      } else if (listResult) {
+        this.notify.warn('רשימת המשימות רועננה, אך טעינת מדדי הסיכום נכשלה');
+      } else {
+        this.notify.warn('מדדי הסיכום רועננו, אך טעינת רשימת המשימות נכשלה');
+      }
+    };
+    const id = ++this.resetRequestId;
+    this.listResetWaiters.push({
+      id,
+      ok: (success) => {
+        listResult = success;
+        report();
+      },
+    });
+    this.metricsRetryWaiters.push((success) => {
+      metricsResult = success;
+      report();
+    });
     this.requestList();
-    this.notify.success('הנתונים רועננו מהשרת');
   }
   resetDemo(): void {
     this.role.set('admin');
-    this.view.set('ALL');
-    this.period.set('');
-    this.loaded.set(PAGE_SIZE);
-    this.metricFocus.set('');
-    this.clearFilters();
+    this.resetRoleScope();
+    this.setView('ALL');
     this.closeModal();
-    this.requestList();
+    if (this.lookupFailure()) this.loadLookups();
     this.notify.success('הנתונים נטענו מחדש');
   }
   private takeFormSnapshot(): void {
-    this.formSnapshot.set(JSON.stringify(this.form()));
+    this.formSnapshot.set(this.form() ? { ...this.form()! } : null);
   }
-  private hasUnsavedChanges(mode: 'create' | 'edit' | 'detail' = 'edit'): boolean {
+  private hasUnsavedChanges(mode: 'edit' | 'detail' = 'edit'): boolean {
     if (mode === 'detail') {
-      // בפרטי משימה אין טופס — רק טיוטת הערה חוסמת סגירה
       return this.commentsDraft().trim().length > 0;
     }
     const f = this.form();
+    const base = this.formSnapshot();
     if (!f) return false;
-    const baseline = mode === 'create' ? JSON.stringify(EMPTY_CREATE_FORM()) : this.formSnapshot();
-    return JSON.stringify(f) !== baseline;
+    if (!base) return true;
+    return (
+      f.title !== base.title ||
+      f.description !== base.description ||
+      f.team !== base.team ||
+      f.assigned !== base.assigned ||
+      f.priority !== base.priority ||
+      f.due !== base.due
+    );
+  }
+  private exitEdit(): void {
+    this.form.set(null);
+    this.formSnapshot.set(null);
+    this.formErrors.set({});
+    this.editingId.set(null);
+    this.editMode.set(false);
   }
   private discardForm(): void {
-    const id = this.editingId();
-    this.form.set(null);
-    this.formSnapshot.set('');
-    this.formErrors.set({});
-    if (id) {
-      this.openDetails(id, this.detailTab());
-      return;
-    }
+    this.exitEdit();
     this.modalTitle.set(null);
     this.detailId.set(null);
     this.detailTab.set('info');
-    this.editingId.set(null);
   }
   closeModal(): void {
-    const mode = this.form() ? (this.editingId() ? 'edit' : 'create') : 'detail';
+    const mode: 'edit' | 'detail' = this.form() ? 'edit' : 'detail';
     if (!this.hasUnsavedChanges(mode)) {
       this.discardForm();
       this.commentsDraft.set('');
+      this.backToList();
       return;
     }
     this.confirmDiscard('close');
@@ -943,20 +1208,19 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     if (event.target === event.currentTarget) this.closeModal();
   }
   cancelForm(): void {
-    const mode = this.editingId() ? 'edit' : 'create';
-    if (!this.hasUnsavedChanges(mode)) {
-      this.discardForm();
+    if (!this.hasUnsavedChanges('edit')) {
+      this.exitEdit();
       return;
     }
     this.confirmDiscard('cancel');
   }
   private confirmDiscard(action: 'cancel' | 'close'): void {
-    const isCreate = !this.editingId();
     this.confirmationService.confirm({
       header: 'ביטול השינויים',
-      message: isCreate
-        ? 'מילאת פרטים בטופס המשימה החדשה. ' + 'האם לבטל את השינויים ולסגור את החלון?'
-        : 'ביצעת שינויים בפרטי המשימה. ' + 'האם לבטל את השינויים ולצאת מהעריכה?',
+      message:
+        action === 'close'
+          ? 'ביצעת שינויים בפרטי המשימה. האם לבטל את השינויים ולחזור לרשימה?'
+          : 'ביצעת שינויים בפרטי המשימה. האם לבטל את השינויים ולחזור למצב צפייה?',
       icon: 'pi pi-exclamation-triangle',
       acceptLabel: 'כן, בטל',
       rejectLabel: 'המשך בעריכה',
@@ -964,28 +1228,82 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       rejectButtonStyleClass: 'dm-confirm__reject',
       dismissableMask: true,
       accept: () => {
-        this.discardForm();
         if (action === 'close') {
+          this.discardForm();
           this.commentsDraft.set('');
+        } else {
+          this.exitEdit();
         }
       },
     });
   }
   openCreate(): void {
-    this.detailId.set(null);
-    this.editingId.set(null);
-    this.commentsDraft.set('');
-    this.formErrors.set({});
-    this.form.set(EMPTY_CREATE_FORM());
-    this.takeFormSnapshot();
-    this.modalTitle.set('יצירת משימה חדשה');
+    this.showCreateTask.set(true);
   }
+
+  onTaskCreated(created?: TaskDto): void {
+    this.showCreateTask.set(false);
+    this.requestList();
+    if (!created) return;
+    this.verifyTaskVisible(created);
+  }
+
+  readonly createdOutsideList = signal<Task | null>(null);
+  private verifyTaskVisible(created: TaskDto): void {
+    const query = this.buildQuery();
+    this.api.findPosition(created.taskID, query).subscribe({
+      next: ({ position }) => {
+        if (position === null) {
+          this.createdOutsideList.set(fromDto(created));
+          return;
+        }
+        if (position < this.loaded()) {
+          this.createdOutsideList.set(null);
+          return;
+        }
+        this.loaded.set(position + 1);
+        this.focusTaskId.set(created.taskID);
+        this.notify.info('המשימה נוצרה — מוצגת ברשימה');
+      },
+      error: (err) => {
+        console.error('בדיקת הצגת המשימה החדשה נכשלה', err);
+      },
+    });
+  }
+
+  readonly focusTaskId = signal<number | null>(null);
+
+  dismissCreatedNotice(): void {
+    this.createdOutsideList.set(null);
+  }
+
+  resetFiltersToTask(): void {
+    const t = this.createdOutsideList();
+    if (!t) return;
+    this.createdOutsideList.set(null);
+    this.clearFilters();
+    this.setView('ALL');
+    this.loaded.set(PAGE_SIZE);
+    this.focusTaskId.set(t.TaskID);
+    this.openDetails(t.TaskID);
+  }
+  readonly editMode = signal(false);
+
+  canEdit(t: Task): boolean {
+    return this.allowed(t) && this.isActive(t);
+  }
+
   openEdit(id: number): void {
     const t = this.store().tasks.find((x) => x.TaskID === id);
-    if (!t || !this.isActive(t)) {
+    if (!t || !this.canEdit(t)) {
       this.notify.warn('עריכה אינה זמינה במצב זה');
       return;
     }
+    if (this.detailId() !== id) {
+      this.detailId.set(id);
+      this.syncRouteToTask(id);
+    }
+    this.statusMenuOpen.set(false);
     this.editingId.set(id);
     this.formErrors.set({});
     this.form.set({
@@ -997,7 +1315,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       due: t.DueDate,
     });
     this.takeFormSnapshot();
-    this.modalTitle.set(`עריכת משימה #${id}`);
+    this.editMode.set(true);
   }
   updateForm<K extends keyof FormModel>(key: K, value: FormModel[K]): void {
     this.form.update((f) => (f ? { ...f, [key]: value } : f));
@@ -1012,7 +1330,10 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   }
   onFormTeamChange(team: string | number): void {
     const value = String(team);
-    this.form.update((f) => (f ? { ...f, team: value, assigned: '' } : f));
+    const keepsAssigned = this.isAssignedToTeam(this.form()?.assigned ?? '', value);
+    this.form.update((f) =>
+      f ? { ...f, team: value, assigned: keepsAssigned ? f.assigned : '' } : f,
+    );
     this.formErrors.update((e) => {
       const next = { ...e };
       delete next.team;
@@ -1024,6 +1345,21 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const id = this.editingId();
     return id ? this.store().tasks.find((x) => x.TaskID === id) ?? null : null;
   }
+  readonly editSourceView = computed<TaskSourceView | null>(() => {
+    const t = this.editingTask;
+    if (!t) return null;
+    return sourceViewOf({
+      sourceType: t.SourceType,
+      sourceSystemCode: t.SourceSystemCode,
+      sourceEntityType: t.SourceEntityType,
+      sourceEntityID: t.SourceEntityID,
+      sourceURL: t.SourceURL,
+      metricID: t.MetricID,
+    });
+  });
+
+  readonly sourceTypeLabel = sourceTypeLabel;
+  readonly metricLabel = metricLabel;
 
   /**
    * בדיקת כל שדות הטופס — אותה לוגיקה כמו בשרת (TasksController.Create),
@@ -1078,7 +1414,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     if (!id) {
       this.working.set(true);
       this.creating.set(true);
-      this.startCreateSpinner();
       this.api
         .create({
           taskTitle: title,
@@ -1090,14 +1425,14 @@ export class TasksControlComponent implements OnInit, OnDestroy {
         })
         .subscribe({
           next: (created) => {
-            this.refreshAfterChange(created.taskID);
+            this.refreshAfterChange();
             const mapped = fromDto(created);
             this.finishCreate(() => {
-              this.formSnapshot.set('');
+              this.formSnapshot.set(null);
               this.form.set(null);
               this.formErrors.set({});
               this.openDetails(mapped.TaskID);
-              this.notify.success('המשימה נוצרה');
+              this.notify.success('המשימה נוצרה בהצלחה');
             });
           },
           error: (err) => {
@@ -1131,31 +1466,41 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       })
       .subscribe({
         next: () => {
-          this.refreshAfterChange(id);
+          this.refreshAfterChange();
+          this.reloadDetailFromServer(id);
           this.working.set(false);
-          this.formSnapshot.set('');
-          this.formErrors.set({});
-          this.openDetails(id, this.detailTab());
+          this.exitEdit();
+          this.loadHistory(id);
           this.notify.success('פרטי המשימה עודכנו');
         },
         error: (err) => {
           this.working.set(false);
           console.error('עדכון נכשל', err);
-          this.notify.errorFromServer(err, 'עדכון המשימה נכשל. ייתכן שהמשימה שונתה בינתיים.');
+          if (this.isConcurrencyConflict(err)) {
+            this.refreshAfterChange();
+            this.notify.warn(CONCURRENCY_MESSAGE);
+            return;
+          }
+          this.notify.errorFromServer(err, 'עדכון המשימה נכשל');
         },
       });
   }
-  private createStartedAt = 0;
-  private startCreateSpinner(): void {
-    this.createStartedAt = Date.now();
+  private isConcurrencyConflict(err: unknown): boolean {
+    return err instanceof HttpErrorResponse && err.status === 409;
   }
   private finishCreate(done: () => void): void {
-    const remaining = Math.max(0, CREATE_SPINNER_MS - (Date.now() - this.createStartedAt));
-    setTimeout(() => {
-      this.creating.set(false);
-      this.working.set(false);
-      done();
-    }, remaining);
+    this.creating.set(false);
+    this.working.set(false);
+    done();
+  }
+
+  onRowClick(event: Event, id: number): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [data-no-row-click]')) {
+      return;
+    }
+    if (event instanceof KeyboardEvent) event.preventDefault();
+    this.openDetails(id);
   }
   openDetails(id: number, tab = 'info'): void {
     const t = this.store().tasks.find((x) => x.TaskID === id);
@@ -1165,15 +1510,15 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
     if (!this.allowed(t)) {
       this.notify.warn('אין הרשאה לצפייה במשימה');
+      this.clearRouteTaskId();
       return;
     }
     this.detailId.set(id);
     this.detailTab.set(tab);
-    this.editingId.set(null);
-    this.form.set(null);
-    this.formSnapshot.set('');
-    this.formErrors.set({});
+    this.statusMenuOpen.set(false);
+    this.exitEdit();
     this.modalTitle.set(`משימה #${id} – ${t.TaskTitle}`);
+    this.syncRouteToTask(id);
     this.loadComments(id);
     if (tab === 'comments') {
       this.commentsDraft.set('');
@@ -1181,6 +1526,22 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     this.loadHistory(id);
     this.markViewed(id);
   }
+  private reloadDetailFromServer(id: number): void {
+    this.api.getById(id).subscribe({
+      next: (dto) => {
+        const fresh = fromDto(dto);
+        this.store.update((s) => ({
+          ...s,
+          tasks: s.tasks.map((x) => (x.TaskID === id ? fresh : x)),
+        }));
+        if (this.detailId() === id) {
+          this.modalTitle.set(`משימה #${id} – ${fresh.TaskTitle}`);
+        }
+      },
+      error: (err) => console.error('רענון פרטי המשימה נכשל', err),
+    });
+  }
+
   private loadDetailsFromServer(id: number, tab: string): void {
     this.api.getById(id).subscribe({
       next: (dto) => {
@@ -1192,23 +1553,139 @@ export class TasksControlComponent implements OnInit, OnDestroy {
             : [...s.tasks, task],
         }));
         this.openDetails(id, tab);
+        if (this.hasMore() && !this.loadingMore()) this.listReq.next('append');
       },
       error: (err) => {
         console.error('טעינת המשימה נכשלה', err);
         this.notify.warn('לא ניתן לטעון את המשימה, ייתכן שאין הרשאה לצפייה בה');
+        this.clearRouteTaskId();
       },
     });
   }
+  private wireRouteTaskId(): void {
+    const sync = () => {
+      this.routeTaskId.set(this.readTaskIdFromRoute());
+      if (this.routeTaskId() === null) this.routeIdPending = null;
+      this.applyRouteTaskId();
+    };
+    this.routeTaskId.set(this.readTaskIdFromRoute());
+    sync();
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd), takeUntil(this.destroy$))
+      .subscribe(() => {
+        const id = this.readTaskIdFromRoute();
+        if (id === null && this.detailId() !== null) {
+          this.closeDetailSafely();
+          return;
+        }
+        sync();
+      });
+  }
+
+  private closeDetailSafely(): void {
+    const mode: 'edit' | 'detail' = this.form() ? 'edit' : 'detail';
+    if (!this.hasUnsavedChanges(mode)) {
+      this.discardForm();
+      this.commentsDraft.set('');
+      this.restoreScroll();
+      return;
+    }
+    this.confirmDiscard('close');
+  }
+
+  private readTaskIdFromRoute(): number | null {
+    const segments = this.router.parseUrl(this.router.url).root.children['primary']?.segments ?? [];
+    const seg = segments.length > 1 && segments[0].path === 'tasks' ? segments[1].path : null;
+    const id = seg ? Number(decodeURIComponent(seg)) : NaN;
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+
+  private applyRouteTaskId(): void {
+    const id = this.routeTaskId();
+    if (id === null) return;
+    if (!this.listReady) {
+      this.routeIdPending = id;
+      return;
+    }
+    if (this.detailId() === id) return;
+    this.routeIdPending = null;
+    this.openDetails(id);
+  }
+
+  private onListResetLoaded(): void {
+    this.listReady = true;
+    const pending = this.routeIdPending;
+    if (pending !== null) {
+      this.routeTaskId.set(pending);
+      this.applyRouteTaskId();
+    }
+    if (this.restoreScrollPending) {
+      this.restoreScrollPending = false;
+      this.restoreListScroll();
+    }
+  }
+
+  private saveListScroll(): void {
+    if (this.listWindowY > 0 || this.listScrollTop > 0) return;
+    const doc: Document = this.elRef.nativeElement.ownerDocument;
+    const scrollers: HTMLElement[] = [
+      ...Array.from(doc.querySelectorAll<HTMLElement>('.page-contect')),
+      (doc.scrollingElement as HTMLElement | null) ?? doc.documentElement,
+    ];
+    const main = scrollers.reduce<HTMLElement | null>(
+      (best, cur) => (!best || cur.scrollTop > best.scrollTop ? cur : best),
+      null,
+    );
+    this.listScrollTop = main ? main.scrollTop : 0;
+    this.listWindowY = window.scrollY || 0;
+  }
+
+  private restoreScroll(): void {
+    if (this.detailId() !== null || this.readTaskIdFromRoute() !== null) return;
+    this.restoreListScroll();
+  }
+
+  private restoreListScroll(): void {
+    const top = this.listScrollTop;
+    const winY = this.listWindowY;
+    requestAnimationFrame(() => {
+      const host = this.elRef.nativeElement;
+      if (!host.isConnected) return;
+      const scroller = host.closest('.page-contect') as HTMLElement | null;
+      if (scroller) scroller.scrollTop = top;
+      else window.scrollTo({ top: winY, behavior: 'instant' as ScrollBehavior });
+    });
+  }
+
+  private syncRouteToTask(id: number): void {
+    this.saveListScroll();
+    this.routeTaskId.set(id);
+    this.routeIdPending = null;
+    const current = this.readTaskIdFromRoute();
+    if (current === id) return;
+    this.router.navigate(['/tasks', id], { replaceUrl: false, queryParamsHandling: 'preserve' });
+  }
+
+  private backToList(): void {
+    this.restoreScrollPending = true;
+    this.routeTaskId.set(null);
+    this.routeIdPending = null;
+    if (this.readTaskIdFromRoute() !== null) {
+      this.router.navigate(['/tasks'], { queryParamsHandling: 'preserve' });
+      return;
+    }
+    this.restoreScroll();
+  }
+
+  private clearRouteTaskId(): void {
+    this.routeTaskId.set(null);
+    this.routeIdPending = null;
+    if (this.readTaskIdFromRoute() !== null) {
+      this.router.navigate(['/tasks'], { replaceUrl: true, queryParamsHandling: 'preserve' });
+    }
+  }
   private markViewed(id: number): void {
-    const t = this.store().tasks.find((x) => x.TaskID === id);
-    if (!t?.IsNewForMe) return;
     this.api.markViewed(id).subscribe({
-      next: () => {
-        this.store.update((s) => ({
-          ...s,
-          tasks: s.tasks.map((x) => (x.TaskID === id ? { ...x, IsNewForMe: false } : x)),
-        }));
-      },
       error: (err) => console.error('סימון הצפייה נכשל', err),
     });
   }
@@ -1229,25 +1706,58 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   detailTransitions(t: Task): StatusTransition[] {
     return TRANSITIONS[t.Status].map((s) => ({
       status: s,
-      label: s === 'OPEN' ? 'פתיחה מחדש' : STATUS_LABELS[s],
+      label: s === 'OPEN' && t.Status !== 'OPEN' ? 'פתיחה מחדש' : STATUS_LABELS[s],
       primary: s === 'CANCELLED',
     }));
+  }
+  canChangeStatus(t: Task): boolean {
+    return this.allowed(t) && this.isActive(t);
+  }
+  toggleStatusMenu(): void {
+    this.statusMenuOpen.update((open) => !open);
+  }
+  closeStatusMenu(): void {
+    this.statusMenuOpen.set(false);
+  }
+  pickStatus(id: number, status: Status): void {
+    this.statusMenuOpen.set(false);
+    if (status === 'CANCELLED') {
+      this.confirmCancel(id);
+      return;
+    }
+    this.changeStatus(id, status);
+  }
+  private confirmCancel(id: number): void {
+    const t = this.store().tasks.find((x) => x.TaskID === id);
+    if (!t) return;
+    this.confirmationService.confirm({
+      header: 'ביטול המשימה',
+      message: `האם לבטל את המשימה "${t.TaskTitle}"? המשימה תיסגר בסטטוס "בוטלה", וניתן יהיה לפותחה מחדש רק דרך "פתיחה מחדש".`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'כן, בטל את המשימה',
+      rejectLabel: 'חזרה',
+      acceptButtonStyleClass: 'dm-confirm__accept',
+      rejectButtonStyleClass: 'dm-confirm__reject',
+      dismissableMask: true,
+      accept: () => this.changeStatus(id, 'CANCELLED'),
+    });
+  }
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.closeStatusMenu();
+  }
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (!this.statusMenuOpen()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.status-menu-anchor')) return;
+    this.closeStatusMenu();
   }
   detailHistory(t: Task): HistoryEntry[] {
     return this.store()
       .histories.filter((x) => x.TaskID === t.TaskID)
       .slice()
       .sort((a, b) => b.ChangedDate.localeCompare(a.ChangedDate) || b.HistoryID - a.HistoryID);
-  }
-  detailHistoryRows(t: Task): HistoryEntry[] {
-    const seen = new Set<string>();
-    return this.detailHistory(t).filter((h) => {
-      const key = [h.ActionType, h.FieldName ?? '', h.OldValue ?? '', h.NewValue ?? '',
-        h.ChangedBy, h.ChangedDate].join('|');
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
   }
   detailComments(t: Task): CommentEntry[] {
     return this.store()
@@ -1269,7 +1779,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
           comments: [...s.comments, mapped],
         }));
         this.commentsDraft.set('');
-        this.refreshAfterChange(t.TaskID);
+        this.refreshAfterChange();
         this.notify.success('ההערה נוספה');
       },
       error: (err) => {
@@ -1294,13 +1804,14 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   }
   changeStatus(id: number, status: Status): void {
     const t = this.store().tasks.find((x) => x.TaskID === id);
-    if (!t || !this.allowed(t) || !TRANSITIONS[t.Status].includes(status)) {
+    if (!t) return;
+    if (!this.allowed(t) || !TRANSITIONS[t.Status].includes(status)) {
       this.notify.warn('מעבר הסטטוס אינו מורשה');
       return;
     }
     this.api.changeStatus(id, status, t.RowVersion).subscribe({
       next: (updated) => {
-        this.refreshAfterChange(id);
+        this.refreshAfterChange();
         this.loadHistory(id);
         if (this.detailId() === id) {
           this.modalTitle.set(`משימה #${id} – ${updated.taskTitle}`);

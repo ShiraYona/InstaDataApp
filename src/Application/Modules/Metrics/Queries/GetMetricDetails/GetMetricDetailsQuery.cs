@@ -259,7 +259,7 @@ ORDER BY COUNT_BIG(*) DESC";
         var raw = await ScalarAsync(conn, $"SELECT COUNT_BIG(*) FROM [{source.ObjectName}]{periodWhere}", periodParams, ct);
         return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
     }
-    
+
     private async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
         DbConnection conn, CtrlDataSource source, CtrlMetric metric, string? dateFieldName,
         Dictionary<string, string> sourceColumns, GetMetricDetailsQuery request, CancellationToken ct)
@@ -273,7 +273,8 @@ ORDER BY COUNT_BIG(*) DESC";
 
         if (periodDays is not null)
         {
-            return (request.FromDate, request.ToDate);
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            return (today.AddDays(-(periodDays.Value - 1)), today);
         }
 
         if (metric.DateFromValue is { } storedFrom && metric.DateToValue is { } storedTo)

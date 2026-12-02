@@ -22,25 +22,33 @@
 </div>
 @if (detailKey() !== null) {
   <app-detailed-dialogue [metricKey]="detailKey()!"
+                         [metricId]="detailMetricId()"
                          [card]="detailCard()"
                          [fromDate]="dateRange().from" [toDate]="dateRange().to"
                          (closed)="closeDetail()" />
 }
 
+<app-adding-new-data-entry
+  [(visible)]="newDataVisible"
+  (saved)="onDataSaved($event)" />
+
+
 <app-control-panel-filters
   [refreshing]="refreshing()"
   (filtersChanged)="onFiltersChanged($event)"
   (cardsPerRowChanged)="onCardsPerRowChanged($event)"
-  (refreshRequested)="onRefreshRequested()">
+  (refreshRequested)="onRefreshRequested()"
+  (searchQueryChanged)="onSearchQueryChanged()">
 </app-control-panel-filters>
 
 <app-control-panel-cube
   #cube
   [columns]="cardsPerRow() ?? 4"
-  [period]="period() ?? 30"
+ [period]="period()"
   [searchMetricName]="searchMetricName()"
-  [refreshToken]="refreshToken()" 
-  (detail)="openDetail($event)">
+  [refreshToken]="refreshToken()"
+  (detail)="openDetail($event)"
+  (refreshFinished)="onCubeRefreshed()">
 </app-control-panel-cube>
 
 <app-adding-new-data-entry

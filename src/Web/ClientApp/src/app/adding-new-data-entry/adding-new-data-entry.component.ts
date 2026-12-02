@@ -143,10 +143,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   rangeOptions: LookupOption[] = [];
 
-  private periodChoiceCache: LookupOption[] = [];
-
-  private periodChoiceCacheKey = '';
-
   calculationTypeOptions: LookupOption[] = [];
 
   cardIcons: LookupOption[] = [];
@@ -657,21 +653,15 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   // אפשרויות התקופה = שורות CTRL_CalculationDays; הערך שנשלח הוא המזהה int
   get periodOptions(): LookupOption[] {
+    const options = this.rangeOptions.filter(option => option.value !== DATE_RANGE_IDENTIFIER);
     const current = this.calculationDayIdValue;
-    const periods = this.rangeOptions.filter(option => option.value !== DATE_RANGE_IDENTIFIER);
-    const key = `${current ?? ''}|${periods.map(option => `${option.value}:${option.label}`).join(',')}`;
-
-    if (key !== this.periodChoiceCacheKey) {
-      this.periodChoiceCacheKey = key;
-      this.periodChoiceCache = current === null || periods.some(option => option.value === current)
-        ? periods
-        : [...periods, {
-            value: current,
-            label: this.rangeOptions.find(option => option.value === current)?.label ?? current
-          }];
+    if (current === null || options.some(option => option.value === current)) {
+      return options;
     }
-
-    return this.periodChoiceCache;
+    return [
+      ...options,
+      { value: current, label: this.periodLabelFor(this.pendingEditMetric ?? this.editingMetric, current), code: current }
+    ];
   }
 
   private get dateRangeSelected(): boolean {
@@ -1152,12 +1142,15 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private periodLabelFor(edit: MetricListItemDto | null, stored: string): string {
-    if (!edit) {
-      return stored;
+    const known = this.rangeOptions.find(option => option.value === stored)?.label;
+    if (known) {
+      return known;
     }
-    return this.rangeOptions.find(option => option.value === stored)?.label
-      ?? edit.calculationPeriodName
-      ?? stored;
+    const fromServer = edit?.calculationPeriodName;
+    if (fromServer) {
+      return fromServer;
+    }
+    return stored;
   }
 
   private restoreStoredCalculationDay(edit: MetricListItemDto | null): void {
@@ -1166,13 +1159,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
     this.applyStoredPeriodOption(stored, edit);
-    const control = this.form.controls.calculationDayId;
-    if (control.value !== stored) {
-      control.setValue(stored, { emitEvent: false });
-    }
     this.dateRangeMode = 'period';
+    this.form.controls.calculationDayId.setValue(stored, { emitEvent: false });
     this.applyPeriodRequirement();
   }
+
 
   private applyStoredPeriodOption(stored: string, edit: MetricListItemDto | null): void {
     if (this.rangeOptions.some(option => option.value === stored)) {
@@ -1223,7 +1214,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
         sumFieldId: edit.sumFieldId ?? null,
         detailFieldIds: (edit.detailFieldIds ?? []).filter(fieldId =>
           source.fields.some(field => field.fieldId === fieldId))
-      });
+      }, { emitEvent: false });
       this.applyPeriodRequirement();
       if (this.dateRangeMode === 'range') {
         this.pendingEditRange = edit.dateFromValue || edit.dateToValue
@@ -1489,8 +1480,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
     this.restoreStoredSumField(storedTypeId, edit.sumFieldId ?? null);
 
-    this.restoreStoredCalculationDay(edit);
     this.restoreStoredRangeFields(edit);
+    this.restoreStoredCalculationDay(edit);
+    this.restoreStoredFilter(edit);
     this.applyEditPeriods(edit);
     this.applyPeriodRequirement();
 

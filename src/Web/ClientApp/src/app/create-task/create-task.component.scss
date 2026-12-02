@@ -1,0 +1,278 @@
+
+:host {
+  display: contents;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #cdd9e8;
+  border-radius: 9px;
+  background: #fff;
+  color: #243b58;
+  padding: 10px 12px;
+  outline-color: #2676d8;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 92px;
+}
+.btn {
+  background: #1765cb;
+  border: 1px solid #1765cb;
+  color: #fff;
+  border-radius: 9px;
+  font-weight: 700;
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: #0e55b3;
+}
+
+.btn.light {
+  background: #fff;
+  color: #315375;
+  border-color: #d2dfee;
+}
+
+.btn.light:hover:not(:disabled) {
+  background: #f1f6fc;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field__label,
+.field label.field__label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #697f9b;
+}
+
+.req {
+  color: #d64545;
+}
+input.filled,
+select.filled,
+textarea.filled {
+  width: 100%;
+  border: 2px solid #1c314d;
+  border-radius: 9px;
+  background: #fff;
+  color: #0b1b2e;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 11px; /* מפצה על התוספת של 1px בכל צד, כדי שהשדה לא "יקפוץ" בגודל */
+  outline-color: #2676d8;
+}
+
+input[type='date'].filled {
+  font-weight: 700;
+}
+
+input[type='date'].filled::-webkit-datetime-edit,
+input[type='date'].filled::-webkit-datetime-edit-fields-wrapper,
+input[type='date'].filled::-webkit-datetime-edit-text,
+input[type='date'].filled::-webkit-datetime-edit-month-field,
+input[type='date'].filled::-webkit-datetime-edit-day-field,
+input[type='date'].filled::-webkit-datetime-edit-year-field {
+  color: #0b1b2e;
+  font-weight: 700;
+}
+
+input[type='date'].filled::-webkit-calendar-picker-indicator {
+  filter: brightness(0);
+  cursor: pointer;
+}
+
+.field > label.field__label:has(+ .filled) {
+  color: #0b1b2e;
+  font-weight: 800;
+}
+
+input.invalid,
+select.invalid,
+textarea.invalid {
+  border-color: #d64545;
+  background: #fff7f7;
+  box-shadow: none;
+}
+
+input.invalid:focus,
+select.invalid:focus,
+textarea.invalid:focus {
+  outline-color: #d64545;
+}
+
+.field p-message {
+  display: block;
+  margin-top: 2px;
+}
+.modalback {
+  position: fixed;
+  inset: 0;
+  background: #071c34ad;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 17px;
+  width: min(850px, 100%);
+  max-height: 94vh;
+  overflow: auto;
+  box-shadow: 0 16px 60px #0c253a70;
+  color: #1c314d;
+  font-size: 14px;
+  text-align: right;
+  direction: rtl;
+  position: relative;
+}
+
+.modalhead {
+  padding: 20px 24px;
+  border-bottom: 1px solid #e6edf5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+
+.modalhead h2 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.modalbody {
+  padding: 22px 24px;
+}
+
+.formgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.close {
+  border: 0;
+  background: #eef2f7;
+  color: #46617e;
+  border-radius: 8px;
+  font-size: 24px;
+  width: 33px;
+  height: 33px;
+  line-height: 1;
+}
+
+.creating-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2001;
+  background: #071c34a6;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(2px);
+}
+
+.creating-box {
+  background: #fff;
+  border-radius: 17px;
+  padding: 28px 34px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 16px 60px #0c253a70;
+  min-width: 190px;
+}
+
+::ng-deep .creating-box .create-spinner {
+  width: 64px !important;
+  height: 64px !important;
+}
+
+::ng-deep .creating-box .create-spinner .p-progressspinner-circle {
+  stroke: #1765cb !important;
+}
+
+.creating-text {
+  color: #315375;
+  font-weight: 700;
+  font-size: 14px;
+}
+@media (max-width: 640px) {
+  .modalback {
+    padding: 10px;
+  }
+
+  .modalbody {
+    padding: 16px;
+  }
+
+  .modalhead {
+    padding: 14px;
+  }
+
+  .formgrid {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions .btn {
+    width: 100%;
+  }
+}

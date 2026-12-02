@@ -129,7 +129,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
         foreach (var metric in metrics)
         {
-            if (!sources.TryGetValue(metric.SourceID, out var source))
+            if (metric.SourceID is not { } sourceId || !sources.TryGetValue(sourceId, out var source))
             {
                 cards.Add(new MetricCardDto
                 {
@@ -269,7 +269,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var explicitMetrics = metrics
             .Where(m => m.DataRangingType is null
                         && (m.DateFromFieldID is not null || m.DateToFieldID is not null))
-            .Where(m => sources.TryGetValue(m.SourceID, out var s)
+            .Where(m => m.SourceID is { } sid && sources.TryGetValue(sid, out var s)
                         && string.Equals(s.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
@@ -279,11 +279,12 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var connection = context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
 
+        // עמודת התאריך של כל נתון (או ברירת המחדל של המקור) — לפי המזהה, לא לפי טקסט שנשמר
         var wanted = explicitMetrics
             .Select(m => new
             {
                 m.SourceID,
-                FieldId = m.DateFieldID ?? (sources.TryGetValue(m.SourceID, out var s) ? s.DateFieldID : null)
+                FieldId = m.DateFieldID ?? (m.SourceID is { } sid && sources.TryGetValue(sid, out var s) ? s.DateFieldID : null)
             })
             .Where(x => x.FieldId != null)
             .Distinct()
@@ -296,14 +297,15 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             .Select(f => new { f.SourceID, f.FieldID, f.FieldName })
             .ToListAsync(ct);
 
+        // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
         string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
             f.SourceID == metric.SourceID
             && f.FieldID == (metric.DateFieldID
-                ?? (sources.TryGetValue(metric.SourceID, out var s) ? s.DateFieldID : null)))?.FieldName;
+                ?? (metric.SourceID is { } sid && sources.TryGetValue(sid, out var s) ? s.DateFieldID : null)))?.FieldName;
 
         foreach (var metric in explicitMetrics)
         {
-            var source = sources[metric.SourceID];
+            var source = sources[metric.SourceID!.Value];
             var fieldName = FieldNameFor(metric);
 
             try
@@ -323,6 +325,7 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             }
             catch (Exception ex)
             {
+                // טבלה לא נגישה / אין הרשאה — הנתון ימשיך להיות מחושב על הטווח המשותף
                 logger.LogWarning(ex, "חישוב טווח התאריכים לנתון {MetricId} נכשל", metric.MetricID);
             }
         }

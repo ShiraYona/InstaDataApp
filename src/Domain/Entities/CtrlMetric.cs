@@ -5,7 +5,7 @@ public class CtrlMetric
 {
     public int MetricID { get; set; }
     public string MetricName { get; set; } = string.Empty;
-    public int SourceID { get; set; }
+    public int? SourceID { get; set; }
     public int CalculationTypeID { get; set; }
     public CtrlCalculationType? CalculationType { get; set; }
 
