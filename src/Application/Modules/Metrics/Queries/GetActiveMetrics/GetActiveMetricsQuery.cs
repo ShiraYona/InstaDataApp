@@ -74,9 +74,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             rangeByMetric[metric.MetricID] = range;
         }
 
-        // נתונים עם טווח תאריכים מפורש נטענים בטווח הפרטי שלהם, בנפרד מהטווחים המשותפים
-        var explicitRangeByMetric = await LoadExplicitRangesAsync(metrics, sources, ct);
-
         var groupsByMetric = new Dictionary<int, List<MetricGroupDto>>();
         var uniqueRanges = rangeByMetric.Values.Distinct().ToList();
 
@@ -99,20 +96,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "טעינת הקבוצות נכשלה עבור טווח {From}–{To}", range.From, range.To);
-            }
-        }
-
-        foreach (var (metricId, range) in explicitRangeByMetric)
-        {
-            try
-            {
-                var own = await LoadGroupsAsync(null, range.From, range.To, ct);
-                groupsByMetric[metricId] = own.TryGetValue(metricId, out var rows) ? rows : new();
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "טעינת הקבוצות לנתון {MetricId} נכשלה", metricId);
-                groupsByMetric[metricId] = new();
             }
         }
 
@@ -287,71 +270,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
         return result;
     }
-    private async Task<Dictionary<int, (DateOnly From, DateOnly To)>> LoadExplicitRangesAsync(
-        List<CtrlMetric> metrics, Dictionary<int, CtrlDataSource> sources, CancellationToken ct)
-    {
-        var explicitMetrics = metrics
-            .Where(m => DateRangeResolver.IsExplicitRange(m.DateRangeType))
-            .Where(m => m.SourceID is { } sourceId
-                        && sources.TryGetValue(sourceId, out var s)
-                        && string.Equals(s.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        var rangeByMetric = new Dictionary<int, (DateOnly From, DateOnly To)>();
-        if (explicitMetrics.Count == 0) return rangeByMetric;
-
-        var connection = context.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
-
-        // עמודת התאריך של כל נתון (או ברירת המחדל של המקור) — לפי המזהה, לא לפי טקסט שנשמר
-        var wanted = explicitMetrics
-            .Select(m => new
-            {
-                m.SourceID,
-                FieldId = m.DateFieldID ?? (m.SourceID is { } sourceId && sources.TryGetValue(sourceId, out var s)
-                    ? s.DateFieldID
-                    : null)
-            })
-            .Where(x => x.FieldId != null)
-            .Distinct()
-            .ToList();
-
-        var sourceIds = explicitMetrics.Select(m => m.SourceID!.Value).Distinct().ToList();
-        var fieldIds = wanted.Select(x => x.FieldId!.Value).Distinct().ToList();
-        var dateFields = await context.CtrlDataSourceFields.AsNoTracking()
-            .Where(f => sourceIds.Contains(f.SourceID) && fieldIds.Contains(f.FieldID))
-            .Select(f => new { f.SourceID, f.FieldID, f.FieldName })
-            .ToListAsync(ct);
-
-        // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
-        string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
-            f.SourceID == metric.SourceID!.Value
-            && f.FieldID == (metric.DateFieldID
-                ?? (metric.SourceID is { } sourceId && sources.TryGetValue(sourceId, out var s)
-                    ? s.DateFieldID
-                    : null)))?.FieldName;
-
-        foreach (var metric in explicitMetrics)
-        {
-            var source = sources[metric.SourceID!.Value];
-            var fieldName = FieldNameFor(metric);
-
-            try
-            {
-                var range = await ExplicitDateRangeResolver.ResolveAsync(
-                    connection, source, fieldName, _ => true, ct);
-                if (range is { } value) rangeByMetric[metric.MetricID] = value;
-            }
-            catch (Exception ex)
-            {
-                // טבלה לא נגישה / אין הרשאה — הנתון ימשיך להיות מחושב על הטווח המשותף
-                logger.LogWarning(ex, "חישוב טווח התאריכים לנתון {MetricId} נכשל", metric.MetricID);
-            }
-        }
-
-        return rangeByMetric;
-    }
-
     private static void AddParam(DbCommand cmd, string name, object? value, DbType type, int? size = null)
     {
         var p = cmd.CreateParameter();

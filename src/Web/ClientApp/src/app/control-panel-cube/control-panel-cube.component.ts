@@ -114,8 +114,8 @@ export class ControlPanelCubeComponent implements OnInit, OnChanges {
       });
   }
   ngOnInit(): void {
-    // אין טווח → כל כרטיס לפי ברירת המחדל שלו (DateRangeType)
-    this.filter$.next({ period: null, fromDate: null, toDate: null });
+    // ממתינים לטווח מהסינון (period מוזן ע"י ההורה אחרי loadPeriod).
+    // אין בקשה "ריקה" בטעינה — היא הייתה מציגה ברירות מחדל ואחר כך "מדלגת" לתקופה הנכונה.
   }
 
 ngOnChanges(changes: SimpleChanges): void {
@@ -130,9 +130,11 @@ ngOnChanges(changes: SimpleChanges): void {
     return;
   }
 
-  if (changes['period']) {
+  // firstChange מדולג: בטעינה הראשונה period עוד null (הסינון טרם סיים loadPeriod),
+  // ושליחת טווח ריק הייתה מציגה ברירות מחדל ואחר כך "מדלגת" לתקופה הנכונה.
+  if (changes['period'] && !changes['period'].firstChange) {
     // period === null → ריענון (אין טווח) ; אחרת טווח לפי התקופה
-    if (this.period == null) {
+    if (this.period == null || this.period < 0) {
       this.filter$.next({ period: null, fromDate: null, toDate: null });
       return;
     }

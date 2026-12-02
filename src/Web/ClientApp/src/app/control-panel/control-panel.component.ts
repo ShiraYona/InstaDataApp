@@ -54,7 +54,7 @@ export class ControlPanelComponent {
 
   onFiltersChanged(state: FilterState): void {
     // period == null ⇒ ריענון; אחרת עדכון הסינון הידני
-    if (state.period !== null) {
+    if (state.period !== null && state.period !== this.period()) {
       this.period.set(state.period);
     }
     this.searchMetricName.set(state.searchMetricName);

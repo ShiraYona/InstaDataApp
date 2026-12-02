@@ -75,8 +75,8 @@ ValueFieldName = sumField?.FieldName,
             ? $"[{dateFieldName}]"
             : null;
 
-        var (fromDate, toDate) = await ResolvePeriodAsync(
-            connection, source, metric, dateFieldName, sourceColumns, request, ct);
+        var (fromDate, toDate) = ResolvePeriodAsync(
+            metric, DateOnly.FromDateTime(DateTime.Today), request);
 
         // טווח התקופה של הקובייה — מוחל על הקוביות, על טבלת הקבוצות ועל טבלת הרשומות
         var (periodWhere, periodParams) = PeriodWhere(dateExpr, fromDate, toDate);
@@ -295,25 +295,33 @@ ORDER BY COUNT_BIG(*) DESC";
         return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
     }
     
-    // ---------- קביעת הטווח בפועל ----------
-    // תקופה מוגדרת / מסנן הלוח: הטווח מגיע מהבקשה.
-    // "מהמוקדם למאוחר": הטווח נגזר מהנתונים עצמם בכל חישוב, כי הנתונים משתנים.
-    private static async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
-        DbConnection conn, CtrlDataSource source, CtrlMetric metric, string? dateFieldName,
-        Dictionary<string, string> sourceColumns, GetMetricDetailsQuery request, CancellationToken ct)
+    // ---------- קביעת הטווח בפועל (זהה ללוח) ----------
+    // NULL / ריק / DASHBOARD / BOARD_FILTER → הטווח שהגיע מהסרגל.
+    // תקופה קבועה (7/30/90/WEEK/MONTH/QUARTER) → הטווח של אותה תקופה, גם בדיאלוג.
+    private static (DateOnly? From, DateOnly? To) ResolvePeriodAsync(
+        CtrlMetric metric, DateOnly today, GetMetricDetailsQuery request)
     {
-        if (!DateRangeResolver.IsExplicitRange(metric.DateRangeType))
+        var stored = metric.DateRangeType;
+
+        if (string.IsNullOrWhiteSpace(stored) || MetricConstants.IsDashboard(stored))
+            return (request.FromDate ?? today.AddDays(-29), request.ToDate ?? today);
+
+        if (MetricConstants.TryGetPeriodDays(stored, out var days))
+            return (today.AddDays(-(days - 1)), today);
+
+        var upper = stored.Trim().ToUpperInvariant();
+        switch (upper)
         {
-            return (request.FromDate, request.ToDate);
+            case MetricConstants.DateRangeCurrentMonth:
+                return (new DateOnly(today.Year, today.Month, 1), today);
+            case MetricConstants.DateRangeQuarter:
+                var quarterStartMonth = ((today.Month - 1) / 3) * 3 + 1;
+                return (new DateOnly(today.Year, quarterStartMonth, 1), today);
+            case MetricConstants.DateRangeYear:
+                return (new DateOnly(today.Year, 1, 1), today);
+            default:
+                return (request.FromDate ?? today.AddDays(-29), request.ToDate ?? today);
         }
-
-        var explicitRange = await ExplicitDateRangeResolver.ResolveAsync(
-            conn, source, dateFieldName, column => IsDateColumn(sourceColumns, column), ct);
-
-        // העמודה אינה זמינה / ריקה — אין על מה להגביל, והחישוב נשאר ללא סינון תקופה
-        return explicitRange is null
-            ? (null, null)
-            : (explicitRange.Value.From, explicitRange.Value.To);
     }
 
     // ---------- תנאי התקופה — לפי התאריכים שהתקבלו (אותו טווח של הקובייה) ----------
