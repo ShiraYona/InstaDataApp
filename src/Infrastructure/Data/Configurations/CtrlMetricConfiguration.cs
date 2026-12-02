@@ -21,8 +21,11 @@ public class CtrlMetricConfiguration : IEntityTypeConfiguration<CtrlMetric>
                .OnDelete(DeleteBehavior.Restrict);
         builder.Property(m => m.SumFieldID).HasColumnName("SumFieldID");
         builder.Property(m => m.GroupFieldID).HasColumnName("GroupFieldID");
-        builder.Property(m => m.DateRangeType).HasColumnName("DateRangeType").HasMaxLength(20);
         builder.Property(m => m.DateFieldID).HasColumnName("DateFieldID");
+        builder.Property(m => m.DateFromFieldID).HasColumnName("DateFromFieldID");
+        builder.Property(m => m.DateToFieldID).HasColumnName("DateToFieldID");
+        builder.Property(m => m.DateFromValue).HasColumnName("DateFromValue").HasColumnType("date");
+        builder.Property(m => m.DateToValue).HasColumnName("DateToValue").HasColumnType("date");
         builder.Property(m => m.DataRangingType).HasColumnName("DataRangingType");
         builder.HasOne(m => m.CalculationPeriod)
                .WithMany()

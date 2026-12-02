@@ -3,8 +3,11 @@ import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleCha
          AfterViewChecked, ElementRef, ViewChild, ViewEncapsulation } from '@angular/core';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
+import { InputGroupModule } from 'primeng/inputgroup';
+import { InputGroupAddonModule } from 'primeng/inputgroupaddon';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
@@ -34,13 +37,9 @@ const DEFAULT_DETAIL_FIELD_COUNT = 3;
 
 const INCOMPLETE_FORM_MESSAGE = 'יש למלא את כל שדות החובה המסומנים ב-*';
 
-
-// הודעות "השמירה נמשכה בלי תנאי הסינון" הוסרו: תנאי סינון אינם נשלחים עוד כעץ JSON
-
 const DETAIL_FIELDS_REQUIRED_MESSAGE = 'יש לבחור לפחות שדה אחד להצגה בפירוט';
 
-const DATE_RANGE_REQUIRED_MESSAGE = 'יש לבחור שני שדות תאריך שונים עבור טווח התקופה';
-
+const DATE_RANGE_REQUIRED_MESSAGE = 'בטווח תאריכים יש לבחור שדה תאריך, תאריך התחלה ותאריך סיום';
 
  
 function atLeastOneItemValidator(control: AbstractControl): ValidationErrors | null {
@@ -54,10 +53,10 @@ const CALCULATION_DIRECT = 'DIRECT';
 const CALCULATION_SUM = 'SUM';
 const CALCULATION_COUNT = 'COUNT';
 
-/** סוג המקור (CTRL_DataSources.SourceType) */
+const DATE_RANGE_IDENTIFIER = '-1';
+
 const SOURCE_TYPE_PROCEDURE = 'PROCEDURE';
 
-/** סוג הפלט של המקור (CTRL_DataSources.OutputType) */
 const OUTPUT_TYPE_ROWS = 'ROWS';
 
 function isSumCalculationType(calculationTypeId: CalculationTypeId | null, options: LookupOption[]): boolean {
@@ -69,36 +68,31 @@ function isSumCalculationType(calculationTypeId: CalculationTypeId | null, optio
 
 export type DateRangeMode = 'period' | 'range';
 
-const DASHBOARD_PERIOD = 'DASHBOARD';
-
-/** התווית של "לפי מסנן הלוח" — הערך DASHBOARD נשמר במסד כמו שהוא, רק התצוגה משתנה */
 const DASHBOARD_PERIOD_LABEL = 'טווח תאריכים מהטבלה';
 
-const LEGACY_LOOKUP_LABELS: Record<string, string> = {
-  MONTH: 'חודש נוכחי',
-  QUARTER: 'רבעון נוכחי',
-  YEAR: 'שנה נוכחית'
-};
+const LEGACY_LOOKUP_LABELS: Record<string, string> = {};
 
-
-/** מספר הרמות המרבי של קבוצות — שורש (1), תת-קבוצה (2), תת-קבוצה (3) */
 const MAX_FILTER_DEPTH = 3;
-
-/** תנאי עם אופרטור זה מחייב לפחות ערך אחד */
 const MULTI_VALUE_OPERATORS = ['IN', 'NOT_IN'];
-
-/** "ריק" / "אינו ריק" — מוצעים רק לשדה שיכול להיות ריק */
 const NULL_OPERATORS = ['IS_NULL', 'IS_NOT_NULL'];
-
-/** שדה שהקלט שלו בורר ערכים — ערכיו מ-CTRL_FilterValueLists */
 const FILTER_INPUT_LIST = 'LIST';
 
-/** השדות שהמשתמש ממלא — לחיווי ויזואלי של "מלא / ריק" */
+const FILTER_INPUT_TEXT = 'TEXT';
+const FILTER_INPUT_NUMBER = 'NUMBER';
+const FILTER_INPUT_DATE = 'DATE';
+
+const OPERATORS_BY_INPUT_TYPE: Record<string, string[]> = {
+  [FILTER_INPUT_TEXT]: ['EQ', 'NE', 'CONTAINS'],
+  [FILTER_INPUT_NUMBER]: ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE'],
+  [FILTER_INPUT_DATE]: ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE'],
+  [FILTER_INPUT_LIST]: ['EQ', 'NE', 'IN', 'NOT_IN']
+};
+
 type FormFieldName =
   | 'name'
   | 'sourceId'
   | 'cardSourceId'
-  | 'dateRangeType'
+  | 'calculationDayId'
   | 'dateFromFieldId'
   | 'dateToFieldId'
   | 'calculationTypeId'
@@ -115,9 +109,12 @@ type FormFieldName =
     FormsModule,
     DialogModule,
     ButtonModule,
+    CheckboxModule,
     SelectModule,
     MultiSelectModule,
     DatePickerModule,
+    InputGroupModule,
+    InputGroupAddonModule,
     TooltipModule,
     PreviewCubeComponent
   ],
@@ -145,6 +142,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   @Output() saved = new EventEmitter<number>();
 
   rangeOptions: LookupOption[] = [];
+
+  private periodChoiceCache: LookupOption[] = [];
+
+  private periodChoiceCacheKey = '';
 
   calculationTypeOptions: LookupOption[] = [];
 
@@ -182,63 +183,49 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   private editingMetricId: number | null = null;
 
+  private editingMetric: MetricListItemDto | null = null;
+
   private editingRowVersion: string | null = null;
 
-  /** אופרטורי הסינון — נטענים מ-CTRL_FilterOperators */
   filterOperators: FilterOperator[] = [];
 
   filterRoot: FilterGroup | null = null;
 
-  /**
-   * ערכי הבורר של שדות סינון מסוג LIST, לפי FieldID.
-   * נטענים רק כשנבחר שדה כזה, ונשמרים עד איפוס הטופס.
-   */
   private readonly filterValueOptions = new Map<number, FilterValueOption[]>();
 
-  /** השדות שהרשימה שלהם נטענה או שהטעינה שלהם החלה — כדי לא לחזור עליה בכל רינדור */
   private readonly filterValueLoads = new Set<number>();
+
+  private readonly filterValueErrors = new Set<number>();
 
  
   private pendingEditMetric: MetricListItemDto | null = null;
 
   readonly form = this.fb.group({
     name: this.fb.control<string>('', { nonNullable: true, validators: [Validators.required] }),
-    // המזהה נשמר כמחרוזת, בהתאמה ל-optionValue של p-select ול-LookupOption.value
     sourceId: this.fb.control<string | null>(null, { validators: [Validators.required] }),
-
     cardSourceId: this.fb.control<string | null>(null),
-
     iconCode: this.fb.control<string | null>(null),
-    // ריק = נבחר טווח תאריכים מפורש; במצב תקופה החובה נאכפת דרך applyPeriodRequirement
-    dateRangeType: this.fb.control<string | null>(null),
-
-    // שני שדות התאריך של הטווח המפורש (רק כש-dateRangeType ריק)
+    calculationDayId: this.fb.control<string | null>(null),
     dateFromFieldId: this.fb.control<number | null>(null),
     dateToFieldId: this.fb.control<number | null>(null),
-    // ה-ID של סוג החישוב מ-CTRL_CalculationTypes — נשמר כמספר כדי להתאים ל-optionValue
     calculationTypeId: this.fb.control<CalculationTypeId | null>(null, { validators: [Validators.required] }),
     sumFieldId: this.fb.control<number | null>(null, { validators: [Validators.required] }),
     groupFieldId: this.fb.control<number | null>(null),
-    // לפחות שדה פירוט אחד — השרת דוחה רשימה ריקה, ולכן הטופס חוסם זאת מראש
     detailFieldIds: this.fb.control<number[]>([], {
       nonNullable: true,
       validators: [atLeastOneItemValidator]
     }),
-    /** "הצגת הנתון במערכת הניהול והבקרה" — מסומן כברירת מחדל */
     displayInDashboard: this.fb.control<boolean>(true, { nonNullable: true })
   });
 
-  /** האם הדיאלוג במצב עריכה של נתון קיים */
   get isEditing(): boolean {
     return this.editingMetricId !== null;
   }
-  /** הסתרת התצוגה המקדימה — מחזיר את הדיאלוג למצב "לפני לחיצה" */
   clearPreview(): void {
     this.previewResult = null;
     this.previewSignature = null;
   }
 
-  /** ההגדרות שמהן נבנית התצוגה — שינוי באחת מהן מייתר תצוגה קיימת */
   private buildPreviewSignature(): string {
     const v = this.form.getRawValue();
     return JSON.stringify([
@@ -246,20 +233,20 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       v.sourceId,
       v.iconCode,
       v.cardSourceId,
-      v.dateRangeType,
+      v.calculationDayId,
       v.dateFromFieldId,
       v.dateToFieldId,
       v.calculationTypeId,
       v.sumFieldId,
       v.groupFieldId,
       v.detailFieldIds,
-      v.displayInDashboard,
       this.dateRangeMode,
+      toIsoDate(this.rangeFrom),
+      toIsoDate(this.rangeTo),
       this.filterRoot
     ]);
   }
 
-  /** שדה בטופס השתנה — תצוגה שהופקה מהגדרות אחרות אינה עדכנית */
   private watchPreviewInvalidation(): void {
     this.subscriptions.add(
       this.form.valueChanges.subscribe(() => {
@@ -270,12 +257,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /**
-   * תצוגה מקדימה — שולח את ההגדרות הנוכחיות לשרת ומציג את התוצאה.
-   * אינה דורשת טופס תקין: תנאי סינון חסרים נשמטים, כמו בשמירה.
-   */
   preview(): void {
     if (this.isRangeModeInvalid) {
+      this.rangeAttempted = true;
       this.form.controls.dateFromFieldId.markAsTouched();
       this.form.controls.dateToFieldId.markAsTouched();
       this.notifications.error(DATE_RANGE_REQUIRED_MESSAGE);
@@ -289,7 +273,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
         next: result => {
           this.previewing = false;
           this.previewResult = result;
-          // החתימה נרשמת אחרי שחזרה התשובה — שינוי שיקרה בינתיים יציג תצוגה לא עדכנית
           this.previewSignature = this.buildPreviewSignature();
         },
         error: (error: unknown) => {
@@ -301,7 +284,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /** גלילת הדיאלוג אל הקובייה — אחרי שהתצוגה המקדימה נוספה ל-DOM */
   ngAfterViewChecked(): void {
     if (!this.shouldScrollToPreview || !this.previewSection) {
       return;
@@ -310,18 +292,14 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.previewSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  /** כותרת הדיאלוג — משתנה לפי המצב */
   get dialogTitle(): string {
     return this.isEditing ? 'עריכת נתון קיים' : 'יצירת נתון חדש';
   }
 
-  /** כותרת בתוך גוף הדיאלוג — מתעדכנת ב-ngOnChanges בזמן פתיחה/עריכה */
   headerTitle = '';
 
-  /** האם להציג את שורת הכותרת — מתעדכן ב-ngOnChanges */
   headerVisible = false;
 
-  /** תווית כפתור השמירה — "עדכון" בעריכה, "שמירת נתון" ביצירה */
   get saveLabel(): string {
     return this.isEditing ? 'עדכון נתון' : 'שמירת נתון';
   }
@@ -330,18 +308,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return this.isSumCalculationType(this.toCalculationTypeId(this.form.controls.calculationTypeId.value));
   }
 
-  /**
-   * האם הבחירה הנוכחית של סוג החישוב היא SUM — לפי הקוד מהקטלוג, לא לפי התווית.
-   * לפני שהרשימה נטענת אין קוד; אז נעזרים במזהה השמור (pendingEditMetric),
-   * אחרת שדה הסיכום היה נעלם בעריכה עד סוף טעינת הרשימה.
-   */
   private isSumCalculationType(calculationTypeId: CalculationTypeId | null): boolean {
     const code = this.calculationTypeCode(calculationTypeId);
     if (code !== null) {
       return code === CALCULATION_SUM;
     }
 
-    // הרשימה ריקה — אין קוד. מזהים לפי הערך השמור בלבד
     const stored = this.pendingEditMetric?.calculationTypeId ?? null;
     return stored !== null
       && calculationTypeId !== null
@@ -349,13 +321,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       && this.codeFromLabel(this.pendingEditMetric?.calculationType) === CALCULATION_SUM;
   }
 
-  /** המזהה של סוג החישוב SUM מתוך הרשימה — null כשהרשימה טרם נטענה */
   private sumCalculationTypeId(): CalculationTypeId | null {
     const option = this.calculationTypeOptions.find(item => item.code === CALCULATION_SUM);
     return option ? Number(option.value) : null;
   }
 
-  /** הקוד הקנוני (COUNT / SUM / DIRECT) של סוג החישוב שנבחר */
   private calculationTypeCode(calculationTypeId: CalculationTypeId | null): string | null {
     if (calculationTypeId === null) {
       return null;
@@ -364,15 +334,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       ?? null;
   }
 
-  /** טווח תאריכים אפשרי כשיש למקור לפחות שדה תאריך אחד — הטווח הוא מהמוקדם למאוחר באותה עמודה */
   get canChooseRange(): boolean {
     return this.createdDateFieldId !== null;
   }
 
-  /**
-   * מקור פרוצדורה — אין בחירת סוג חישוב בטופס: DIRECT נשמר מאחורי הקלעים.
-   * מקור טבלה — הבחירה מוגבלת ל-SUM / COUNT.
-   */
   get calculationTypeChoices(): CalculationTypeChoice[] {
     const current = this.form.controls.calculationTypeId.value;
     const choices = this.calculationTypeOptions.filter(option =>
@@ -384,8 +349,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return choices.map(option => ({ ...option, value: Number(option.value) }));
     }
 
-    // הרשימה מהשרת טרם הגיעה (או שהערך אינו בה) — הערך השמור מוצג
-    // כאופציה זמנית, כדי שהשדה לא ייפתח ריק. עם הגעת הרשימה הוא מוחלף.
     const label = this.labelOf(this.calculationTypeOptions, String(current))
       || (this.pendingEditMetric?.calculationType ?? '');
     const code = this.calculationTypeCode(current) ?? this.codeFromLabel(label) ?? CALCULATION_DIRECT;
@@ -393,7 +356,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return [{ value: current, label: label || String(current), code }];
   }
 
-  /** האם להציג את שדה "סוג חישוב" — מקור טבלה בלבד (פרוצדורה: DIRECT מאחורי הקלעים) */
   get isCalculationTypeVisible(): boolean {
     return this.isCalculationTypeVisibleFor(this.selectedSource);
   }
@@ -418,7 +380,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return (source?.sourceType ?? '').trim().toUpperCase() === SOURCE_TYPE_PROCEDURE;
   }
 
-  /** תווית סוג המקור — מוצגת לצד שם המקור בטופס */
   get sourceTypeLabel(): string {
     switch (this.selectedSource?.sourceType) {
       case 'TABLE':
@@ -430,33 +391,210 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
   }
 
-  /** שדה התאריך של התקופה — CreatedDate, שקיים בכל מקור */
   createdDateFieldId: number | null = null;
 
-  /** שדה התאריך הנוסף (UpdatedDate) — יחד עם CreatedDate מאפשר טווח תאריכים */
   secondaryDateFieldId: number | null = null;
 
-  /** שדה התאריך שעל פיו נקבעת התקופה — כל שדות התאריך של המקור ניתנים לבחירה */
   periodDateFieldId: number | null = null;
 
-  /** כל שדות התאריך של המקור — הבורר מציג את כולם, גם כשיש רק שדה אחד */
+  rangeFrom: Date | null = null;
+
+  rangeTo: Date | null = null;
+
+  rangeAttempted = false;
+
+  rangeMinDate: Date | null = null;
+
+  rangeMaxDate: Date | null = null;
+
+  private readonly rangeBoundsCache = new Map<string, { min: Date | null; max: Date | null }>();
+
+  private rangeBoundsRequest?: Subscription;
+
+  private pendingEditRange: { from: string | null; to: string | null } | null = null;
+
   get periodDateFieldOptions(): DataSourceFieldOption[] {
     return (this.selectedSource?.fields ?? []).filter(field => isDateType(field.dataType));
   }
 
-  /** בחירת שדה התאריך של התקופה — במצב טווח השדה נקבע מחדש בשני הקצוות */
   onPeriodDateFieldChange(fieldId: number | null): void {
     this.periodDateFieldId = fieldId ?? null;
 
     if (this.dateRangeMode === 'range') {
       this.form.controls.dateFromFieldId.setValue(this.periodDateFieldId);
       this.form.controls.dateToFieldId.setValue(this.periodDateFieldId);
+      this.rangeFrom = null;
+      this.rangeTo = null;
+      this.loadRangeBounds();
+      this.applyPeriodRequirement();
+      return;
     }
 
+    this.form.controls.dateFromFieldId.setValue(null, { emitEvent: false });
+    this.form.controls.dateToFieldId.setValue(null, { emitEvent: false });
     this.applyPeriodRequirement();
   }
 
-  /** שדות התאריך של הטווח הישן (שני קצוות שונים) — נשמר לתאימות נתונים קיימים */
+  onRangeFromChange(value: Date | null): void {
+    this.applyRangeFrom(value);
+    this.rangeAttempted = false;
+  }
+
+  onRangeToChange(value: Date | null): void {
+    this.applyRangeTo(value);
+    this.rangeAttempted = false;
+  }
+
+  private applyRangeFrom(value: Date | null): void {
+    if (value === null) {
+      this.rangeFrom = null;
+      return;
+    }
+
+    let picked = atMidnight(value);
+    if (this.rangeMinDate !== null && picked < this.rangeMinDate) { picked = this.rangeMinDate; }
+    if (this.rangeMaxDate !== null && picked > this.rangeMaxDate) { picked = this.rangeMaxDate; }
+
+    this.rangeFrom = picked;
+  }
+
+  private applyRangeTo(value: Date | null): void {
+    if (value === null) {
+      this.rangeTo = null;
+      return;
+    }
+
+    const picked = atMidnight(value);
+    let floor = this.rangeMinDate;
+    if (this.rangeFrom !== null && (floor === null || this.rangeFrom > floor)) { floor = this.rangeFrom; }
+    let result = picked;
+    if (floor !== null && result < floor) { result = floor; }
+    if (this.rangeMaxDate !== null && result > this.rangeMaxDate) { result = this.rangeMaxDate; }
+
+    this.rangeTo = result;
+  }
+
+  get rangeToMinDate(): Date | null {
+    return this.rangeFrom ?? this.rangeMinDate;
+  }
+
+  get rangeFromView(): Date {
+    return this.rangeFrom ?? this.rangeMinDate ?? new Date();
+  }
+
+  get rangeToView(): Date {
+    return this.rangeTo ?? this.rangeMaxDate ?? this.rangeFromView;
+  }
+
+  get rangeHint(): string {
+    if (this.rangeFrom !== null && this.rangeTo !== null && this.rangeFrom > this.rangeTo) {
+      return 'תאריך ההתחלה מאוחר מתאריך הסיום';
+    }
+    return 'יש לבחור תאריך התחלה ותאריך סיום';
+  }
+
+  get isRangeLoading(): boolean {
+    return this.rangeBoundsRequest !== undefined;
+  }
+
+  private loadRangeBounds(): void {
+    const sourceId = Number(this.form.controls.sourceId.value);
+    const fieldId = this.periodDateFieldId;
+
+    this.rangeBoundsRequest?.unsubscribe();
+    this.rangeBoundsRequest = undefined;
+
+    if (!Number.isFinite(sourceId) || fieldId === null) {
+      this.rangeMinDate = null;
+      this.rangeMaxDate = null;
+      this.clampRangeValues();
+      return;
+    }
+
+    const key = `${sourceId}:${fieldId}`;
+    const cached = this.rangeBoundsCache.get(key);
+    if (cached !== undefined) {
+      this.rangeMinDate = cached.min;
+      this.rangeMaxDate = cached.max;
+      this.clampRangeValues();
+      this.seedRangeDefaults();
+      return;
+    }
+
+    this.rangeBoundsRequest = this.service.getSourceDateBounds(sourceId, fieldId).subscribe({
+      next: bounds => {
+        const min = parseIsoDate(bounds.minDate);
+        const max = parseIsoDate(bounds.maxDate);
+        this.rangeBoundsCache.set(key, { min, max });
+        this.rangeMinDate = min;
+        this.rangeMaxDate = max;
+        this.rangeBoundsRequest = undefined;
+        this.clampRangeValues();
+        this.seedRangeDefaults();
+      },
+      error: () => {
+        this.rangeBoundsRequest = undefined;
+        this.rangeMinDate = null;
+        this.rangeMaxDate = null;
+      }
+    });
+  }
+
+  private seedRangeDefaults(): void {
+    if (this.dateRangeMode !== 'range') {
+      return;
+    }
+
+    if (this.rangeFrom !== null && this.rangeTo !== null) {
+      this.pendingEditRange = null;
+      return;
+    }
+
+    const stored = this.pendingEditRange;
+    this.rangeFrom = this.clampDate(parseIsoDate(stored?.from), this.rangeMinDate, this.rangeMaxDate) ?? null;
+    this.rangeTo = this.clampDate(parseIsoDate(stored?.to), this.rangeMinDate, this.rangeMaxDate) ?? null;
+    this.pendingEditRange = null;
+
+    if (this.rangeFrom === null && this.rangeMinDate !== null) {
+      this.rangeFrom = this.rangeMinDate;
+    }
+    if (this.rangeTo === null) {
+      this.rangeTo = this.rangeMaxDate ?? this.rangeFrom;
+    }
+  }
+
+  private clampDate(value: Date | null, min: Date | null, max: Date | null): Date | null {
+    if (value === null) {
+      return null;
+    }
+
+    if (min !== null && value < min) {
+      return min;
+    }
+    if (max !== null && value > max) {
+      return max;
+    }
+    return value;
+  }
+
+  private clampRangeValues(): void {
+    if (this.rangeFrom !== null && this.rangeMinDate !== null && this.rangeFrom < this.rangeMinDate) {
+      this.rangeFrom = null;
+    }
+    if (this.rangeTo !== null && this.rangeMinDate !== null && this.rangeTo < this.rangeMinDate) {
+      this.rangeTo = null;
+    }
+    if (this.rangeFrom !== null && this.rangeMaxDate !== null && this.rangeFrom > this.rangeMaxDate) {
+      this.rangeFrom = null;
+    }
+    if (this.rangeTo !== null && this.rangeMaxDate !== null && this.rangeTo > this.rangeMaxDate) {
+      this.rangeTo = null;
+    }
+    if (this.rangeFrom !== null && this.rangeTo !== null && this.rangeFrom > this.rangeTo) {
+      this.rangeTo = null;
+    }
+  }
+
   get dateFieldOptions(): DataSourceFieldOption[] {
     const fields = this.selectedSource?.fields ?? [];
     return [
@@ -465,7 +603,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     ];
   }
 
-  /** קבע את שדות התאריך של המקור — פעם אחת בכל טעינת מקור */
   private resolveDateFields(): void {
     const fields = this.selectedSource?.fields ?? [];
     const catalogId = this.selectedSource?.dateFieldId;
@@ -477,29 +614,31 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.createdDateFieldId = primary;
     this.secondaryDateFieldId =
       fields.find(field => field.fieldId !== primary && isDateType(field.dataType))?.fieldId ?? null;
-    // ברירת המחדל של התקופה: השדה שנקבע כמשדה התאריך של המקור
     this.periodDateFieldId = primary;
   }
 
-  /** במצב טווח חייב להיות שדה תאריך אחד — ממנו הטווח נקבע, מהמוקדם למאוחר */
   get isRangeFieldsInvalid(): boolean {
     if (this.dateRangeMode !== 'range') {
       return false;
     }
     return this.periodDateFieldId === null
-      || this.form.controls.dateFromFieldId.value === null
-      || this.form.controls.dateToFieldId.value === null;
+      || this.rangeFrom === null
+      || this.rangeTo === null;
   }
 
  
+  get isRangeMessageVisible(): boolean {
+    return this.isRangeFieldsInvalid && this.rangeAttempted;
+  }
+
   get isRangeModeInvalid(): boolean {
     if (this.dateRangeMode === 'range') {
       return this.isRangeFieldsInvalid;
     }
-    return !this.form.controls.dateRangeType.value;
+    const period = this.form.controls.calculationDayId.value;
+    return !period || period === DATE_RANGE_IDENTIFIER;
   }
 
-  /** האם לחצן "תצוגה מקדימה" פעיל — רק כשכל השדות המסומנים ב-* מלאים */
   get isPreviewEnabled(): boolean {
     const c = this.form.controls;
     const requiredFilled =
@@ -511,47 +650,84 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return requiredFilled && !this.isRangeModeInvalid;
   }
 
-  get periodOptions(): LookupOption[] {
-    // "לפי מסנן הלוח" נגזר משדה התאריך של המקור — בלי שדה תאריך אין לו משמעות
-    const options = (this.isDateSource
-      ? this.rangeOptions
-      : this.rangeOptions.filter(option => option.value !== DASHBOARD_PERIOD)
-    ).map(option => option.value === DASHBOARD_PERIOD
-      ? { ...option, label: DASHBOARD_PERIOD_LABEL }
-      : option);
-    const current = this.form.controls.dateRangeType.value;
-
-    // לפני שהרשימה נטענה — אין מה להציג; ברירת המחדל תיבחר ברגע שהרשימה תגיע
-    if (options.length === 0) {
-      return [];
-    }
-
-    // תקופה היסטורית שאינה ברשימה (BOARD_FILTER / MONTH וכו') — מוצגת בתוויתה
-    // כדי שהעריכה לא תיראה ריקה
-    if (current && !options.some(option => option.value === current)) {
-      return [...options, { value: current, label: this.labelOf(options, current) }];
-    }
-
-    return options;
+  get calculationDayIdValue(): string | null {
+    const current = this.form.controls.calculationDayId.value;
+    return current === null || current === '' ? null : current;
   }
 
-  /** מעבר בין "תקופה מוגדרת" ל"טווח תאריכים" — מנקה את הצד שלא בשימוש */
+  // אפשרויות התקופה = שורות CTRL_CalculationDays; הערך שנשלח הוא המזהה int
+  get periodOptions(): LookupOption[] {
+    const current = this.calculationDayIdValue;
+    const periods = this.rangeOptions.filter(option => option.value !== DATE_RANGE_IDENTIFIER);
+    const key = `${current ?? ''}|${periods.map(option => `${option.value}:${option.label}`).join(',')}`;
+
+    if (key !== this.periodChoiceCacheKey) {
+      this.periodChoiceCacheKey = key;
+      this.periodChoiceCache = current === null || periods.some(option => option.value === current)
+        ? periods
+        : [...periods, {
+            value: current,
+            label: this.rangeOptions.find(option => option.value === current)?.label ?? current
+          }];
+    }
+
+    return this.periodChoiceCache;
+  }
+
+  private get dateRangeSelected(): boolean {
+    return this.form.controls.calculationDayId.value === DATE_RANGE_IDENTIFIER;
+  }
+
+  get selectedPeriodOption(): LookupOption | null {
+    const current = this.calculationDayIdValue;
+    if (current === null) {
+      return null;
+    }
+    return this.periodOptions.find(option => option.value === current) ?? null;
+  }
+
+  onPeriodSelect(option: LookupOption | null): void {
+    if (option === null) {
+      return;
+    }
+    const control = this.form.controls.calculationDayId;
+    control.setValue(option.value);
+    control.markAsDirty();
+    this.applyPeriodRequirement();
+  }
+
+  private watchPeriodChanges(): void {
+    this.subscriptions.add(
+      this.form.controls.calculationDayId.valueChanges.subscribe(() => {
+        this.applyPeriodRequirement();
+      })
+    );
+  }
+
   onRangeModeChange(mode: DateRangeMode | null): void {
-    // המצב ננעל ל"תקופה מוגדרת" כשאין למקור שדה תאריך
     this.dateRangeMode = mode === 'range' && this.canChooseRange ? 'range' : 'period';
+    this.rangeAttempted = false;
+    this.pendingEditRange = null;
 
     if (this.dateRangeMode === 'range') {
-      // הטווח הוא מהמוקדם למאוחר באותה עמודה — שני הקצוות מקבלים את השדה שנבחר
       this.form.controls.dateFromFieldId.setValue(this.periodDateFieldId);
       this.form.controls.dateToFieldId.setValue(this.periodDateFieldId);
-      this.form.controls.dateRangeType.setValue(null);
+      this.form.controls.calculationDayId.setValue(null);
+      this.loadRangeBounds();
       this.applyPeriodRequirement();
       return;
     }
 
+    this.rangeFrom = null;
+    this.rangeTo = null;
+    this.rangeMinDate = null;
+    this.rangeMaxDate = null;
+    this.rangeBoundsRequest?.unsubscribe();
+    this.rangeBoundsRequest = undefined;
+
     this.form.controls.dateFromFieldId.setValue(null);
     this.form.controls.dateToFieldId.setValue(null);
-    this.form.controls.dateRangeType.setValue(null);
+    this.form.controls.calculationDayId.setValue(null);
     this.applyPeriodRequirement();
   }
 
@@ -559,11 +735,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return this.calculationTypeCode(calculationTypeId) === CALCULATION_DIRECT;
   }
 
-
-  /**
-   * סוג החישוב כשאין למשתמש בחירה: מקור ערך יחיד / פרוצדורה נשמרים כ-DIRECT.
-   * מקור טבלה שמחזיר שורות מקבל null — השדה נשאר ריק עד שהמשתמש יבחר.
-   */
   private calculationTypeIdForSource(source: DataSource | null = this.selectedSource): CalculationTypeId | null {
     if (source !== null && this.isCalculationTypeVisibleFor(source)) {
       return null;
@@ -573,13 +744,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return direct ? Number(direct.value) : null;
   }
 
-  /** שדות הפירוט — מתוך השדות שהוגדרו במקור הנבחר, ורק אלה שסומנו לתצוגה (IsVisible) */
   get detailFieldOptions(): DataSourceFieldOption[] {
     return (this.selectedSource?.fields ?? []).filter(field => field.isVisible);
   }
 
 
-  /** רק שדות שמסומנים כניתנים לסיכום יכולים לשמש לסיכום */
   get summaryFields(): DataSourceFieldOption[] {
     return this.selectedSource ? this.selectedSource.fields.filter(f => f.isSummable) : [];
   }
@@ -589,52 +758,38 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return [{ fieldId: NO_GROUPING, label: 'ללא קיבוץ' }, ...fields.map(f => ({ fieldId: f.fieldId, label: f.label }))];
   }
 
-  /** האם במקור הנבחר סומן לפחות שדה אחד לקיבוץ (IsGroupable) */
   get hasGroupableFields(): boolean {
     return (this.selectedSource?.fields ?? []).some(field => field.isGroupable);
   }
 
-  // --- הצגה דינמית: כל שדה מוצג רק כשהבחירות הופכות אותו רלוונטי ---
-
-  /** "אופן הגדרת התקופה" — רק במקור עם שדה תאריך */
   get showRangeModeField(): boolean {
     return this.isDateSource && this.canChooseRange;
   }
 
-  /** "תקופת חישוב" — רק במצב תקופה מוגדרת */
   get showPeriodField(): boolean {
-    return this.isDateSource && this.dateRangeMode === 'period';
+    return this.isDateSource;
   }
 
-  /** הסבר קצר במצב טווח — העמודה נבחרת בשדה "שדה תאריך" שלמעלה */
   get showDateRangeFields(): boolean {
     return this.showRangeModeField && this.dateRangeMode === 'range';
   }
 
-  /**
-   * מקור עם שדה תאריך. בנוסף לשורות — טבלת ערך יחיד (SCALAR) יכולה גם היא
-   * להסתנן לפי טווח תאריכים, ולכן אין להגביל את שדות התאריך למקור ROWS בלבד.
-   */
   private get isDateSource(): boolean {
     return this.selectedSource !== null && this.createdDateFieldId !== null;
   }
 
-  /** "סיכום" — רק בחישוב SUM */
   get showSumField(): boolean {
     return this.isSummaryVisible;
   }
 
-  /** "קיבוץ לפי" — רק במקור שורות שיש בו שדה לקיבוץ */
   get showGroupField(): boolean {
     return this.isRowsSource && this.hasGroupableFields;
   }
 
-  /** שם הנתון כפי שהוזן — לתצוגה המקדימה */
   get draftName(): string {
     return this.form.controls.name.value.trim();
   }
 
-  /** כרטיס התצוגה המקדימה — בנוי מערכי הטופס */
   get previewCard(): MetricCard {
     const icon = this.cardIcons.find(o => o.value === this.form.controls.cardSourceId.value)?.icon ?? '';
     const typeId = this.form.controls.calculationTypeId.value;
@@ -645,10 +800,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       icon,
       value: String(this.previewResult?.total ?? 0),
       source: this.selectedSource?.label ?? '',
-      // אותו זיהוי SUM של buildDraft — כדי שלא יהיו שני כללים שונים
       calcType: isSumCalculationType(typeId, this.calculationTypeOptions) ? 'SUM' : 'COUNT',
-      // הסימן מהתווית של סוג החישוב: "סכימת ערכי שדה (SUM  )" → לא מספיק.
-      // הכי בטוח — לפי המצב, כמו שדה sumField
       signType: isSumCalculationType(typeId, this.calculationTypeOptions) ? '₪' : '',
       hasComparison: false,
       status: 'ok',
@@ -656,40 +808,44 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     };
   }
 
-  /** תווית עברית לשורה שנבחרה ברשימה נפתחת (הערך עצמו נשמר כמו שהוא) */
   labelOf(options: LookupOption[], code: string | null): string {
     if (code == null) {
       return '';
     }
     return options.find(option => option.value === code)?.label
       ?? LEGACY_LOOKUP_LABELS[code]
-      ?? code;
+      ?? '';
   }
 
-  /** התווית של תקופת החישוב שנבחרה — לתצוגה בתוך השדה */
+  get periodLabel(): string {
+    const current = this.form.controls.calculationDayId.value;
+    if (current === null || current === '') {
+      return '';
+    }
+    const match = this.rangeOptions.find(option => option.value === String(current));
+    return match ? match.label : String(current);
+  }
+
   get dateRangeLabel(): string {
-    const value = this.form.controls.dateRangeType.value;
-    return value === DASHBOARD_PERIOD
+    const value = this.form.controls.calculationDayId.value;
+    return value === null || value === ''
       ? DASHBOARD_PERIOD_LABEL
-      : this.labelOf(this.rangeOptions, value);
+      : this.periodLabel;
   }
 
   get cardIconLabel(): string {
     return this.labelOf(this.cardIcons, this.form.controls.cardSourceId.value);
   }
 
-  /** התווית של סוג החישוב שנבחר — לתצוגה בתוך השדה */
   get calculationTypeLabel(): string {
     return this.labelOf(this.calculationTypeOptions, String(this.form.controls.calculationTypeId.value ?? ''));
   }
 
-  /** מקור ערך יחיד — סוג החישוב קבוע ל-DIRECT, ואין שדה לבחירה */
   get calculationTypeLockedLabel(): string {
     const direct = this.calculationTypeOptions.find(option => option.code === CALCULATION_DIRECT);
     return direct ? this.labelOf(this.calculationTypeOptions, direct.value) : '';
   }
 
-  /** כל שדות הפירוט מסומנים — לשימוש עתידי */
   get allDetailFieldsSelected(): boolean {
     const options = this.detailFieldOptions;
     return options.length > 0 && this.form.controls.detailFieldIds.value.length === options.length;
@@ -705,7 +861,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return `detail-field-${fieldId}`;
   }
 
-  /** האם השדה מסומן — קובע את [checked] של ה-input המקורי */
   isDetailFieldSelected(fieldId: number): boolean {
     return this.form.controls.detailFieldIds.value.includes(fieldId);
   }
@@ -723,14 +878,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     control.markAsTouched();
   }
 
-  /** הקליק על הטקסט של "הצגת הנתון" מהפך את הסימון — כמו לחיצה על הריבוע */
-  toggleDisplayInDashboard(): void {
-    const control = this.form.controls.displayInDashboard;
-    control.setValue(!control.value);
-    control.markAsDirty();
-  }
-
-  /** "בחר הכל": מסמן את כולם, או מבטל את כולם אם כבר הכל מסומן */
   toggleAllDetailFields(): void {
     const ids = this.allDetailFieldsSelected
       ? []
@@ -739,58 +886,46 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   constructor() {
-    // תאריך היצירה — נטען מהשרת ברקע, ובינתיים השדה ריק
     this.subscriptions.add(
       this.service.getCurrentDate().subscribe({ next: date => (this.creationDate = date) })
     );
     this.loadLookups();
-    // הרשימות והמנויים מוכנים לפני שבוחרים ברירת מחדל — אחרת הבחירה לא נרשמת
     this.watchSourceChanges();
+    this.watchPeriodChanges();
     this.watchCardSourceChanges();
     this.watchCalculationTypeChanges();
     this.watchPreviewInvalidation();
-    // טעינת המקורות קובעת את ברירת המחדל של "מקור נתונים" — אחרי שהמנוי כבר קיים
     this.loadSources();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    // פתיחה מחדש של הדיאלוג = טופס נקי, ללא שינויים שלא נשמרו
     if (changes['visible']?.currentValue === true) {
       this.resetForm();
       this.startMode(this.metric);
     } else if (changes['visible']?.currentValue === false) {
-      // סגירת הדיאלוג — התצוגה המקדימה אינה נשמרת לפתיחה הבאה
       this.clearPreview();
     } else if (changes['metric']) {
-      // הנתון שנערך הוחלף בזמן שהדיאלוג פתוח — ממלאים מחדש
       this.setEditingMetric(this.metric);
       this.tryApplyEditValues();
     }
 
-    // בכל מקרה — הכותרת שמוצגת בתוך הדיאלוג נגזרת מן המצב שקבענו עכשיו.
-    // p-dialog לא מרנדר מחדש את תוכן ההצהרה בכל שינוי, לכן הכותרת מגיעה
-    // משדות מחלקה שמתעדכנים כאן ולא ישירות מן ה-getters.
     if (changes['visible'] || changes['metric']) {
       this.headerTitle = this.dialogTitle;
       this.headerVisible = this.visible;
     }
   }
 
-  /**
-   * קובע את הנתון הנערך — המזהה וה-RowVersion.
-   * null = יצירת נתון חדש.
-   */
   private setEditingMetric(metric: MetricListItemDto | null): void {
     this.editingMetricId = metric?.metricId ?? null;
+    this.editingMetric = metric ?? null;
     this.editingRowVersion = metric?.rowVersion ?? null;
-    this.pendingEditMetric = this.isEditing ? metric : null;
+    this.pendingEditMetric = metric ?? null;
   }
 
-  /** קובע את מצב הפתיחה: יצירת נתון חדש, או עריכת נתון שנבחר */
   private startMode(metric: MetricListItemDto | null): void {
+    this.sourceRequest?.unsubscribe();
     this.setEditingMetric(metric);
 
-    // הרשימות עשויות להיטען לפני שנוספו שורות חדשות — בטעינה מחדש יימצא הערך השמור
     this.reloadLookups();
     this.tryApplyEditValues();
   }
@@ -799,13 +934,18 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.subscriptions.unsubscribe();
   }
 
-  /** טוען את תקופות החישוב וקובע את ברירת המחדל לפי מה שחוזר מהשרת */
   private loadLookups(forceReload = false): void {
     this.subscriptions.add(
       this.service.getCalculationPeriods(forceReload).subscribe({
         next: periods => {
+          const edit = this.editingMetric;
           this.rangeOptions = periods;
-          // ערכי העריכה ממתינים לרשימה הזו (תקופת החישוב נבחרת מה-Value שבה)
+          if (edit !== null) {
+            this.applyEditPeriods(edit);
+            this.restoreStoredCalculationDay(edit);
+            this.applyPeriodRequirement();
+            return;
+          }
           this.tryApplyEditValues();
         },
         error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת תקופות החישוב נכשלה')
@@ -825,15 +965,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.subscriptions.add(
       this.service.getCalculationTypes().subscribe({
         next: types => {
+          const edit = this.pendingEditMetric ?? this.editingMetric;
           this.calculationTypeOptions = types;
-          // העריכה מכילה ערך שלא נמצא ברשימה (למשל TreasureTypeId שאינו ב-CTRL_CalculationTypes)
-          // זוכה לאפשרות סינתטית — כדי שהשדה לא ייפתח ריק
-          this.ensureCalculationTypeOption(this.pendingEditMetric?.calculationTypeId, this.pendingEditMetric?.calculationType);
-          // רק בעריכה — הערך השמור מהמסד. יצירת נתון חדש מתחילה בלי סוג חישוב:
-          // אין ברירת מחדל, והשדה נשאר ריק עד שהמשתמש בוחר (מקור ערך יחיד/פרוצדורה
-          // מקבל DIRECT בנפרד, כי שם אין בחירה למשתמש).
+          this.ensureCalculationTypeOption(edit?.calculationTypeId, edit?.calculationType);
           this.applyCalculationType(this.isEditing
-            ? this.toCalculationTypeId(this.pendingEditMetric?.calculationTypeId)
+            ? this.toCalculationTypeId(edit?.calculationTypeId)
             : this.calculationTypeIdForSource());
           this.tryApplyEditValues();
         },
@@ -845,7 +981,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       this.service.getFilterOperators().subscribe({
         next: operators => {
           this.filterOperators = operators;
-          // תנאי שנטענו לפני שהאופרטורים הגיעו מוצגים כעת בתוויותיהם
           this.filterRoot = cloneFilterNode(this.filterRoot) as FilterGroup | null;
         },
         error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת אופרטורי הסינון נכשלה')
@@ -853,7 +988,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /** טעינה מחדש של הרשימות — בדיאלוג העריכה, כדי שהערכים השמורים יימצאו בהן */
   private reloadLookups(): void {
     if (!this.isEditing) {
       return;
@@ -862,23 +996,18 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.loadSources(true);
   }
 
-  /**
-   * "סמל כרטיס" הוא בחירה עצמאית מרשימת CTRL_ICON,
-   * והערך הנבחר הוא ה-IconCode שנשמר ב-CTRL_Metrics.IconCode.
-   */
+
   private watchCardSourceChanges(): void {
     this.subscriptions.add(
       this.form.controls.cardSourceId.valueChanges.subscribe(iconCode => {
-        // emitEvent: false — iconCode הוא ערך נגזר, לא קלט של המשתמש (מונע לולאה)
         this.form.controls.iconCode.setValue(iconCode, { emitEvent: false });
       })
     );
   }
 
-  /** תקופת החישוב נדרשת רק במצב "תקופה מוגדרת" — בטווח תאריכים היא ריקה בכוונה */
   private applyPeriodRequirement(): void {
-    const control = this.form.controls.dateRangeType;
-    if (this.dateRangeMode === 'period' && this.showRangeModeField) {
+    const control = this.form.controls.calculationDayId;
+    if (this.dateRangeMode === 'period' && this.showPeriodField) {
       control.setValidators([Validators.required]);
     } else {
       control.clearValidators();
@@ -900,22 +1029,15 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private selectDefaultSource(): void {
-    // בעריכה המקור נקבע מ-tryApplyEditValues; בחירת ברירת מחדל כאן הייתה
-    // דורסת את המקור השמור אם הרשימות חוזרות בסדר אחר
     if (this.pendingEditMetric !== null) {
       return;
     }
     if (this.sources.length === 0 || this.form.controls.sourceId.value !== null) {
       return;
     }
-    // הערך נשמר כמחרוזת כמו שהוא — p-select משווה אותו ל-optionValue של השורה
     this.form.controls.sourceId.setValue(this.sources[0].value);
   }
 
-  /**
-   * טוען את שדות המקור כשהערך בטופס זהה למזהה המבוקש, ולכן valueChanges לא ירה.
-   * בלי זה selectedSource נשאר null והשדות התלויים במקור אינם מרונדרים.
-   */
   private ensureSourceLoaded(sourceId: number): void {
     if (this.sourceRequest && !this.sourceRequest.closed) {
       return;
@@ -943,23 +1065,34 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
           return;
         }
 
+        if (this.pendingEditMetric !== null) {
+          this.tryApplyEditValues();
+        }
+        if (sourceId === null) {
+          this.selectedSource = null;
+          this.createdDateFieldId = null;
+          this.secondaryDateFieldId = null;
+          this.periodDateFieldId = null;
+          this.resetDependentFields();
+          return;
+        }
+        if (this.selectedSource !== null && this.selectedSource.sourceId === Number(sourceId)) {
+          return;
+        }
+
         this.selectedSource = null;
         this.createdDateFieldId = null;
         this.secondaryDateFieldId = null;
         this.periodDateFieldId = null;
         this.resetDependentFields();
-        if (sourceId === null) {
-          return;
-        }
 
         this.sourceRequest?.unsubscribe();
-        this.sourceRequest = // המזהה בטופס הוא מחרוזת; הנתיב בשרת מצפה למספר
+        this.sourceRequest =
           this.service.getSourceFields(Number(sourceId)).subscribe({
             next: source => {
               this.selectedSource = source;
               this.resolveDateFields();
               this.applyDefaultsAfterSourceSelected(source);
-              // שדות הפירוט והסיכום נבחרים מתוך שדות המקור — רק עכשיו אפשר להשלים את העריכה
               this.tryApplyEditValues();
             },
             error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת שדות המקור נכשלה')
@@ -968,10 +1101,18 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /**
-   * שדה התקופה של נתון שנשמר — הערך שנשמר בנתון עצמו (dateFieldId).
-   * נתון ישן שלא נשמר לו שדה (או שדה שנמחק מאז) נופל לברירת המחדל של המקור.
-   */
+  private resolveStoredPeriodValue(
+    storedId: number | null | undefined,
+    fallbackId: number | null | undefined = null
+  ): string | null {
+    const stored = storedId == null ? null : String(storedId);
+    if (stored !== null) {
+      return stored;
+    }
+    const fallback = fallbackId == null ? null : String(fallbackId);
+    return fallback;
+  }
+
   private resolveStoredPeriodField(storedFieldId: number | null): number | null {
     const fields = this.selectedSource?.fields ?? [];
     const exists = (fieldId: number | null): fieldId is number =>
@@ -981,7 +1122,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       : exists(this.createdDateFieldId) ? this.createdDateFieldId : this.periodDateFieldId;
   }
 
-  /** SUM מחייב בחירת שדה סיכום; COUNT מסתיר אותו */
   private watchCalculationTypeChanges(): void {
     this.subscriptions.add(
       this.form.controls.calculationTypeId.valueChanges.subscribe(type => {
@@ -990,18 +1130,69 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /**
-   * החזרת סוג החישוב השמור, אחרי שסוג החישוב נקבע סופית (לפי הרשימה ולפי המקור).
-   * חובה אחרי כל applyCalculationType בקליטת נתון קיים: אם ה-SUM קיים ברשימה,
-   * applyCalculationType מנקה את שדה הסיכום — והערך השמור חייב לחזור.
-   * רק SUM עם ערך שמור מחייב שדה סיכום; כל סוג אחר משאיר את השדה ריק.
-   */
+  private storedCalculationDayId(edit: MetricListItemDto | null): string | null {
+    if (!edit) {
+      return null;
+    }
+    const fromField = edit.dateFieldId == null ? null : Number(edit.dateFieldId);
+    const fromName = this.periodIdFromName(edit.calculationPeriodName);
+    const periodId = edit.dataRangingType ?? (fromName === null ? fromField : fromName);
+    if (periodId === null) {
+      return null;
+    }
+    return String(periodId);
+  }
+
+  private periodIdFromName(name: string | null | undefined): number | null {
+    if (!name) {
+      return null;
+    }
+    const match = this.rangeOptions.find(option => option.label === name);
+    return match ? Number(match.value) : null;
+  }
+
+  private periodLabelFor(edit: MetricListItemDto | null, stored: string): string {
+    if (!edit) {
+      return stored;
+    }
+    return this.rangeOptions.find(option => option.value === stored)?.label
+      ?? edit.calculationPeriodName
+      ?? stored;
+  }
+
+  private restoreStoredCalculationDay(edit: MetricListItemDto | null): void {
+    const stored = this.storedCalculationDayId(edit);
+    if (stored === null) {
+      return;
+    }
+    this.applyStoredPeriodOption(stored, edit);
+    const control = this.form.controls.calculationDayId;
+    if (control.value !== stored) {
+      control.setValue(stored, { emitEvent: false });
+    }
+    this.dateRangeMode = 'period';
+    this.applyPeriodRequirement();
+  }
+
+  private applyStoredPeriodOption(stored: string, edit: MetricListItemDto | null): void {
+    if (this.rangeOptions.some(option => option.value === stored)) {
+      return;
+    }
+    this.rangeOptions = [
+      ...this.rangeOptions,
+      {
+        value: stored,
+        label: this.periodLabelFor(edit, stored),
+        code: stored
+      }
+    ];
+  }
+
   private restoreStoredSumField(typeId: CalculationTypeId | null, storedSumFieldId: number | null | undefined): void {
     if (storedSumFieldId == null || !this.isSumCalculationType(typeId)) {
       return;
     }
 
-    // הסיכום חייב להיות שדה של המקור שנבחר — ערך שאינו ברשימה אינו מוצג
     const exists = (this.selectedSource?.fields ?? []).some(field => field.fieldId === storedSumFieldId);
     if (exists) {
       this.form.controls.sumFieldId.setValue(storedSumFieldId, { emitEvent: false });
@@ -1011,39 +1202,46 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   
   private applyDefaultsAfterSourceSelected(source: DataSource): void {
-    // בעריכה — שדות הפירוט והסיכום מגיעים מהנתון השמור, לא מברירת המחדל של "נתון חדש"
-    const edit = this.pendingEditMetric;
+    const edit = this.pendingEditMetric ?? this.editingMetric;
 
     if (edit) {
-      // null ב-dateRangeValue = הנתון הוגדר בטווח תאריכים מפורש.
-      // מקור שאין בו שדה תאריך אינו מציג טווח, ולכן נשאר על תקופה מוגדרת
-      this.dateRangeMode = edit.dateRangeValue === null && this.canChooseRange ? 'range' : 'period';
-      // השדה שנשמר בנתון; נתון ישן או שדה שנמחק — ברירת המחדל של המקור
-      this.periodDateFieldId = this.resolveStoredPeriodField(edit.dateFieldId ?? null);
+      const storedPeriod = this.storedCalculationDayId(edit);
+      const storedRangeFieldId = edit.dateFromFieldId ?? edit.dateToFieldId ?? null;
+      const hasStoredRange = storedPeriod === null
+        && storedRangeFieldId != null;
+      this.dateRangeMode = hasStoredRange ? 'range' : 'period';
+      this.periodDateFieldId = this.resolveStoredPeriodField(storedRangeFieldId ?? edit.dateFieldId ?? null);
       this.form.patchValue({
-        // התקופה השמורה מוצגת כפי שהיא; DASHBOARD הוא הערך התקין של "לפי מסנן לוח הבקרה"
-        dateRangeType: this.dateRangeMode === 'period' ? edit.dateRangeValue ?? null : null,
-        dateFromFieldId: this.dateRangeMode === 'range' ? this.periodDateFieldId : null,
-        dateToFieldId: this.dateRangeMode === 'range' ? this.periodDateFieldId : null,
+        calculationDayId: this.dateRangeMode === 'period' ? storedPeriod : null,
+        dateFromFieldId: this.dateRangeMode === 'range'
+          ? this.resolveStoredPeriodField(edit.dateFromFieldId ?? null)
+          : null,
+        dateToFieldId: this.dateRangeMode === 'range'
+          ? this.resolveStoredPeriodField(edit.dateToFieldId ?? null)
+          : null,
         groupFieldId: edit.groupFieldId ?? NO_GROUPING,
         sumFieldId: edit.sumFieldId ?? null,
         detailFieldIds: (edit.detailFieldIds ?? []).filter(fieldId =>
           source.fields.some(field => field.fieldId === fieldId))
       });
       this.applyPeriodRequirement();
+      if (this.dateRangeMode === 'range') {
+        this.pendingEditRange = edit.dateFromValue || edit.dateToValue
+          ? { from: edit.dateFromValue ?? null, to: edit.dateToValue ?? null }
+          : null;
+        this.loadRangeBounds();
+      }
     } else {
-      // מקור עם פחות משני שדות תאריך לא מאפשר טווח מפורש — נשארים על תקופה מוגדרת
       if (!this.canChooseRange) {
         this.dateRangeMode = 'period';
       }
+      this.rangeFrom = null;
+      this.rangeTo = null;
       this.form.patchValue({
-        // נתון חדש נפתח על "לפי מסנן הלוח" — רק כשהמקור מחזיק שדה תאריך;
-        // במקור בלי שדה תאריך התקופה אינה רלוונטית ונשארת ריקה
-        dateRangeType: this.isDateSource ? DASHBOARD_PERIOD : null,
+        calculationDayId: null,
         dateFromFieldId: null,
         dateToFieldId: null,
         groupFieldId: NO_GROUPING,
-        // נתון חדש נפתח בלי שדה סיכום — הסיכום נבחר רק אחרי בחירת סוג חישוב SUM
         sumFieldId: null,
         detailFieldIds: source.fields
           .filter(f => f.isVisible)
@@ -1051,28 +1249,19 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
           .map(f => f.fieldId)
       });
       this.applyPeriodRequirement();
-      // מקור טבלה — ללא בחירת סוג חישוב (SUM/COUNT נבחר ע"י המשתמש);
-      // מקור ערך יחיד / פרוצדורה — DIRECT, כי אין שדה לבחירה
       this.applyCalculationType(this.calculationTypeIdForSource(source));
       return;
     }
 
-    // עריכה: מהערך שנקרא מהמסד, לא מהטופס. getCalculationTypes ו-getSourceFields
-    // חוזרים בסדר לא קבוע, וקריאה מהטופס כאן הייתה מוחקת ערך שעוד לא נכתב
     this.applyCalculationType(this.toCalculationTypeId(edit.calculationTypeId));
   }
 
-  /**
-   * ערך שמור שאינו ברשימת סוגי החישוב — מוסיפים לו אפשרות מוצגת,
-   * כדי שהשדה בעריכה לא ייפתח ריק. הקוד נגזר מהתווית שנשמרה.
-   */
   private ensureCalculationTypeOption(value: number | null | undefined, label: string | null | undefined): void {
     const typeId = this.toCalculationTypeId(value);
     if (typeId === null || this.calculationTypeOptions.some(option => Number(option.value) === typeId)) {
       return;
     }
     const code = this.codeFromLabel(label);
-    // בחירת סוג החישוב מוגבלת ל-SUM / COUNT — אחרת הבחירה תוצג אך אינה ניתנת לשמירה
     if (code !== CALCULATION_SUM && code !== CALCULATION_COUNT) {
       return;
     }
@@ -1099,7 +1288,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return text.toUpperCase();
   }
 
-  /** ממיר את המזהה השמור למספר — השרת והרשימה עובדים עם number, הטופס עם string */
   private toCalculationTypeId(value: CalculationTypeId | string | number | null | undefined): CalculationTypeId | null {
     if (value === null || value === undefined || value === '') {
       return null;
@@ -1108,11 +1296,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return Number.isNaN(parsed) ? null : parsed;
   }
 
-  /** מפעיל את הכללים שנגזרים מסוג החישוב (null = ללא בחירה) */
   private applyCalculationType(calculationTypeId: CalculationTypeId | string | number | null): void {
     const typeId = this.toCalculationTypeId(calculationTypeId);
 
-    // ה-select מחזיר את הערך כפי שהוא ברשימה — מנרמלים למספר
     if (this.form.controls.calculationTypeId.value !== typeId) {
       this.form.controls.calculationTypeId.setValue(typeId, { emitEvent: false });
     }
@@ -1120,16 +1306,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     const sumControl = this.form.controls.sumFieldId;
     const groupControl = this.form.controls.groupFieldId;
 
-    // הדרישה לסיכום נקבעת לפי סוג החישוב: רק SUM במקור שורות דורש שדה סיכום.
-    // isSumCalculationType מזהה SUM גם לפני שהרשימה נטענה — לפי הערך השמור
     const typesLoaded = this.calculationTypeOptions.length > 0;
     const isSum = this.isRowsSource && this.isSumCalculationType(typeId);
 
     if (isSum) {
       sumControl.setValidators([Validators.required]);
     } else if (typesLoaded) {
-      // הסתרת הסיכום — מנקים גם את הערך כדי שלא יישמר שדה מוסתר.
-      // רק כשיש באמת בחירה שאינה SUM — ערך ממתין לעריכה נשמר עד שהרשימה תיטען
       sumControl.setValidators([]);
       sumControl.updateValueAndValidity({ emitEvent: false });
       if (typeId !== null) {
@@ -1138,7 +1320,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
     sumControl.updateValueAndValidity({ emitEvent: false });
 
-    // חישוב ישיר (DIRECT) אינו מקובץ — מנקים גם את הקיבוץ
     if (this.isDirectCalculationType(typeId) && groupControl.value !== NO_GROUPING) {
       groupControl.setValue(NO_GROUPING, { emitEvent: false });
     }
@@ -1148,7 +1329,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.form.controls.calculationTypeId.updateValueAndValidity({ emitEvent: false });
   }
 
-  /** מקור ללא שורות (ערך יחיד) — סוג החישוב DIRECT מאחורי הקלעים, כמו בפרוצדורה */
   private applyFixedCalculationType(): void {
     const direct = this.calculationTypeOptions.find(option => option.code === CALCULATION_DIRECT);
     const typeId = direct ? Number(direct.value) : null;
@@ -1157,14 +1337,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
   }
 
-  /**
-   * נעילת שדות לפי מצב המקור — דרך ה-control ולא דרך `[disabled]` בתבנית.
-   * שדה עם formControlName ו-`[disabled]` בתבנית מייצר אזהרה בקונסול
-   * ("changed after checked"), ולכן המצב מוגדר ב-control עצמו.
-   */
   private applyControlLockState(): void {
-    // המקור עוד לא נטען — אין על מה להחליט. נעילה כאן הייתה נועלת את
-    // "סוג חישוב" בטעות, ופותחת אותו רק ברינדור הבא
     if (this.selectedSource === null) {
       return;
     }
@@ -1174,7 +1347,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.setControlEnabled('detailFieldIds', !this.isScalarSource);
   }
 
-  /** מפעיל/משבית control בלי לשלוח אירועי ערך, כדי לא להפעיל את כללי התלות מחדש */
   private setControlEnabled(name: 'calculationTypeId' | 'sumFieldId' | 'detailFieldIds', enabled: boolean): void {
     const control = this.form.controls[name];
     if (enabled && control.disabled) {
@@ -1184,11 +1356,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
   }
 
-
   private applyDetailFieldRequirement(): void {
     const control = this.form.controls.detailFieldIds;
 
-    // פירוט נבחר רק במקור שורות; מקור ערך יחיד נועל את השדה (הנעילה עצמה בסוף המתודה)
     const controlEnabled = !this.isScalarSource;
     if (control.disabled && controlEnabled) {
       control.enable({ emitEvent: false });
@@ -1197,28 +1367,24 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     if (this.isRowsSource) {
       control.setValidators([atLeastOneItemValidator]);
     } else {
-      // אין פירוט לבחור — מנקים את הערך כדי שלא יישלח ויידחה בשרת
       if (control.value.length > 0) {
         control.setValue([], { emitEvent: false });
       }
       control.clearValidators();
     }
     control.updateValueAndValidity({ emitEvent: false });
-    // אי-אפשר לבחור שדות פירוט במקור ערך יחיד — הנעילה נקבעת ב-control עצמו
     this.setControlEnabled('detailFieldIds', !this.isScalarSource);
   }
 
 
   private resetDependentFields(): void {
     this.dateRangeMode = 'period';
-    // תנאי הסינון שייכים למקור הקודם — אינם תקפים למקור אחר
     this.filterRoot = null;
     this.form.patchValue(
       {
         sumFieldId: null,
         groupFieldId: NO_GROUPING,
-        // כאן שדות התאריך עוד לא נטענו — התקופה תיקבע ב-applyDefaultsAfterSourceSelected
-        dateRangeType: null,
+        calculationDayId: null,
         dateFromFieldId: null,
         dateToFieldId: null,
         detailFieldIds: [],
@@ -1230,41 +1396,37 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private resetForm(): void {
+    this.headerTitle = this.dialogTitle;
+    this.sourceRequest?.unsubscribe();
+    this.editingMetric = null;
     this.selectedSource = null;
     this.lastSourceId = null;
     this.dateRangeMode = 'period';
-    // שדות התאריך נקבעים מחדש עם טעינת המקור
     this.createdDateFieldId = null;
     this.secondaryDateFieldId = null;
     this.periodDateFieldId = null;
-    // התצוגה של הדיאלוג הקודם אינה תקפה לטופס החדש
     this.clearPreview();
-    // לפני startMode, שקובע את המצב מחדש לפי metric
     this.editingMetricId = null;
     this.editingRowVersion = null;
     this.pendingEditMetric = null;
     this.filterRoot = null;
-    // ערכי הרשימות נטענים מחדש לפי העץ של הנתון שנפתח
     this.filterValueOptions.clear();
     this.filterValueLoads.clear();
+    this.filterValueErrors.clear();
     this.form.reset({
       name: '',
       sourceId: null,
       cardSourceId: null,
       iconCode: null,
-      // ברירת המחדל של נתון חדש: "לפי מסנן הלוח" — נכון גם לפני שרשימת
-      // התקופות נטענה, שהרי הערך הוא קבוע ולא תלוי בטבלה
-      dateRangeType: DASHBOARD_PERIOD,
+      calculationDayId: null,
       dateFromFieldId: null,
       dateToFieldId: null,
       calculationTypeId: null,
       sumFieldId: null,
-      // "ללא קיבוץ" ברשימה = 0, ואילו בטופס נשמר null — כך ה-select מציג את השורה
       groupFieldId: NO_GROUPING,
       detailFieldIds: [],
       displayInDashboard: true
     });
-    // reset מעדכן ערכים בלי emitEvent, לכן מסדירים את הוולידטורים ידנית
     this.applyCalculationType(this.form.controls.calculationTypeId.value);
     this.applyPeriodRequirement();
   }
@@ -1276,9 +1438,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
 
-    // הערכים נבחרים מתוך הרשימות — לפני שהן הגיעו ה-select מציג ריק.
-    // התלות האמיתית היא במקורות; תקופה וסמל הם שדות נפרדים, וחסרונם
-    // לא צריך לעכב את שאר העריכה
     if (this.sources.length === 0) {
       return;
     }
@@ -1289,22 +1448,17 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
 
-    // מקור שלא ברשימה (למשל הושבת) — לא ניתן להציג את שדותיו
     if (!this.sources.some(option => option.value === sourceId)) {
       this.notifications.error('מקור הנתונים של הנתון אינו זמין — לא ניתן להציג את פרטיו');
       this.pendingEditMetric = null;
       return;
     }
 
-    // קביעת המקור מפעילה טעינת שדות; ערכי התלות יוחלו כשהם יגיעו
     if (this.form.controls.sourceId.value !== sourceId) {
-      this.form.controls.sourceId.setValue(sourceId);
-      return;
+      this.lastSourceId = sourceId;
+      this.form.controls.sourceId.setValue(sourceId, { emitEvent: false });
     }
 
-    // הערך זהה אך שדות המקור לא נטענו (למשל כשהמקור של הנתון הוא הראשון ברשימה
-    // ו-selectDefaultSource קבע אותו בלי לשדר אירוע) — טוענים כאן, אחרת
-    // selectedSource נשאר null לכל אורך חיי הטופס
     if (!this.selectedSource || this.selectedSource.sourceId !== Number(sourceId)) {
       this.ensureSourceLoaded(Number(sourceId));
       return;
@@ -1312,47 +1466,74 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
     this.form.patchValue({
       name: edit.metricName ?? '',
-      // הסמל השמור מוחל תמיד. רק כש-cardIcons כבר נטענה והסמל אינו בה —
-      // נשארת הבחירה הקיימת, כי ערך שאינו ברשימה יציג ריק
+      calculationTypeId: this.toCalculationTypeId(edit.calculationTypeId),
+      groupFieldId: edit.groupFieldId ?? NO_GROUPING,
+      sumFieldId: edit.sumFieldId ?? null,
       cardSourceId: this.cardIcons.length === 0
         ? edit.iconCode ?? null
         : this.cardIcons.some(option => option.value === edit.iconCode)
           ? edit.iconCode ?? null
           : this.form.controls.cardSourceId.value,
       iconCode: edit.iconCode ?? null,
-      // מהשרת המזהה מגיע כ-number; ה-select מחזיק מחרוזת — מנרמלים כדי שהבחירה תוצג
-      calculationTypeId: this.toCalculationTypeId(edit.calculationTypeId),
-      groupFieldId: edit.groupFieldId ?? NO_GROUPING,
-      sumFieldId: edit.sumFieldId ?? null,
-      // פירוט נשמר רק למקור שורות — במקור ערך יחיד השדות קבועים בקטלוג
       detailFieldIds: this.isRowsSource
         ? (edit.detailFieldIds ?? []).filter(fieldId =>
             this.selectedSource!.fields.some(field => field.fieldId === fieldId))
         : [],
       displayInDashboard: edit.isActive ?? true
-    });
+    }, { emitEvent: false });
 
-    // תנאי הסינון השמורים (מטבלאות הסינון) נטענים לעורך, כדי שהעריכה
-    // תתחיל מהעץ שנשמר. אין תנאים — העורך נשאר ריק
-    this.filterRoot = toFilterRoot(edit.filters ?? null);
     this.ensureFilterValueOptions();
 
-    // כללי התלות (דרישת סיכום, נעילת שדות) — לפי סוג החישוב שנשמר.
-    // מהמסד ולא מהטופס: המסלול הזה רץ גם לפני ש-getCalculationTypes חזר,
-    // ואז הטופס עוד null. applyCalculationType מנקה שדה סיכום שאינו SUM,
-    // ולכן שדה הסיכום מוחזר מיד אחריו — ורק כשהרשימה כבר מאשרת SUM
     const storedTypeId = this.toCalculationTypeId(edit.calculationTypeId);
     this.applyCalculationType(storedTypeId);
 
-    // הרשימה עוד לא הגיעה — אין לדעת אם המזהה השמור הוא SUM, ושדה הסיכום
-    // לא יוחזר. ממתינים ל-getCalculationTypes, שקורא שוב ל-tryApplyEditValues
-    if (this.calculationTypeOptions.length === 0) {
+    this.restoreStoredSumField(storedTypeId, edit.sumFieldId ?? null);
+
+    this.restoreStoredCalculationDay(edit);
+    this.restoreStoredRangeFields(edit);
+    this.applyEditPeriods(edit);
+    this.applyPeriodRequirement();
+
+    this.pendingEditMetric = this.isEditing ? null : this.pendingEditMetric;
+  }
+
+  private restoreStoredRangeFields(edit: MetricListItemDto): void {
+    const storedPeriod = this.storedCalculationDayId(edit);
+    const storedRangeFieldId = edit.dateFromFieldId ?? edit.dateToFieldId ?? null;
+    const hasStoredRange = storedPeriod === null && storedRangeFieldId !== null;
+
+    this.dateRangeMode = hasStoredRange ? 'range' : 'period';
+    this.periodDateFieldId = this.resolveStoredPeriodField(storedRangeFieldId ?? edit.dateFieldId ?? null);
+
+    if (!hasStoredRange) {
       return;
     }
 
-    this.restoreStoredSumField(storedTypeId, edit.sumFieldId ?? null);
-    // כל הרשימות שהעריכה תלויה בהן הגיעו — אפשר לשחרר את הנתון
-    this.pendingEditMetric = null;
+    this.form.patchValue(
+      {
+        dateFromFieldId: this.resolveStoredPeriodField(edit.dateFromFieldId ?? null),
+        dateToFieldId: this.resolveStoredPeriodField(edit.dateToFieldId ?? null)
+      },
+      { emitEvent: false }
+    );
+    this.pendingEditRange = edit.dateFromValue || edit.dateToValue
+      ? { from: edit.dateFromValue ?? null, to: edit.dateToValue ?? null }
+      : null;
+    this.loadRangeBounds();
+  }
+
+  private restoreStoredFilter(edit: MetricListItemDto): void {
+    this.filterRoot = toFilterRoot(edit.filters ?? null);
+  }
+
+  private applyEditPeriods(edit: MetricListItemDto): void {
+    const stored = this.storedCalculationDayId(edit);
+    if (stored === null) {
+      return;
+    }
+    this.applyStoredPeriodOption(stored, edit);
+    this.form.controls.calculationDayId.setValue(stored, { emitEvent: false });
+    this.applyPeriodRequirement();
   }
 
   isFieldInvalid(controlName: keyof typeof this.form.controls): boolean {
@@ -1360,7 +1541,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return control.invalid && (control.dirty || control.touched);
   }
 
-  /** "שדות להצגה בפירוט" ריקים אחרי שינוי או ניסיון שמירה */
   get isDetailFieldsInvalid(): boolean {
     const control = this.form.controls.detailFieldIds;
     return this.isRowsSource && control.invalid && (control.dirty || control.touched);
@@ -1384,7 +1564,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return fieldName === 'groupFieldId' && this.form.controls.groupFieldId.value === NO_GROUPING;
   }
 
-  /** מוסיפה את מחלקת "ריק" לשדה — ה-SCSS צובעת אותו באפור */
   fieldStateClass(fieldName: FormFieldName): Record<string, boolean> {
     return { empty: this.isFieldEmptyForDisplay(fieldName) };
   }
@@ -1410,11 +1589,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   get filterFields(): DataSourceField[] {
     const fields = this.selectedSource?.fields ?? [];
     const visible = fields.filter(field => field.isVisible !== false);
-    // מיון יציב: המסומנים לסינון קודם, ושמירה על סדר השדות מהמקור
     return [...visible.filter(field => field.isFilterable), ...visible.filter(field => !field.isFilterable)];
   }
 
-  /** תנאי ראשון — נוצר שורש AND אוטומטית */
   addFirstFilterCondition(): void {
     this.filterRoot = {
       kind: 'group',
@@ -1434,7 +1611,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.filterRoot = next;
   }
 
-  /** קבוצה חדשה — הכפתור מוסתר ברמה האחרונה, וגם כאן לא נוצרת מתחתיה */
   addFilterGroup(group: FilterGroup): void {
     const next = cloneFilterNode(this.filterRoot) as FilterGroup | null;
     const target = next ? findFilterGroup(next, group.id) : null;
@@ -1445,32 +1621,27 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.filterRoot = next;
   }
 
-  /** הסרת תנאי או קבוצה — קבוצה שנשארה ריקה נמחקת עמו */
   removeFilterNode(node: FilterNode): void {
     const next = cloneFilterNode(this.filterRoot) as FilterGroup | null;
     if (!next) {
       return;
     }
     if (next.id === node.id) {
-      // מחיקת השורש — חוזרים לטופס ריק עם תנאי אחד, לא לעץ חסר
       this.filterRoot = { kind: 'group', id: next.id, logic: next.logic, children: [newFilterCondition()] };
       return;
     }
     if (!removeFromFilterTree(next, node.id)) {
       return;
     }
-    // שומרים על קבוצת שורש גם כשהתת-קבוצות התרוקנו, כדי שהכפתורים יישארו
     this.filterRoot = normalizeFilterRoot(pruneEmptyFilterGroups(next));
   }
 
-  /** החלפת AND / OR של קבוצה */
   setFilterLogic(group: FilterGroup, logic: FilterLogic): void {
     this.updateFilterGroup(group, target => {
       target.logic = logic === 'OR' ? 'OR' : 'AND';
     });
   }
 
-  /** בחירת שדה — האופרטור והערך שייכים לשדה הקודם ולכן מתאפסים */
   setFilterField(group: FilterGroup, condition: FilterCondition, field: DataSourceField | null): void {
     const fieldId = field?.fieldId ?? null;
     this.updateFilterCondition(group, condition, updated => {
@@ -1483,46 +1654,47 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       updated.values = [];
     });
 
-    // שדה רשימה — טוענים את ערכיו מראש, כדי שהבורר לא ייפתח ריק
     if (field !== null && (field.filterInputType ?? '').toUpperCase() === FILTER_INPUT_LIST) {
       this.loadFilterValueOptions(field.fieldId);
     }
   }
 
-  /**
-   * האופרטורים הזמינים לתנאי: כל הפעילים מ-CTRL_FilterOperators,
-   * פרט ל"ריק" / "אינו ריק" שאינם מוצעים לשדה שלא יכול להיות ריק.
-   */
   filterOperatorOptions(condition: FilterCondition): FilterOperator[] {
     const field = this.filterFieldOf(condition.fieldId);
     const allowed = this.filterOperators.filter(operator =>
-      NULL_OPERATORS.includes((operator.code ?? '').toUpperCase())
-        ? field?.isNullable === true
-        : true);
+      this.isFilterOperatorAllowed(operator, field));
 
-    // יש לתנאי אופרטור והוא אינו בין הפעילים — רשומה סינתטית כדי שה-select
-    // יציג אותו ולא ייפתח ריק. הבחירה מסומנת ב-select בדיוק כפי שהיא, ואינה מנוקה
     const current = this.operatorOptionOf(condition.operator);
     if (!current) {
       return allowed;
     }
 
-    // הרשומה הסינתטית מוצגת בסוף — אחרי כל הפעילים, ובגלל אובייקט נפרד
-    // גם כשהקוד קיים ברשימה אבל הוסתר מהתנאי הזה (למשל "ריק" לשדה שאינו nullable)
     return [...allowed, current];
   }
 
-  /** בחירת אופרטור — ערך נשמר רק כשהאופרטור מחייב ערך, ובצורתו המתאימה */
+  private isFilterOperatorAllowed(operator: FilterOperator, field: DataSourceField | null): boolean {
+    const code = (operator.code ?? '').toUpperCase();
+
+    if (NULL_OPERATORS.includes(code)) {
+      return field?.isNullable === true;
+    }
+
+    const inputType = filterInputTypeOf(field);
+    if (inputType === null) {
+      return true;
+    }
+    const declared: string[] | undefined = OPERATORS_BY_INPUT_TYPE[inputType];
+    return declared === undefined || declared.includes(code);
+  }
+
   setFilterOperator(group: FilterGroup, condition: FilterCondition, code: string | null): void {
     const operator = code === null ? null : this.operatorOptionOf(code);
     this.updateFilterCondition(group, condition, updated => {
       updated.operator = operator?.code ?? '';
       if (!operator?.needsValue) {
-        // אין רכיב ערך — הערך הקודם מנוקה כדי שלא יישמר תנאי לא הגיוני
         updated.value = null;
         updated.values = [];
       } else if (filterIsMultiValue(updated)) {
-        // IN / NOT_IN — רכיב הערכים מוצג, והערך היחיד מנוקה
         updated.value = null;
       } else {
         updated.values = [];
@@ -1530,7 +1702,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     });
   }
 
-  /** ערך יחיד — מחרוזת; מתאריך נשמרת כ-YYYY-MM-DD */
   setFilterValue(group: FilterGroup, condition: FilterCondition, value: unknown): void {
     const text = value instanceof Date ? toIsoDate(value) : value == null ? null : String(value);
     this.updateFilterCondition(group, condition, updated => {
@@ -1538,14 +1709,12 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     });
   }
 
-  /** ערכים מרובים — המערך שנבחר בבורר המרובה */
   setFilterValues(group: FilterGroup, condition: FilterCondition, values: unknown): void {
     this.updateFilterCondition(group, condition, updated => {
       updated.values = Array.isArray(values) ? values.map(value => String(value)) : [];
     });
   }
 
-  /** ערכי רשימה שהוקלדו כטקסט מופרד בפסיקים */
   setFilterValuesText(group: FilterGroup, condition: FilterCondition, text: string | null): void {
     const values = (text ?? '')
       .split(',')
@@ -1556,46 +1725,46 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     });
   }
 
-  /** הטקסט בשדה הערכים — איחוד הערכים שהוקלדו */
   filterValuesText(condition: FilterCondition): string {
     return (condition.values ?? []).join(', ');
   }
 
-  /** האם לתנאי יש רכיב ערך — לפי needsValue של האופרטור שנבחר */
   filterNeedsValue(condition: FilterCondition): boolean {
     return this.filterOperatorOf(condition)?.needsValue === true;
   }
 
-  /** האם התנאי מקבל כמה ערכים (IN / NOT_IN) — בורר מרובה */
   isFilterMultiValue(condition: FilterCondition): boolean {
     return filterIsMultiValue(condition);
   }
 
-  /** שדה תאריך — רכיב הערך הוא בורר תאריך */
   isFilterDateField(condition: FilterCondition): boolean {
-    return isDateType(this.filterFieldOf(condition.fieldId)?.dataType);
+    const field = this.filterFieldOf(condition.fieldId);
+    if (field === null) {
+      return false;
+    }
+
+    const declared = (field.filterInputType ?? '').trim().toUpperCase();
+    if (declared.length > 0) {
+      return declared === FILTER_INPUT_DATE;
+    }
+
+    return isDateType(field.dataType);
   }
 
-  /** שדה מסוג רשימה — ערכיו נבחרים מתוך CTRL_FilterValueLists, ולא מוקלדים */
   isFilterListField(condition: FilterCondition): boolean {
     return (this.filterFieldOf(condition.fieldId)?.filterInputType ?? '').toUpperCase() === FILTER_INPUT_LIST;
   }
 
-  /** ערכי הבורר של התנאי — הרשימה שנטענה מהשרת, או ריקה עד שהיא מגיעה */
   filterValueOptionsOf(condition: FilterCondition): FilterValueOption[] {
     return condition.fieldId === null
       ? []
       : this.filterValueOptions.get(condition.fieldId) ?? [];
   }
 
-  /** האם הרשימה של התנאי עדיין נטענת — לפני שנקבעו ערכיה */
   isFilterValueOptionsLoading(condition: FilterCondition): boolean {
-    return condition.fieldId !== null
-      && !this.filterValueOptions.has(condition.fieldId)
-      && !this.filterValueLoads.has(condition.fieldId);
+    return condition.fieldId !== null && this.filterValueLoads.has(condition.fieldId);
   }
 
-  /** האם הקבוצה נמצאת ברמה שמתחתיה אסור להוסיף קבוצה */
   isFilterMaxDepth(group: FilterGroup): boolean {
     return this.filterRoot === null || filterDepthOf(this.filterRoot, group.id) >= MAX_FILTER_DEPTH;
   }
@@ -1605,7 +1774,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return null;
     }
     const fields = this.selectedSource?.fields ?? [];
-    // מחפשים בכל השדות — גם בשדה שכבר נבחר ואינו מוצע עוד, כדי שהתצוגה לא תתרוקן
     return fields.find(field => field.fieldId === fieldId) ?? null;
   }
 
@@ -1617,7 +1785,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
   }
 
-  /** תנאי חסר — שדה, אופרטור או ערך חובה (תצוגה בלבד; אינו חוסם שמירה) */
   get hasIncompleteFilterCondition(): boolean {
     return collectFilterConditions(this.filterRoot).some(condition => {
       if (condition.fieldId === null || !condition.operator) {
@@ -1637,10 +1804,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   trackFilterNode = (_index: number, node: FilterNode): number => node.id;
 
-  /**
-   * האופרטור של התנאי כפי שהוא מוצג ב-select.
-   * קודם הרשימה הפעילה; ואם הקוד השמור אינו בה — רשומה סינתטית עם הקוד עצמו כתווית.
-   */
   private operatorOptionOf(code: string | null | undefined): FilterOperator | null {
     const normalized = (code ?? '').trim();
     if (!normalized) {
@@ -1658,27 +1821,45 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private filterOperatorOf(condition: FilterCondition): FilterOperator | null {
-    // אותה רשומה שהרשימה מציגה — כדי שהתנאי יוצג ולא יישאר "ריק" בגלל קוד שאינו פעיל
     return this.operatorOptionOf(condition.operator);
   }
 
-  /** טוען ערכי בורר לשדה רשימה — פעם אחת לכל שדה, ובשקט כשהטעינה נכשלה */
   private loadFilterValueOptions(fieldId: number): void {
     if (this.filterValueOptions.has(fieldId) || this.filterValueLoads.has(fieldId)) {
       return;
     }
-    // מסומן לפני הקריאה — גם כשלון לא מפעיל ניסיון חוזר בכל רינדור
     this.filterValueLoads.add(fieldId);
+    this.filterValueErrors.delete(fieldId);
 
     this.subscriptions.add(
       this.service.getFilterValueOptions(fieldId).subscribe({
-        next: options => this.filterValueOptions.set(fieldId, options),
-        error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת ערכי הסינון נכשלה')
+        next: options => {
+          this.filterValueOptions.set(fieldId, options);
+          this.filterValueLoads.delete(fieldId);
+          this.filterValueErrors.delete(fieldId);
+        },
+        error: (error: unknown) => {
+          this.filterValueLoads.delete(fieldId);
+          this.filterValueErrors.add(fieldId);
+          this.notifications.errorFromServer(error, 'טעינת ערכי הסינון נכשלה');
+        }
       })
     );
   }
 
-  /** טוען את ערכי הרשימה של כל שדה LIST בעץ העריכה — תנאי שנשמר מוצג עם ערכיו */
+  hasFilterValueOptionsError(condition: FilterCondition): boolean {
+    return condition.fieldId !== null
+      && this.filterValueErrors.has(condition.fieldId)
+      && !this.filterValueOptions.has(condition.fieldId);
+  }
+
+  retryFilterValueOptions(condition: FilterCondition): void {
+    if (condition.fieldId === null || this.filterValueOptions.has(condition.fieldId)) {
+      return;
+    }
+    this.loadFilterValueOptions(condition.fieldId);
+  }
+
   private ensureFilterValueOptions(): void {
     for (const condition of collectFilterConditions(this.filterRoot)) {
       const field = this.filterFieldOf(condition.fieldId);
@@ -1693,7 +1874,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     if (!next) {
       return;
     }
-    // ההורה המרנדר הוא הגרסה הישנה של העץ — מאתרים את הקבוצה לפי המזהה בהעתק
     const target = findFilterGroup(next, group.id);
     if (!target) {
       return;
@@ -1702,7 +1882,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.filterRoot = next;
   }
 
-  /** עדכון תנאי בודד — העץ מוחלף בהעתק, ולכן הקלט של ההורה אינו משתנה במקום */
   private updateFilterCondition(
     group: FilterGroup,
     condition: FilterCondition,
@@ -1719,10 +1898,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   
-  /** שמירה בקטלוג המרכזי */
   save(): void {
-    // טווח התאריכים אינו נבדק על ידי הוולידטורים של הטופס (תלוי באופן התקופה)
     if (this.isRangeModeInvalid) {
+      this.rangeAttempted = true;
       this.form.controls.dateFromFieldId.markAsTouched();
       this.form.controls.dateToFieldId.markAsTouched();
       this.notifications.error(DATE_RANGE_REQUIRED_MESSAGE);
@@ -1730,7 +1908,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
 
     if (!this.form.valid) {
-      // ההודעה הייעודית מוצגת כשהיא הסיבה היחידה לחסימה
       if (this.onlyDetailFieldsInvalid()) {
         this.notifications.error(DETAIL_FIELDS_REQUIRED_MESSAGE);
       } else {
@@ -1743,7 +1920,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
     const metricId = this.editingMetricId;
     if (metricId !== null) {
-      // עריכה: עדכון השורה הקיימת — לא נוצרת רשומה חדשה
       this.subscriptions.add(
         this.service.updateMetric(metricId, this.buildDraft(), this.editingRowVersion).subscribe({
           next: () => {
@@ -1781,54 +1957,71 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.notifications.errorFromServer(error, fallbackMessage);
   }
 
-  /** ביטול: סוגר את הדיאלוג בלי לשמור דבר */
   cancel(): void {
     this.visible = false;
     this.visibleChange.emit(false);
   }
 
   private buildDraft(): MetricDraft {
-    // disabled controls אינם נכללים ב-value — getRawValue שומר על הקריאה שלהם
     const value = this.form.getRawValue();
     const isRange = this.dateRangeMode === 'range';
     const isRows = this.isRowsSource;
 
     return {
       name: value.name.trim(),
-      // המזהה מחרוזת בטופס; השרת מצפה ל-int
       sourceId: value.sourceId === null ? null : Number(value.sourceId),
-      // מקור ללא בחירת סוג חישוב (פרוצדורה / ערך יחיד) — DIRECT מאחורי הקלעים
       calculationTypeId: !this.isCalculationTypeVisible
         ? this.calculationTypeIdForSource()
         : this.toCalculationTypeId(value.calculationTypeId),
-      // סיכום נשלח רק ב-SUM במקור שורות; applyCalculationType כבר מנקה את הערך אחרת
       sumFieldId: isRows && this.isSumCalculationType(value.calculationTypeId)
         ? value.sumFieldId
         : null,
-      // 0 ברשימה = "ללא קיבוץ"; השרת שומר null. מקור ערך יחיד אינו מקובץ.
       groupFieldId: !isRows || value.groupFieldId === NO_GROUPING ? null : value.groupFieldId,
-      // null = טווח תאריכים מפורש; אחרת התקופה שנבחרה —
-      // DASHBOARD ("לפי מסנן לוח הבקרה") או מספר הימים כפי שהוא בקטלוג
-      // הטווח הוא מהתאריך המוקדם למאוחר באותה עמודה — השדה שנבחר נשמר בשני הקצוות
-      dateRangeType: isRange ? null : value.dateRangeType,
-      // עמודת התאריך של הנתון נשמרת בשני המצבים; בטווח היא גם שני הקצוות
+
+      calculationDayId: isRange
+        ? null
+        : value.calculationDayId === null || value.calculationDayId === DATE_RANGE_IDENTIFIER
+          ? null
+          : Number(value.calculationDayId),
       dateFieldId: this.periodDateFieldId,
-      dateFromFieldId: isRange ? this.periodDateFieldId : null,
-      dateToFieldId: isRange ? this.periodDateFieldId : null,
+      dateFromFieldId: isRange ? value.dateFromFieldId : null,
+      dateToFieldId: isRange ? value.dateToFieldId : null,
+      dateFromValue: isRange ? toIsoDate(this.rangeFrom) : null,
+      dateToValue: isRange ? toIsoDate(this.rangeTo) : null,
       iconCode: value.iconCode,
       detailFieldIds: isRows ? [...value.detailFieldIds] : [],
       displayInDashboard: value.displayInDashboard,
-      // תנאי הסינון נשלחים כצומת שורש אחד; תנאי שלא מולא נשלח כמות שהוא
-      // והשרת משליך אותו — כך תנאי ריק לא חוסם שמירה ולא נשמר
       filters: this.filterRoot
     };
   }
 }
 
-/** אפשרות שדה בתבנית — תואמת לשדות שחוזרים מהשרת */
 type DataSourceFieldOption = DataSource['fields'][number];
 
-/** שדה התאריך הבסיסי — CreatedDate (קיים בכל מקור) */
+function atMidnight(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseIsoDate(value: string | null | undefined): Date | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const parts = value.trim().split('-');
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    return null;
+  }
+
+  return new Date(year, month - 1, day);
+}
+
 function isCreatedDateName(fieldName: string | null | undefined): boolean {
   return (fieldName ?? '').trim().toLowerCase() === 'createddate';
 }
@@ -1841,27 +2034,18 @@ function isDateType(dataType: string | null | undefined): boolean {
   return normalized.includes('date') || normalized.includes('time');
 }
 
-/* ---------------------- עזרי עץ תנאי הסינון ---------------------- */
-
-/** תנאי חדש — ריק עד שהמשתמש בוחר שדה ואופרטור */
 function newFilterCondition(): FilterCondition {
   return { kind: 'condition', id: newFilterId(), fieldId: null, operator: '', value: null, values: [] };
 }
 
-/**
- * קבוצה חדשה — AND כברירת מחדל. נוצרת עם תנאי ריק אחד, כדי שיהיה בה
- * על מה ללחוץ: קבוצה ריקה הייתה מרונדרת בלי כפתורי "הוספת תנאי".
- */
 function newFilterGroup(): FilterGroup {
   return { kind: 'group', id: newFilterId(), logic: 'AND', children: [newFilterCondition()] };
 }
 
-/** מזהה מקומי בלבד — אינו נשמר בשרת */
 function newFilterId(): number {
   return Math.floor(Math.random() * 1_000_000_000);
 }
 
-/** העתקה עמוקה של צומת — העץ מוחלף ולא משתנה במקום */
 function cloneFilterNode(node: FilterNode | null): FilterNode | null {
   if (node === null) {
     return null;
@@ -1872,10 +2056,31 @@ function cloneFilterNode(node: FilterNode | null): FilterNode | null {
   return { ...node, children: node.children.map(child => cloneFilterNode(child) as FilterNode) };
 }
 
-/** אופרטור של ערכים מרובים (IN / NOT_IN) — חייב לפחות ערך אחד */
 function filterIsMultiValue(condition: FilterCondition): boolean {
   const code = (condition.operator ?? '').toUpperCase();
   return MULTI_VALUE_OPERATORS.includes(code);
+}
+
+function filterInputTypeOf(field: DataSourceField | null): string | null {
+  if (field === null) {
+    return null;
+  }
+  const declared = (field.filterInputType ?? '').trim().toUpperCase();
+  if (declared.length > 0) {
+    return declared;
+  }
+  if (isDateType(field.dataType)) {
+    return FILTER_INPUT_DATE;
+  }
+  return isNumberType(field.dataType) ? FILTER_INPUT_NUMBER : FILTER_INPUT_TEXT;
+}
+
+function isNumberType(dataType: string | null | undefined): boolean {
+  const normalized = (dataType ?? '').trim().toLowerCase();
+  return [
+    'int', 'bigint', 'smallint', 'tinyint', 'decimal', 'numeric',
+    'money', 'smallmoney', 'float', 'real'
+  ].includes(normalized);
 }
 
 function findFilterGroup(group: FilterGroup, id: number): FilterGroup | null {
@@ -1893,7 +2098,6 @@ function findFilterGroup(group: FilterGroup, id: number): FilterGroup | null {
   return null;
 }
 
-/** עומק הקבוצה — השורש ברמה 1; 0 = לא נמצאה */
 function filterDepthOf(group: FilterGroup, id: number, depth = 1): number {
   if (group.id === id) {
     return depth;
@@ -1909,7 +2113,6 @@ function filterDepthOf(group: FilterGroup, id: number, depth = 1): number {
   return 0;
 }
 
-/** מוחק את הצומת עם המזהה — מחזיר האם נמצאה */
 function removeFromFilterTree(group: FilterGroup, id: number): boolean {
   const index = group.children.findIndex(child => child.id === id);
   if (index >= 0) {
@@ -1924,24 +2127,14 @@ function removeFromFilterTree(group: FilterGroup, id: number): boolean {
   return false;
 }
 
-/**
- * מסיר קבוצות שנשארו בלי ילדים — כך הן לא נשארות בעץ כתיבה מתה.
- * אם השורש התרוקן, הוא חוזר להיות קבוצה עם תנאי ריק אחד ולא null:
- * הצגת הטופס נשארת זמינה ("הוספת תנאי" / "הוספת קבוצה").
- */
 function pruneEmptyFilterGroups(group: FilterGroup): FilterGroup | null {
   group.children = group.children
     .map(child => (child.kind === 'group' ? pruneEmptyFilterGroups(child) : child))
     .filter((child): child is FilterNode => child !== null);
 
-  // הקבוצה הזאת (לא השורש) התרוקנה — היא נמחקת יחד עם הילדים שלה
   return group.children.length === 0 ? null : group;
 }
 
-/**
- * עץ שתרוקן לגמרי חוזר לקבוצה עם תנאי ריק אחד — ולא null,
- * כדי שכפתורי "הוספת תנאי" / "הוספת קבוצה" יישארו מוצגים.
- */
 function normalizeFilterRoot(root: FilterGroup | null): FilterGroup | null {
   if (root === null) {
     return null;
@@ -1951,7 +2144,6 @@ function normalizeFilterRoot(root: FilterGroup | null): FilterGroup | null {
     : root;
 }
 
-/** כל התנאים בעץ, בכל עומק */
 function collectFilterConditions(node: FilterNode | null): FilterCondition[] {
   if (node === null) {
     return [];
@@ -1962,12 +2154,6 @@ function collectFilterConditions(node: FilterNode | null): FilterCondition[] {
   return node.children.flatMap(collectFilterConditions);
 }
 
-/**
- * עץ הסינון השמור (מטבלאות הסינון) מומר לעץ העורך:
- * כל צומת מקבל מזהה מקומי חדש, והאופרטור נשמר בקוד הקנוני שלו.
- * תנאי בלי שדה או בלי אופרטור מושלך — עורך בלי אופרטור אינו תנאי תקף,
- * והשרת ממילא מתעלם ממנו, ולכן הסתרתו הייתה מונעת מהמשתמש לראות שהתנאי חסר.
- */
 function toFilterRoot(node: MetricFilterNodeDto | null): FilterGroup | null {
   if (node === null || (node.kind ?? 'group') !== 'group') {
     return null;
@@ -2001,8 +2187,6 @@ function toFilterCondition(node: MetricFilterNodeDto): FilterCondition | null {
     return null;
   }
 
-  // תנאי שנשמר בלי אופרטור — אינו תנאי שאפשר להציג: העורך מחייב אופרטור,
-  // והשרת דוחה תנאי כזה בשמירה. אין לו מה להראות, ולכן הוא מושלך בקריאה
   const operator = (node.operatorCode ?? '').trim();
   if (operator.length === 0) {
     return null;
@@ -2018,8 +2202,11 @@ function toFilterCondition(node: MetricFilterNodeDto): FilterCondition | null {
   };
 }
 
-/** Date → "YYYY-MM-DD" — התאריך נשמר בעץ כמחרוזת */
-function toIsoDate(date: Date): string {
+function toIsoDate(date: Date | null): string | null {
+  if (date === null) {
+    return null;
+  }
+
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;

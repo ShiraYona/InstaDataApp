@@ -39,11 +39,15 @@ public class DataDefinitionsController : ControllerBase
         int fieldId, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetFilterValueOptionsQuery(fieldId), cancellationToken));
 
+    [HttpGet("source-date-bounds/{sourceId:int}")]
+    public async Task<ActionResult<SourceDateBoundsDto>> GetSourceDateBounds(
+        int sourceId, [FromQuery] int? fieldId, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetSourceDateBoundsQuery(sourceId, fieldId), cancellationToken));
+
     [HttpGet("current-date")]
     public async Task<ActionResult<DateTime>> GetCurrentDate(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetCurrentDateQuery(), cancellationToken));
 
-    /// <summary>תצוגה מקדימה של הנתון — מחזיר את מבנה השורות, בלי לשמור דבר</summary>
     [ApiExplorerSettings(IgnoreApi = true)]
     [HttpPost("preview")]
     public async Task<ActionResult<PreviewResultDto>> Preview([FromBody] MetricDraftDto draft, CancellationToken cancellationToken)

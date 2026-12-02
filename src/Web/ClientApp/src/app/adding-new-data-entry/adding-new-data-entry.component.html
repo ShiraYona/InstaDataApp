@@ -127,19 +127,80 @@
                     </div>
 
                     @if (showPeriodField) {
-                        <div class="field" [class.empty]="!isFieldFilled('dateRangeType')">
+                        <div class="field" [class.empty]="!isFieldFilled('calculationDayId')">
                             <label for="eRange">תקופת חישוב</label>
                             <p-select
                                 inputId="eRange"
-                                formControlName="dateRangeType"
                                 size="small"
                                 [options]="periodOptions"
+                                [filter]="true"
+                                [showClear]="false"
                                 optionLabel="label"
                                 optionValue="value"
+                                [formControl]="form.controls.calculationDayId"
                                 panelStyleClass="demo-select-panel" />
-                            @if (isFieldInvalid('dateRangeType')) {
+                            @if (isFieldInvalid('calculationDayId')) {
                                 <span class="error">יש לבחור תקופת חישוב</span>
                             }
+                        </div>
+                    }
+
+                    @if (showRangeModeField) {
+                        <div class="field">
+                            <label for="eRangeMode">אופן בחירת התקופה</label>
+                            <p-select
+                                inputId="eRangeMode"
+                                size="small"
+                                [options]="rangeModeChoices"
+                                optionLabel="label"
+                                optionValue="value"
+                                [ngModel]="dateRangeMode"
+                                (ngModelChange)="onRangeModeChange($event)"
+                                [ngModelOptions]="{ standalone: true }"
+                                panelStyleClass="demo-select-panel" />
+                        </div>
+                    }
+
+                    @if (showDateRangeFields) {
+                        <div class="field" [class.empty]="rangeFrom === null">
+                            <label for="eRangeFrom">מתאריך *</label>
+                            <p-datepicker
+                                inputId="eRangeFrom"
+                                size="small"
+                                aria-label="מתאריך"
+                                dateFormat="dd/mm/yy"
+                                appendTo="body"
+                                panelStyleClass="demo-select-panel"
+                                [showIcon]="true"
+                                [readonlyInput]="true"
+                                [minDate]="rangeMinDate"
+                                [maxDate]="rangeMaxDate"
+                                [defaultDate]="rangeFromView"
+                                [ngModel]="rangeFrom"
+                                (ngModelChange)="onRangeFromChange($event)"
+                                [ngModelOptions]="{ standalone: true }" />
+                            @if (isRangeMessageVisible) {
+                                <span class="error">{{ rangeHint }}</span>
+                            }
+                        </div>
+
+                        <div class="field" [class.empty]="rangeTo === null">
+                            <label for="eRangeTo">עד תאריך *</label>
+                            <p-datepicker
+                                inputId="eRangeTo"
+                                size="small"
+                                aria-label="עד תאריך"
+                                dateFormat="dd/mm/yy"
+                                appendTo="body"
+                                panelStyleClass="demo-select-panel"
+                                [showIcon]="true"
+                                [readonlyInput]="true"
+                                [minDate]="rangeToMinDate"
+                                [maxDate]="rangeMaxDate"
+                                [defaultDate]="rangeToView"
+                                [ngModel]="rangeTo"
+                                (ngModelChange)="onRangeToChange($event)"
+                                [ngModelOptions]="{ standalone: true }" />
                         </div>
                     }
 
@@ -227,7 +288,6 @@
                     </div>
                 </div>
 
-                <!-- תנאי סינון — עץ AND / OR עד שלוש רמות (5.5.5–5.5.8) -->
                 <div class="fieldset">
                     <div class="fieldset__title">תנאי סינון</div>
 
@@ -244,7 +304,6 @@
                                 (onClick)="addFirstFilterCondition()" />
                         </div>
                     } @else {
-                        <!-- תבנית רקורסיבית: קבוצה מרנדרת את ילדיה, וקבוצה בתוכה חוזרת לאותה תבנית -->
                         <ng-template #filterNodeTpl let-node let-group="group">
                             @if (node.kind === 'group') {
                                 <div class="filter-group" [class.filter-group--root]="group === null">
@@ -259,33 +318,33 @@
                                             (ngModelChange)="setFilterLogic(node, $event)"
                                             [ngModelOptions]="{ standalone: true }"
                                             panelStyleClass="demo-select-panel" />
-                                        <p-button
-                                            label="הוספת תנאי"
-                                            icon="pi pi-plus"
-                                            size="small"
-                                            [text]="true"
-                                            (onClick)="addFilterCondition(node)" />
-                                        <!-- ברמה השלישית אין תת-קבוצה -->
-                                        @if (!isFilterMaxDepth(node)) {
+                                        <div class="filter-group__actions">
                                             <p-button
-                                                label="הוספת קבוצה"
-                                                icon="pi pi-sitemap"
+                                                label="הוספת תנאי"
+                                                icon="pi pi-plus"
                                                 size="small"
                                                 [text]="true"
-                                                (onClick)="addFilterGroup(node)" />
-                                        }
-                                        <!-- לשורש אין כפתור הסרה — מחיקת התנאי האחרון מוחקת אותו -->
-                                        @if (group !== null) {
-                                            <p-button
-                                                icon="pi pi-trash"
-                                                size="small"
-                                                severity="danger"
-                                                [text]="true"
-                                                aria-label="הסרת קבוצה"
-                                                pTooltip="הסרת קבוצה"
-                                                tooltipPosition="top"
-                                                (onClick)="removeFilterNode(node)" />
-                                        }
+                                                (onClick)="addFilterCondition(node)" />
+                                            @if (!isFilterMaxDepth(node)) {
+                                                <p-button
+                                                    label="הוספת קבוצה"
+                                                    icon="pi pi-sitemap"
+                                                    size="small"
+                                                    [text]="true"
+                                                    (onClick)="addFilterGroup(node)" />
+                                            }
+                                            @if (group !== null) {
+                                                <p-button
+                                                    icon="pi pi-trash"
+                                                    size="small"
+                                                    severity="danger"
+                                                    [text]="true"
+                                                    aria-label="הסרת קבוצה"
+                                                    pTooltip="הסרת קבוצה"
+                                                    tooltipPosition="top"
+                                                    (onClick)="removeFilterNode(node)" />
+                                            }
+                                        </div>
                                     </div>
 
                                     @for (child of node.children; track child.id) {
@@ -295,7 +354,6 @@
                                 </div>
                             } @else {
                                 <div class="filter-condition">
-                                    <!-- שדה -->
                                     <p-select
                                         size="small"
                                         aria-label="שדה לסינון"
@@ -322,7 +380,18 @@
                                     @if (!filterNeedsValue(node)) {
                                         <span class="filter-condition__placeholder">אין צורך בערך</span>
                                     } @else if (isFilterListField(node)) {
-                                        @if (isFilterMultiValue(node)) {
+                                        @if (hasFilterValueOptionsError(node)) {
+                                            <div class="filter-condition__error">
+                                                <span class="filter-condition__error-text">טעינת הערכים נכשלה</span>
+                                                <p-button
+                                                    type="button"
+                                                    size="small"
+                                                    severity="secondary"
+                                                    [text]="true"
+                                                    label="ניסיון חוזר"
+                                                    (onClick)="retryFilterValueOptions(node)" />
+                                            </div>
+                                        } @else if (isFilterMultiValue(node)) {
                                             <p-multiSelect
                                                 size="small"
                                                 aria-label="ערכי הסינון"
@@ -333,7 +402,8 @@
                                                 [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.values"
                                                 (ngModelChange)="setFilterValues(group, node, $event)"
-                                                [ngModelOptions]="{ standalone: true }" />
+                                                [ngModelOptions]="{ standalone: true }"
+                                                panelStyleClass="demo-select-panel" />
                                         } @else {
                                             <p-select
                                                 size="small"
@@ -348,33 +418,31 @@
                                                 [ngModelOptions]="{ standalone: true }"
                                                 panelStyleClass="demo-select-panel" />
                                         }
-                                    } @else if (isFilterMultiValue(node)) {
-                                        <input
-                                            pInputText
-                                            type="text"
-                                            aria-label="ערכי הסינון"
-                                            placeholder="ערך 1, ערך 2"
-                                            [ngModel]="filterValuesText(node)"
-                                            (ngModelChange)="setFilterValuesText(group, node, $event)"
-                                            [ngModelOptions]="{ standalone: true }" />
                                     } @else if (isFilterDateField(node)) {
                                         <p-datepicker
                                             size="small"
                                             aria-label="ערך הסינון"
                                             dateFormat="dd/mm/yy"
+                                            appendTo="body"
+                                            panelStyleClass="demo-select-panel"
                                             [showIcon]="true"
                                             [ngModel]="filterDateValue(node.value)"
                                             (ngModelChange)="setFilterValue(group, node, $event)"
                                             [ngModelOptions]="{ standalone: true }" />
                                     } @else {
-                                        <input
-                                            pInputText
-                                            type="text"
-                                            aria-label="ערך הסינון"
-                                            placeholder="ערך"
-                                            [ngModel]="node.value ?? ''"
-                                            (ngModelChange)="setFilterValue(group, node, $event)"
-                                            [ngModelOptions]="{ standalone: true }" />
+                                        <p-inputgroup styleClass="filter-condition__input">
+                                            <p-inputgroup-addon>
+                                                <i class="pi pi-pencil"></i>
+                                            </p-inputgroup-addon>
+                                            <input
+                                                pInputText
+                                                type="text"
+                                                aria-label="ערך הסינון"
+                                                placeholder="ערך"
+                                                [ngModel]="node.value ?? ''"
+                                                (ngModelChange)="setFilterValue(group, node, $event)"
+                                                [ngModelOptions]="{ standalone: true }" />
+                                        </p-inputgroup>
                                     }
 
                                     <p-button
@@ -406,15 +474,15 @@
             }
 
             <div class="fieldset">
-                <label class="toggle" for="eDisplayInDashboard">
-                    <span class="toggle__label">הצגת הנתון במערכת הניהול והבקרה</span>
-                    <input
-                        type="checkbox"
-                        class="check-item__input"
-                        id="eDisplayInDashboard"
-                        [checked]="form.controls.displayInDashboard.value"
-                        (change)="toggleDisplayInDashboard()" />
-                </label>
+                <div class="toggle">
+                    <p-checkbox
+                        inputId="eDisplayInDashboard"
+                        formControlName="displayInDashboard"
+                        [binary]="true"
+                        size="small"
+                        styleClass="toggle__checkbox" />
+                    <label class="toggle__label" for="eDisplayInDashboard">הצגת הנתון במערכת הניהול והבקרה</label>
+                </div>
             </div>
 
             <div class="actionrow">

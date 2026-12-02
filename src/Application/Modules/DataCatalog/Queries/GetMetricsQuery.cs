@@ -1,3 +1,4 @@
+using System.Globalization;
 using InstaDataApp.Application.Common.Interfaces;
 using InstaDataApp.Application.Modules.DataDefinitions;
 using InstaDataApp.Domain.Entities;
@@ -16,7 +17,6 @@ public record MetricListItemDto(
     string? CalculationType,
     int? SumFieldId,
     int? GroupFieldId,
-    string? DateRangeType,
     string? IconCode,
     bool IsActive,
     List<int> DetailFieldIds,
@@ -25,7 +25,12 @@ public record MetricListItemDto(
 
     int? DataRangingType,
     int? DateFieldId,
+    int? DateFromFieldId,
+    int? DateToFieldId,
+    string? DateFromValue,
+    string? DateToValue,
 
+    string? CalculationPeriodName = null,
     MetricFilterNodeDto? Filters = null);
 
 public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<MetricListItemDto>>
@@ -51,7 +56,6 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
 
         var metricIds = rows.Select(row => row.Metric.MetricID).ToList();
 
-        // DetailFields.ID נטען עם אילוץ המפתח הזר — כאן רק המזהים והסדר
         var detailFieldIdsByMetric = (await _context.CtrlMetricDetailFields.AsNoTracking()
                 .Where(detail => metricIds.Contains(detail.MetricID))
                 .OrderBy(detail => detail.DisplayOrder)
@@ -84,6 +88,10 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
         var valuesByFilter = values.ToLookup(value => value.FilterID);
         var groupsByMetric = groups.ToLookup(group => group.MetricID);
 
+        var periodNamesById = (await _context.CalculationDays.AsNoTracking()
+                .ToListAsync(cancellationToken))
+            .ToDictionary(period => period.Id, period => period.Name);
+
         return rows
             .Select(row => new MetricListItemDto(
                 row.Metric.MetricID,
@@ -93,14 +101,22 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
                 row.CalculationTypeName,
                 row.Metric.SumFieldID,
                 row.Metric.GroupFieldID,
-                ToDateRangeValue(row.Metric.DateRangeType),
                 row.Metric.IconCode,
                 row.Metric.IsActive,
                 detailFieldIdsByMetric.GetValueOrDefault(row.Metric.MetricID) ?? [],
-                ToDateRangeValue(row.Metric.DateRangeType),
+                row.Metric.DataRangingType == null
+                    ? null
+                    : periodNamesById.GetValueOrDefault(row.Metric.DataRangingType.Value),
                 ToRowVersion(row.Metric.RowVersion),
                 row.Metric.DataRangingType,
                 row.Metric.DateFieldID,
+                row.Metric.DateFromFieldID,
+                row.Metric.DateToFieldID,
+                ToIsoDate(row.Metric.DateFromValue),
+                ToIsoDate(row.Metric.DateToValue),
+                row.Metric.DataRangingType == null
+                    ? null
+                    : periodNamesById.GetValueOrDefault(row.Metric.DataRangingType.Value),
                 ToFilters(row.Metric.MetricID, groupsByMetric, filters, valuesByFilter, codesById)))
             .ToList();
     }
@@ -128,18 +144,9 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
             codesById);
     }
 
-    private static string? ToDateRangeValue(string? stored)
-    {
-        if (string.IsNullOrWhiteSpace(stored))
-        {
-            return null;
-        }
-
-        return MetricConstants.IsDashboard(stored)
-            ? MetricConstants.DateRangeDashboard
-            : stored.Trim();
-    }
-
     private static string? ToRowVersion(byte[] rowVersion) =>
         rowVersion.Length == 0 ? null : Convert.ToBase64String(rowVersion);
+
+    private static string? ToIsoDate(DateTime? value) =>
+        value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

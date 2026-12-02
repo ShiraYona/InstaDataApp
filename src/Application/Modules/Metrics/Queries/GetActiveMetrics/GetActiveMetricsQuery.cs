@@ -58,6 +58,9 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var sources = await context.CtrlDataSources.AsNoTracking()
             .ToDictionaryAsync(s => s.SourceID, ct);
 
+        var periodDaysById = await context.CalculationDays.AsNoTracking()
+            .ToDictionaryAsync(period => period.Id, period => period.Value, ct);
+
         var today = DateOnly.FromDateTime(DateTime.Today);
         var fromDate = request.FromDate;
         var toDate = request.ToDate;
@@ -68,9 +71,13 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var rangeByMetric = new Dictionary<int, (DateOnly? From, DateOnly To)>();
         foreach (var metric in metrics)
         {
+            var periodDays = metric.DataRangingType is int id
+                ? periodDaysById.GetValueOrDefault(id)
+                : 0;
+
             var range = isRefresh
-                ? ResolveMetricDefaultRange(metric.DateRangeType, today)
-                : ResolveMetricRange(metric.DateRangeType, fromDate, toDate ?? today, today);
+                ? ResolveMetricDefaultRange(periodDays, today)
+                : ResolveMetricRange(periodDays, fromDate, toDate ?? today, today);
             rangeByMetric[metric.MetricID] = range;
         }
 
@@ -174,56 +181,25 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
     }
 
     private static (DateOnly? From, DateOnly To) ResolveMetricRange(
-        string? dateRangeType, DateOnly? dashboardFrom, DateOnly dashboardTo, DateOnly today)
+        int periodDays, DateOnly? dashboardFrom, DateOnly dashboardTo, DateOnly today)
     {
-        // NULL / ריק / DASHBOARD / BOARD_FILTER → טווח הלוח (סעיף 6.2.4.4)
-        if (string.IsNullOrWhiteSpace(dateRangeType) || MetricConstants.IsDashboard(dateRangeType))
+        if (periodDays <= 0)
         {
             return (dashboardFrom ?? today.AddDays(-29), dashboardTo);
         }
 
-        if (MetricConstants.TryGetPeriodDays(dateRangeType, out var days))
-        {
-            return (today.AddDays(-(days - 1)), today);
-        }
-
-        var upper = dateRangeType.Trim().ToUpperInvariant();
-        switch (upper)
-        {
-            case MetricConstants.DateRangeCurrentMonth:
-                return (new DateOnly(today.Year, today.Month, 1), today);
-            case MetricConstants.DateRangeQuarter:
-                var quarterStartMonth = ((today.Month - 1) / 3) * 3 + 1;
-                return (new DateOnly(today.Year, quarterStartMonth, 1), today);
-            case MetricConstants.DateRangeYear:
-                return (new DateOnly(today.Year, 1, 1), today);
-            default:
-                return (dashboardFrom ?? today.AddDays(-29), dashboardTo); // ערך לא מוכר — כמו לוח
-        }
+        return (today.AddDays(-(periodDays - 1)), today);
     }
 
     private static (DateOnly? From, DateOnly To) ResolveMetricDefaultRange(
-        string? dateRangeType, DateOnly today)
+        int periodDays, DateOnly today)
     {
-        if (string.IsNullOrWhiteSpace(dateRangeType) || MetricConstants.IsDashboard(dateRangeType))
-            return (today.AddDays(-29), today);
-
-        if (MetricConstants.TryGetPeriodDays(dateRangeType, out var days))
-            return (today.AddDays(-(days - 1)), today);
-
-        var upper = dateRangeType.Trim().ToUpperInvariant();
-        switch (upper)
+        if (periodDays <= 0)
         {
-            case MetricConstants.DateRangeCurrentMonth:
-                return (new DateOnly(today.Year, today.Month, 1), today);
-            case MetricConstants.DateRangeQuarter:
-                var q = ((today.Month - 1) / 3) * 3 + 1;
-                return (new DateOnly(today.Year, q, 1), today);
-            case MetricConstants.DateRangeYear:
-                return (new DateOnly(today.Year, 1, 1), today);
-            default:
-                return (today.AddDays(-29), today);
+            return (today.AddDays(-29), today);
         }
+
+        return (today.AddDays(-(periodDays - 1)), today);
     }
 
     private static bool IsCount(CtrlCalculationType? calc) =>
@@ -291,7 +267,8 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         List<CtrlMetric> metrics, Dictionary<int, CtrlDataSource> sources, CancellationToken ct)
     {
         var explicitMetrics = metrics
-            .Where(m => DateRangeResolver.IsExplicitRange(m.DateRangeType))
+            .Where(m => m.DataRangingType is null
+                        && (m.DateFromFieldID is not null || m.DateToFieldID is not null))
             .Where(m => sources.TryGetValue(m.SourceID, out var s)
                         && string.Equals(s.OutputType, MetricConstants.OutputTypeRows, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -302,7 +279,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var connection = context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
 
-        // עמודת התאריך של כל נתון (או ברירת המחדל של המקור) — לפי המזהה, לא לפי טקסט שנשמר
         var wanted = explicitMetrics
             .Select(m => new
             {
@@ -320,7 +296,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             .Select(f => new { f.SourceID, f.FieldID, f.FieldName })
             .ToListAsync(ct);
 
-        // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
         string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
             f.SourceID == metric.SourceID
             && f.FieldID == (metric.DateFieldID
@@ -333,13 +308,21 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
 
             try
             {
+                var columns = await SourceColumns.OfAsync(connection, source, ct);
+                if (!SourceColumns.IsDateColumn(columns, fieldName))
+                {
+                    logger.LogWarning(
+                        "עמודת התאריך {DateField} של נתון {MetricId} אינה עמודת תאריך בטבלה {Table} — הטווח לא יחושב",
+                        fieldName, metric.MetricID, source.ObjectName);
+                    continue;
+                }
+
                 var range = await ExplicitDateRangeResolver.ResolveAsync(
-                    connection, source, fieldName, _ => true, ct);
+                    connection, source, fieldName, column => SourceColumns.IsDateColumn(columns, column), ct);
                 if (range is { } value) rangeByMetric[metric.MetricID] = value;
             }
             catch (Exception ex)
             {
-                // טבלה לא נגישה / אין הרשאה — הנתון ימשיך להיות מחושב על הטווח המשותף
                 logger.LogWarning(ex, "חישוב טווח התאריכים לנתון {MetricId} נכשל", metric.MetricID);
             }
         }

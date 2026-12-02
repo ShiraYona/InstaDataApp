@@ -19,7 +19,6 @@
   }
 }
 
-// הרקע מתחת לדיאלוג — צעיף בהיר ושקוף בלבד, בלי כהות כבדה
 .p-dialog-mask.new-data-dialog-mask {
   background: rgba(6, 16, 44, 0.25);
   backdrop-filter: blur(4px);
@@ -30,12 +29,10 @@
   background: #fff;
   border: 0;
   border-radius: 14px;
-  // 1100px ולא 920px: שורת הסינון בנויה 4 עמודות, ושדה "בחירה מרשימה"
-  // נחתך ב-920px. calc מגן על מסכים צרים.
   width: min(1100px, calc(100vw - 32px));
   max-width: none;
   margin: 16px auto;
-  overflow: hidden;          // במקום visible
+  overflow: hidden;        
   box-shadow: 0 20px 70px #06102c66;
   display: flex;
   flex-direction: column;
@@ -51,7 +48,7 @@
   .p-dialog-content {
     padding: 0;
     background: #fff;
-    overflow: hidden;        // הגלילה עוברת ל-.modal-body
+    overflow: hidden;      
     border-radius: 14px;
     display: flex;
     flex-direction: column;
@@ -65,21 +62,15 @@
   }
 }
 
-
-
 .modal-head {
-  // flex ולא grid: הכפתור נצמד לקצה שמאל פיזי, גם כש-direction יורש RTL
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  // 62px בשמאל = רוחב ה-X + השוליים שלו, כדי שהכותרת לא תיגע בו
   padding: 18px 16px;
   padding-left: 62px;
   background: #fff;
   border-bottom: 1px solid #e7edf5;
-  // relative ולא sticky: הכותרת יושבת מחוץ ל-.modal-body שגולל,
-  // והיא משמשת עוגן לכפתור ה-X שממוקם absolute
   position: relative;
   flex-shrink: 0;
   z-index: 1;
@@ -97,8 +88,6 @@
   }
 }
 
-// ה-X בפינה השמאלית העליונה של הדיאלוג.
-// absolute ולא flex-item: הוא לא זז עם אורך הכותרת ולא משנה את גובהה.
 .modal-head .close {
   position: absolute;
   top: 14px;
@@ -125,11 +114,9 @@
   padding: 22px 24px 26px;
   width: 100%;
   box-sizing: border-box;
-  overflow-y: auto;          // ← זה שגולל עכשיו
+  overflow-y: auto;          
   min-height: 0;
   flex: 1 1 auto;
-  // הרזרבה לפס הגלילה יושבת כאן — על האלמנט שגולל בפועל,
-  // כדי שהתוכן לא יזוז כשהפס מופיע ונעלם
   scrollbar-gutter: stable;
 }
 
@@ -188,14 +175,11 @@
   grid-column: 1 / -1;
 }
 
-// תווית ארוכה לא מגדילה עמודה: הטקסט נשבר לשורה נוספת במקום למתוח את ה-grid
 .modal-body .field > label,
 .modal-body .fieldset__title {
   overflow-wrap: anywhere;
 }
 
-// כל השליטה ברוחב מולידה חוסר שקט — השדות ממילא ברוחב מלא,
-// ואין לתת לתוכן (תווית, טקסט נבחר) לגרור את התא.
 .modal-body .field {
   p-select,
   p-multiSelect,
@@ -263,6 +247,11 @@
   p-select {
     width: 130px;
   }
+
+  .filter-group__actions {
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 .modal-body .filter-condition {
@@ -275,17 +264,48 @@
   p-select,
   p-multiSelect,
   p-datepicker,
+  p-inputgroup,
   input {
     width: 100%;
   }
 
-  p-button {
+  > p-button {
     justify-self: start;
+  }
+
+  &__input {
+    .p-inputgroup-addon {
+      background: #f4f7fb;
+      border: 1px solid #d4dfeb;
+      border-inline-end: 0;
+      color: #5b7391;
+      padding: 0 10px;
+    }
+
+    .p-inputtext {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
   }
 
   &__placeholder {
     font-size: 12px;
     color: #8a97ab;
+  }
+
+  &__error {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 12px;
+    color: #d9534f;
+  }
+
+  &__error-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -435,83 +455,6 @@
 }
 
 
-.modal-body .checks {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  direction: rtl;
-
-  .check-item {
-    display: flex;
-    align-items: center;
-    flex-direction: row-reverse;
-    direction: rtl;
-    gap: 12px;
-    background: #f6f9fc;
-    border: 1px solid #e3eaf3;
-    padding: 9px 12px;
-    border-radius: 8px;
-    font-size: 13px;
-    color: #33415c;
-    cursor: pointer;
-
-    &:has(.check-item__input:checked) {
-      background: #eaf1fb;
-      border-color: #b8cde8;
-    }
-
-    .check-item__label {
-      user-select: none;
-    }
-  }
-}
-
-.modal-body .check-item__input {
-  appearance: none;
-  -webkit-appearance: none;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 1px solid #c4cfdd;
-  border-radius: 5px;
-  background: #fff;
-  cursor: pointer;
-  display: grid;
-  place-content: center;
-  transition: background 120ms, border-color 120ms;
-
-  &::before {
-    content: '';
-    width: 10px;
-    height: 6px;
-    border: 2px solid #fff;
-    border-top: 0;
-    border-right: 0;
-    transform: rotate(-45deg) translate(1px, -1px) scale(0);
-    transition: transform 120ms;
-  }
-
-  &:checked {
-    background: #1765ce;
-    border-color: #1765ce;
-
-    &::before {
-      transform: rotate(-45deg) translate(1px, -1px) scale(1);
-    }
-  }
-
-  &:hover:not(:checked) {
-    border-color: #8ea3bd;
-  }
-
-  &:focus-visible {
-    outline: 2px solid #3b6fb6;
-    outline-offset: 2px;
-  }
-}
-
 .modal-body .toggle {
   display: flex;
   align-items: center;
@@ -519,14 +462,21 @@
   direction: rtl;
   justify-content: flex-end;
   text-align: right;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
 
   .toggle__label {
     user-select: none;
+    font-size: 13px;
+    color: #33415c;
+    cursor: pointer;
   }
 
-  .check-item__input {
+  .toggle__checkbox.p-checkbox {
+    flex-shrink: 0;
+  }
+
+  .toggle__checkbox .p-checkbox-box {
     width: 18px;
     height: 18px;
   }

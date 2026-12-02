@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using InstaDataApp.Application.Common.Interfaces;
+using InstaDataApp.Application.Modules.Metrics.Queries;
 using InstaDataApp.Domain.Entities;
 
 namespace InstaDataApp.Application.Modules.DataDefinitions;
@@ -71,7 +72,15 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         {
             return new PreviewResultDto { Rows = rows, Total = 0 };
         }
-        var (where, parameters) = await PeriodWhereAsync(source, canonical.DateRangeType, cancellationToken);
+        var periodDays = canonical.CalculationDayId is int periodId
+            ? await _context.CalculationDays.AsNoTracking()
+                .Where(period => period.Id == periodId)
+                .Select(period => (int?)period.Value)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+
+        var (where, parameters) = await PeriodWhereAsync(
+            source, periodDays, canonical.DateFieldId, draft.DateFromValue, draft.DateToValue, cancellationToken);
 
         var connection = _context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)
@@ -97,7 +106,6 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         }
         catch (Exception ex)
         {
-            // שגיאה בחישוב — מוצג 0 במקום 500
             _ = ex;
             return new PreviewResultDto { Rows = rows, Total = 0 };
         }
@@ -107,35 +115,10 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
     }
     private static async Task<Dictionary<string, string>> ActualColumnsAsync(
         DbConnection conn, CtrlDataSource source, CancellationToken cancellationToken)
-    {
-        var schema = source.SchemaName ?? "dbo";
-        await using var command = conn.CreateCommand();
-        command.CommandText =
-            "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @s AND TABLE_NAME = @t";
-        var ps = command.CreateParameter(); ps.ParameterName = "@s"; ps.Value = schema; command.Parameters.Add(ps);
-        var pt = command.CreateParameter(); pt.ParameterName = "@t"; pt.Value = source.ObjectName; command.Parameters.Add(pt);
-
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            map[reader.GetString(0)] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-        }
-        return map;
-    }
+        => await SourceColumns.OfAsync(conn, source, cancellationToken);
 
     private static bool IsDateColumn(Dictionary<string, string> actual, string? column)
-    {
-        if (string.IsNullOrWhiteSpace(column) || !actual.TryGetValue(column, out var type))
-        {
-            return false;
-        }
-        return type.Equals("date", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetime", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetime2", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("smalldatetime", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetimeoffset", StringComparison.OrdinalIgnoreCase);
-    }
+        => SourceColumns.IsDateColumn(actual, column);
 
     private async Task<string?> SumAggregateAsync(MetricDraftDto draft, CancellationToken cancellationToken)
     {
@@ -164,36 +147,27 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
 
     private async Task<(string Where, Dictionary<string, object?> Params)> PeriodWhereAsync(
         CtrlDataSource source,
-        string? dateRangeType,
+        int? periodDays,
+        int? dateFieldId,
+        string? dateFromValue,
+        string? dateToValue,
         CancellationToken cancellationToken)
     {
         var parameters = new Dictionary<string, object?>();
-        var value = (dateRangeType ?? string.Empty).Trim();
 
-        if (value.Length == 0 || MetricConstants.IsDashboard(value))
+        var useExplicitRange = periodDays is null;
+
+        if (!useExplicitRange && periodDays <= 0)
         {
             return ("", parameters);
         }
 
-        var days = MetricConstants.TryGetPeriodDays(value, out var periodDays)
-            ? periodDays
-            : value.ToUpperInvariant() switch
-            {
-                MetricConstants.DateRangeCurrentMonth => DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month),
-                MetricConstants.DateRangeQuarter => 90,
-                MetricConstants.DateRangeYear => 365,
-                _ => await DaysFromPeriodAsync(value, cancellationToken)
-            };
+        var resolvedFieldId = dateFieldId ?? source.DateFieldID;
 
-        if (days <= 0)
-        {
-            return ("", parameters);
-        }
-
-        var dateFieldName = source.DateFieldID is null
+        var dateFieldName = resolvedFieldId is null
             ? null
             : await _context.CtrlDataSourceFields.AsNoTracking()
-                .Where(f => f.SourceID == source.SourceID && f.FieldID == source.DateFieldID)
+                .Where(f => f.SourceID == source.SourceID && f.FieldID == resolvedFieldId)
                 .Select(f => f.FieldName)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -202,7 +176,6 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
             return ("", parameters);
         }
 
-        // סינון התקופה מוחל רק אם העמודה באמת קיימת בטבלה ומטיפוס תאריך
         var columnsConnection = _context.Database.GetDbConnection();
         if (columnsConnection.State != ConnectionState.Open)
         {
@@ -213,8 +186,45 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         {
             return ("", parameters);
         }
+
+        if (useExplicitRange)
+        {
+            var fallsBackToBounds = string.IsNullOrWhiteSpace(dateFromValue) && string.IsNullOrWhiteSpace(dateToValue);
+
+            if (fallsBackToBounds)
+            {
+                var bounds = await ExplicitDateRangeResolver.ResolveAsync(
+                    columnsConnection, source, dateFieldName, column => IsDateColumn(actualColumns, column), cancellationToken);
+
+                if (bounds is null)
+                {
+                    return ("", parameters);
+                }
+
+                parameters["@pFrom"] = bounds.Value.From.ToDateTime(TimeOnly.MinValue);
+                parameters["@pTo"] = bounds.Value.To.ToDateTime(TimeOnly.MinValue).AddDays(1);
+
+                return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
+            }
+
+            if (!TryParseDate(dateFromValue, out var rangeFrom) || !TryParseDate(dateToValue, out var rangeTo))
+            {
+                return ("", parameters);
+            }
+
+            if (rangeFrom > rangeTo)
+            {
+                (rangeFrom, rangeTo) = (rangeTo, rangeFrom);
+            }
+
+            parameters["@pFrom"] = rangeFrom;
+            parameters["@pTo"] = rangeTo.AddDays(1);
+
+            return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
+        }
+
         var to = DateTime.Today.AddDays(1);
-        var from = DateTime.Today.AddDays(-days);
+        var from = DateTime.Today.AddDays(-periodDays.GetValueOrDefault());
 
         parameters["@pFrom"] = from;
         parameters["@pTo"] = to;
@@ -222,17 +232,19 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
     }
 
-    private async Task<int> DaysFromPeriodAsync(string value, CancellationToken cancellationToken)
+    private static bool TryParseDate(string? value, out DateTime result)
     {
-        if (int.TryParse(value, out var parsed))
+        result = default;
+
+        if (string.IsNullOrWhiteSpace(value))
         {
-            var byValue = await _context.CalculationDays.AsNoTracking()
-                .FirstOrDefaultAsync(period => period.Value == parsed, cancellationToken);
-            return byValue?.Value ?? parsed;
+            return false;
         }
 
-        var byName = await _context.CalculationDays.AsNoTracking()
-            .FirstOrDefaultAsync(period => period.Name == value, cancellationToken);
-        return byName?.Value ?? 0;
+        return DateTime.TryParse(
+            value.Trim(),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out result);
     }
 }

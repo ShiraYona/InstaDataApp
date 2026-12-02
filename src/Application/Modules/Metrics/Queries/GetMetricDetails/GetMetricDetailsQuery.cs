@@ -62,8 +62,7 @@ ValueFieldName = sumField?.FieldName,
 
         var connection = await OpenAsync(ct);
 
-        var sourceColumns = await ActualColumnsAsync(connection, source.ObjectName,
-            source.SchemaName ?? "dbo", ct);
+        var sourceColumns = await ActualColumnsAsync(connection, source, ct);
         var dateFieldId = metric.DateFieldID ?? source.DateFieldID;
         var dateFieldName = await context.CtrlDataSourceFields.AsNoTracking()
             .Where(f => f.SourceID == source.SourceID && f.FieldID == dateFieldId)
@@ -78,7 +77,6 @@ ValueFieldName = sumField?.FieldName,
         var (fromDate, toDate) = await ResolvePeriodAsync(
             connection, source, metric, dateFieldName, sourceColumns, request, ct);
 
-        // טווח התקופה של הקובייה — מוחל על הקוביות, על טבלת הקבוצות ועל טבלת הרשומות
         var (periodWhere, periodParams) = PeriodWhere(dateExpr, fromDate, toDate);
 
         logger.LogInformation(
@@ -118,9 +116,8 @@ ValueFieldName = sumField?.FieldName,
     private async Task<List<DetailColumnDto>> BuildColumnsAsync(DbConnection conn, CtrlDataSource source,
         List<CtrlDataSourceField> fields, CtrlMetric metric, CancellationToken ct)
     {
-        var actual = await ActualColumnsAsync(conn, source.ObjectName, source.SchemaName ?? "dbo", ct);
+        var actual = await ActualColumnsAsync(conn, source, ct);
 
-        // עמודת התאריך מוצגת רק אם היא באמת עמודת תאריך
         var dateName = fields.FirstOrDefault(f => f.FieldID == source.DateFieldID
                                                 && f.SourceID == source.SourceID)?.FieldName;
         if (!IsDateColumn(actual, dateName)) dateName = null;
@@ -130,7 +127,6 @@ ValueFieldName = sumField?.FieldName,
         var sumName = fields.FirstOrDefault(f => f.SourceID == source.SourceID
                                                && f.FieldID == metric.SumFieldID)?.FieldName;
 
-        // רק השדות שהנתון מגדיר + עמודת מפתח לזההות
         var relevantNames = new[] { dateName, groupName, sumName }
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -158,42 +154,16 @@ return ordered.Select(f => new DetailColumnDto
     FieldName = f.FieldName,
     Label = string.IsNullOrWhiteSpace(f.DisplayName) ? f.FieldName : f.DisplayName!,
     DataType = f.DataType ?? string.Empty,
-    IsHidden = f.FieldName == groupName || f.FieldName == sumName   // ← זה החדש
+    IsHidden = f.FieldName == groupName || f.FieldName == sumName
 }).ToList();
     }
 
-    private static readonly Dictionary<string, Dictionary<string, string>> ColumnsCache = new();
+    private static async Task<Dictionary<string, string>> ActualColumnsAsync(DbConnection conn, CtrlDataSource source,
+        CancellationToken ct)
+        => await SourceColumns.OfAsync(conn, source, ct);
 
-    // מחזיר מילון: שם עמודה → טיפוס הנתונים שלה בטבלה בפועל
-    private static async Task<Dictionary<string, string>> ActualColumnsAsync(DbConnection conn, string objectName,
-        string schema, CancellationToken ct)
-    {
-        var full = $"{schema}.{objectName}";
-        if (ColumnsCache.TryGetValue(full, out var cached)) return cached;
-
-        await using var cmd = CreateCommand(conn,
-            "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @s AND TABLE_NAME = @t",
-            new Dictionary<string, object?> { ["@s"] = schema, ["@t"] = objectName });
-
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-            map[reader.GetString(0)] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-        ColumnsCache[full] = map;
-        return map;
-    }
-
-    // האם העמודה קיימת בטבלה ובאמת מטיפוס תאריך
     private static bool IsDateColumn(Dictionary<string, string> actual, string? column)
-    {
-        if (string.IsNullOrWhiteSpace(column)) return false;
-        if (!actual.TryGetValue(column, out var type)) return false;
-        return type.Equals("date", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetime", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetime2", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("smalldatetime", StringComparison.OrdinalIgnoreCase)
-            || type.Equals("datetimeoffset", StringComparison.OrdinalIgnoreCase);
-    }
+        => SourceColumns.IsDateColumn(actual, column);
 
 
     private async Task<DbConnection> OpenAsync(CancellationToken ct)
@@ -203,7 +173,6 @@ return ordered.Select(f => new DetailColumnDto
         return connection;
     }
 
-    // ---------- ערך הכרטיס כמו בקובייה ----------
     private async Task<string> CardValueAsync(DbConnection conn, CtrlDataSource source, CtrlMetric metric,
         string? sumField, string? groupField, string periodWhere,
         Dictionary<string, object?> periodParams, CancellationToken ct)
@@ -223,7 +192,6 @@ return ordered.Select(f => new DetailColumnDto
         }
         else if (groupField is not null && Safe.IsMatch(groupField))
         {
-            // נפילה לאחור — כמו הקוד הקודם
             aggregate = $"ISNULL(SUM(TRY_CAST([{groupField}] AS decimal(38,4))),0)";
         }
         else
@@ -237,8 +205,6 @@ return ordered.Select(f => new DetailColumnDto
 
     }
 
-    // ---------- שורה אחת בטבלת המערכות ----------
-        // ---------- שורה אחת בטבלת המערכות ----------
     private async Task<List<SystemGroupDto>> SystemGroupsAsync(DbConnection conn, CtrlDataSource source,
         string? groupFieldName, string? sumFieldName, string calcType,
         string periodWhere, Dictionary<string, object?> periodParams, CancellationToken ct)
@@ -246,7 +212,7 @@ return ordered.Select(f => new DetailColumnDto
         var result = new List<SystemGroupDto>();
         if (!Safe.IsMatch(source.ObjectName) || groupFieldName is null || !Safe.IsMatch(groupFieldName))
         {
-            return result;   // אין שדה קיבוץ — הטבלה לא תוצג
+            return result;
         }
 
         try
@@ -286,7 +252,6 @@ ORDER BY COUNT_BIG(*) DESC";
         }
         return result;
     }
-    // ---------- ספירת רשומות מסוננות (בלי קיבוץ) ----------
     private static async Task<long> CountAsync(DbConnection conn, CtrlDataSource source, string periodWhere,
         Dictionary<string, object?> periodParams, CancellationToken ct)
     {
@@ -295,29 +260,37 @@ ORDER BY COUNT_BIG(*) DESC";
         return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
     }
     
-    // ---------- קביעת הטווח בפועל ----------
-    // תקופה מוגדרת / מסנן הלוח: הטווח מגיע מהבקשה.
-    // "מהמוקדם למאוחר": הטווח נגזר מהנתונים עצמם בכל חישוב, כי הנתונים משתנים.
-    private static async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
+    private async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
         DbConnection conn, CtrlDataSource source, CtrlMetric metric, string? dateFieldName,
         Dictionary<string, string> sourceColumns, GetMetricDetailsQuery request, CancellationToken ct)
     {
-        if (!DateRangeResolver.IsExplicitRange(metric.DateRangeType))
+        var periodDays = metric.DataRangingType is int id
+            ? await context.CalculationDays.AsNoTracking()
+                .Where(period => period.Id == id)
+                .Select(period => (int?)period.Value)
+                .FirstOrDefaultAsync(ct)
+            : null;
+
+        if (periodDays is not null)
         {
             return (request.FromDate, request.ToDate);
+        }
+
+        if (metric.DateFromValue is { } storedFrom && metric.DateToValue is { } storedTo)
+        {
+            var storedStart = DateOnly.FromDateTime(storedFrom);
+            var storedEnd = DateOnly.FromDateTime(storedTo);
+            return storedStart > storedEnd ? (storedEnd, storedStart) : (storedStart, storedEnd);
         }
 
         var explicitRange = await ExplicitDateRangeResolver.ResolveAsync(
             conn, source, dateFieldName, column => IsDateColumn(sourceColumns, column), ct);
 
-        // העמודה אינה זמינה / ריקה — אין על מה להגביל, והחישוב נשאר ללא סינון תקופה
         return explicitRange is null
             ? (null, null)
             : (explicitRange.Value.From, explicitRange.Value.To);
     }
 
-    // ---------- תנאי התקופה — לפי התאריכים שהתקבלו (אותו טווח של הקובייה) ----------
-    // הטווח נסגר בחצות של יום הסיום, ולכן הסוף הוא "לפני יום המחרת" ולא עד חצות היום עצמו
     private static (string Where, Dictionary<string, object?> Params) PeriodWhere(
         string? dateExpr, DateOnly? fromDate, DateOnly? toDate)
     {
@@ -339,7 +312,6 @@ ORDER BY COUNT_BIG(*) DESC";
         return (conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "", parameters);
     }
 
-    // ---------- רשומות הנתון ----------
     private async Task<List<Dictionary<string, object?>>> RecordsAsync(DbConnection conn, CtrlDataSource source,
         string? groupField, string? groupValue, string? search, int maxRows, List<DetailColumnDto> columns,
         string periodWhere, Dictionary<string, object?> periodParams, string? orderBy, CancellationToken ct)
@@ -348,11 +320,9 @@ ORDER BY COUNT_BIG(*) DESC";
         if (columns.Count == 0) return new();
 
         var cols = string.Join(", ", columns.Select(c => $"[{c.FieldName}]"));
-        // תנאי התקופה מגיעים מוכנים ועם הפרמטרים שלהם — מתווספים לתנאים של הקיבוץ והחיפוש
         var parameters = new Dictionary<string, object?>(periodParams);
         var conditions = new List<string>();
 
-        // התקופה מוחלת גם בפירוט — רשומות מחוץ לטווח לא מוצגות
         if (!string.IsNullOrEmpty(periodWhere))
             conditions.Add(periodWhere.Replace(" WHERE ", ""));
 
@@ -363,7 +333,6 @@ ORDER BY COUNT_BIG(*) DESC";
             parameters["@g"] = groupValue;
         }
 
-        // חיפוש טקסטואלי על העמודות המותרות להצגה בלבד
         if (!string.IsNullOrWhiteSpace(search) && search.Trim().Length > 0)
         {
             var pattern = "%" + search.Trim().Replace("@", "@@").Replace("[", "[[]")
@@ -380,7 +349,6 @@ ORDER BY COUNT_BIG(*) DESC";
         return await ReadRowsAsync(conn, sql, parameters, columns, ct);
     }
 
-    // ---------- מיון דטרמיניסטי: תאריך המקור, ומפתח ראשי/עמודה ראשונה כמפתח משני ----------
     private async Task<string?> OrderBySqlAsync(DbConnection conn, CtrlDataSource source,
         List<DetailColumnDto> columns, string? dateExpr, CancellationToken ct)
     {
@@ -392,7 +360,6 @@ ORDER BY COUNT_BIG(*) DESC";
             if (columns.Any(c => c.FieldName.Equals(k, StringComparison.OrdinalIgnoreCase)))
                 parts.Add($"[{k}] ASC");
 
-        // אין מפתח ראשי גלוי — עוגן על העמודה הראשונה כדי למנוע חפיפה או דילוג בין מנות
         if (parts.Count == 0 || (keyCols.Count == 0 && dateExpr is null))
             parts.Add($"[{columns[0].FieldName}] ASC");
 
@@ -426,13 +393,11 @@ ORDER BY ic.key_ordinal",
         }
         catch (Exception)
         {
-            // אין הרשאה לקטלוג — נמשיך בלי מפתח ראשי
         }
         KeyColumnsCache[full] = keys;
         return keys;
     }
 
-    // ---------- תשתית ----------
     private static async Task<object?> ScalarAsync(DbConnection conn, string sql,
         Dictionary<string, object?>? parameters, CancellationToken ct, Func<DbDataReader, object?>? projector = null)
     {

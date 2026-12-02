@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, shareReplay, throwError } from 'rxjs';
+import { Observable, catchError, defer, map, shareReplay, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   DataSource,
@@ -9,7 +9,8 @@ import {
   FilterValueOption,
   LookupOption,
   MetricDraft,
-  PreviewResult
+  PreviewResult,
+  SourceDateBounds
 } from '../models/data-definition.model';
 import { DataCatalogClient, MetricListItemDto, SetMetricActiveRequest } from '../../web-api-client';
 
@@ -21,22 +22,24 @@ export class DataDefinitionService {
   private readonly baseUrl = `${environment.baseUrl}/api/data-definitions`;
 
 
-  private sources$ = this.shareOnce(() =>
-    this.http.get<LookupOption[]>(`${this.baseUrl}/sources`));
-  private calculationPeriods$ = this.shareOnce(() =>
-    this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-periods`));
-  private cardIconList$ = this.shareOnce(() =>
-    this.http.get<LookupOption[]>(`${this.baseUrl}/card-icons`));
-  private readonly calculationTypeList$ = this.shareOnce(() =>
-    this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-types`));
-  private readonly filterOperatorList$ = this.shareOnce(() =>
-    this.http.get<FilterOperator[]>(`${this.baseUrl}/filter-operators`));
+  private readonly lookupFactories = {
+    sources$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/sources`),
+    calculationPeriods$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-periods`),
+    cardIconList$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/card-icons`),
+    calculationTypeList$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-types`),
+    filterOperatorList$: () => this.http.get<FilterOperator[]>(`${this.baseUrl}/filter-operators`)
+  };
+
+  private sources$ = this.shareOnce(this.lookupFactories['sources$']);
+  private calculationPeriods$ = this.shareOnce(this.lookupFactories['calculationPeriods$']);
+  private cardIconList$ = this.shareOnce(this.lookupFactories['cardIconList$']);
+  private calculationTypeList$ = this.shareOnce(this.lookupFactories['calculationTypeList$']);
+  private filterOperatorList$ = this.shareOnce(this.lookupFactories['filterOperatorList$']);
 
 
   getSources(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
-      this.sources$ = this.shareOnce(() =>
-        this.http.get<LookupOption[]>(`${this.baseUrl}/sources`));
+      this.sources$ = this.shareOnce(this.lookupFactories['sources$']);
     }
     return this.sources$;
   }
@@ -45,21 +48,16 @@ export class DataDefinitionService {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
   }
 
-  /**
-   * מספר הימים לחישוב (לפי מסנן הלוח / 7 / 30 / 90 ימים) — מ-CTRL_CalculationDays.
-   */
   getCalculationPeriods(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
-      this.calculationPeriods$ = this.shareOnce(() =>
-        this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-periods`));
+      this.calculationPeriods$ = this.shareOnce(this.lookupFactories['calculationPeriods$']);
     }
     return this.calculationPeriods$;
   }
 
   getCardIcons(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
-      this.cardIconList$ = this.shareOnce(() =>
-        this.http.get<LookupOption[]>(`${this.baseUrl}/card-icons`));
+      this.cardIconList$ = this.shareOnce(this.lookupFactories['cardIconList$']);
     }
     return this.cardIconList$;
   }
@@ -72,10 +70,6 @@ export class DataDefinitionService {
     return this.filterOperatorList$;
   }
 
-  /**
-   * ערכי הבורר של שדה סינון מסוג LIST — מ-CTRL_FilterValueLists.
-   * נקרא רק כשנבחר שדה כזה; כל שדה נטען פעם אחת ונשמר במטמון הקומפוננטה.
-   */
   getFilterValueOptions(fieldId: number): Observable<FilterValueOption[]> {
     return this.http.get<FilterValueOption[]>(
       `${this.baseUrl}/filter-value-options/${fieldId}`);
@@ -86,6 +80,12 @@ export class DataDefinitionService {
     return this.http
       .get<unknown>(`${this.baseUrl}/current-date`)
       .pipe(map(date => this.parseLocalDate(date)));
+  }
+
+  getSourceDateBounds(sourceId: number, fieldId: number): Observable<SourceDateBounds> {
+    return this.http.get<SourceDateBounds>(
+      `${this.baseUrl}/source-date-bounds/${sourceId}`,
+      { params: { fieldId } });
   }
 
 
@@ -99,22 +99,24 @@ export class DataDefinitionService {
 
   
   private shareOnce<T>(factory: () => Observable<T>): Observable<T> {
-    let cached$: Observable<T> | null = null;
+    return defer(factory).pipe(
+      catchError(error => {
+        this.invalidateIfFailed();
+        return throwError(() => error);
+      }),
+      shareReplay({ bufferSize: 1, refCount: true })
+    );
+  }
 
-    return new Observable<T>(subscriber => {
-      if (!cached$) {
-        const source$ = factory();
-        cached$ = source$.pipe(
-          catchError(error => {
-            cached$ = null;
-            return throwError(() => error);
-          }),
-          shareReplay({ bufferSize: 1, refCount: false })
-        );
+  private invalidateIfFailed(): void {
+    const clearable = this as unknown as Record<string, Observable<unknown>>;
+    for (const field of Object.keys(this.lookupFactories)) {
+      if (!(clearable[field] instanceof Observable)) {
+        continue;
       }
-
-      return cached$.subscribe(subscriber);
-    });
+      const factory = this.lookupFactories[field as keyof typeof this.lookupFactories];
+      clearable[field] = this.shareOnce(factory as () => Observable<unknown>);
+    }
   }
 
   
@@ -138,9 +140,12 @@ export class DataDefinitionService {
       calculationTypeId: draft.calculationTypeId,
       sumFieldId: draft.sumFieldId,
       groupFieldId: draft.groupFieldId,
-      dateRangeType: draft.dateRangeType,
+      calculationDayId: draft.calculationDayId,
+      dateFieldId: draft.dateFieldId,
       dateFromFieldId: draft.dateFromFieldId,
       dateToFieldId: draft.dateToFieldId,
+      dateFromValue: draft.dateFromValue,
+      dateToValue: draft.dateToValue,
       iconCode: draft.iconCode,
       detailFieldIds: draft.detailFieldIds,
       displayInDashboard: draft.displayInDashboard,
@@ -148,11 +153,6 @@ export class DataDefinitionService {
     } satisfies Record<string, unknown>;
   }
 
-  /**
-   * ממיר את עורך הסינון לצורת השרת: הקבוצה נשלחת עם `kind: 'group'`,
-   * התנאי עם `kind: 'condition'` והערך הבודד/הרשימה לפי האופרטור.
-   * תנאי שלא מולא נשלח כפי שהוא — השרת משליך אותו בשקט.
-   */
   private toFilterWire(node: FilterNode | null): FilterNodeWire | null {
     if (node === null) {
       return null;
