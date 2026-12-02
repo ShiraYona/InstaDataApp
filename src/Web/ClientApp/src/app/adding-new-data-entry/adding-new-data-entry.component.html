@@ -7,17 +7,15 @@
     [rtl]="true"
     [showHeader]="false"
     [dismissableMask]="true"
+    [baseZIndex]="10000"
+    appendTo="body"
     [styleClass]="'new-data-dialog'"
     [maskStyleClass]="'new-data-dialog-mask'"
-    [style]="{ width: 'min(100%, 1000px)' }"
+    [style]="{ width: 'min(1100px, calc(100vw - 32px))' }"
     (visibleChange)="visibleChange.emit($event)">
 
-    <!-- הכותרת היא חלק מגוף הדיאלוג ולא headerTemplate: תבנית שנמסרת ל-p-dialog
-         מגיעה עם ההצהרה של הרכיב הזה, והדיאלוג (OnPush) לא מרנדר אותה מחדש בכל
-         שינוי מצב — כך היא נעלמה בעריכה. בגוף התוכן היא מתרעננת יחד עם הטופס. -->
     <div class="modal-head" [class.headHidden]="!headerVisible">
         <strong>{{ headerTitle }}</strong>
-        <!-- הכפתור בפינה השמאלית העליונה — מתחת ל-padding של הגוף וממורט לשוליו (CSS) -->
         <button type="button" class="close" aria-label="סגירה" (click)="cancel()">×</button>
     </div>
 
@@ -41,7 +39,6 @@
                 <div class="field" [class.empty]="!isFieldFilled('sourceId')">
                     <label for="eSource">מקור נתונים *</label>
                     <div class="source-row">
-                        <!-- optionValue="value" — הערך בטופס הוא המחרוזת שמוחזרת בשרת -->
                         <p-select
                             inputId="eSource"
                             formControlName="sourceId"
@@ -53,9 +50,7 @@
                             [filter]="true"
                             filterBy="label"
                             placeholder="בחירת מקור"
-                            panelStyleClass="demo-select-panel"
-                            [panelStyle]="{ width: '100%' }"
-                            appendTo="self">
+                            panelStyleClass="demo-select-panel">
                             <ng-template let-option pTemplate="item">
                                 <span class="select-item">
                                     @if (option.icon) {
@@ -74,7 +69,6 @@
                             </ng-template>
                         </p-select>
                     </div>
-                    <!-- סוג המקור — נקרא מהקטלוג ואינו נבחר בטופס (4.5) -->
                     @if (sourceTypeLabel) {
                         <span class="source-badge">{{ sourceTypeLabel }}</span>
                     }
@@ -93,9 +87,7 @@
                         optionLabel="label"
                         optionValue="value"
                         placeholder="בחירת סמל"
-                        panelStyleClass="demo-select-panel"
-                        [panelStyle]="{ width: '100%' }"
-                        appendTo="self">
+                        panelStyleClass="demo-select-panel">
                         <ng-template let-option pTemplate="item">
                             <span class="select-item">
                                 @if (option.icon) {
@@ -118,37 +110,23 @@
 
             <div class="fieldset">
                 <div class="formgrid">
-                    <div class="field">
+                    <div class="field" [class.empty]="periodDateFieldId === null">
                         <label for="eDate">שדה תאריך</label>
-                        <input
-                            id="eDate"
-                            pInputText
+                        <p-select
+                            inputId="eDate"
                             size="small"
-                            [value]="dateFieldLabel"
-                            disabled />
-                        <span class="hint">מוגדר בקטלוג מקור הנתונים</span>
+                            [options]="periodDateFieldOptions"
+                            optionLabel="label"
+                            optionValue="fieldId"
+                            [ngModel]="periodDateFieldId"
+                            (ngModelChange)="onPeriodDateFieldChange($event)"
+                            [ngModelOptions]="{ standalone: true }"
+                            [placeholder]="'טוען…'"
+                            [showClear]="false"
+                            panelStyleClass="demo-select-panel" />
                     </div>
 
-                    <!-- אופן התקופה: תקופה מוגדרת, או טווח תאריכים — רק כשיש שני שדות תאריך במקור -->
-                    @if (isRowsSource && canChooseRange) {
-                        <div class="field">
-                            <label for="eRangeMode">אופן הגדרת התקופה</label>
-                            <p-select
-                                inputId="eRangeMode"
-                                size="small"
-                                [options]="rangeModeChoices"
-                                optionLabel="label"
-                                optionValue="value"
-                                [ngModel]="dateRangeMode"
-                                (ngModelChange)="onRangeModeChange($event)"
-                                [ngModelOptions]="{ standalone: true }"
-                                panelStyleClass="demo-select-panel"
-                                [panelStyle]="{ width: '100%' }"
-                                appendTo="self" />
-                        </div>
-                    }
-
-                    @if (dateRangeMode === 'period') {
+                    @if (showPeriodField) {
                         <div class="field" [class.empty]="!isFieldFilled('dateRangeType')">
                             <label for="eRange">תקופת חישוב</label>
                             <p-select
@@ -158,52 +136,14 @@
                                 [options]="periodOptions"
                                 optionLabel="label"
                                 optionValue="value"
-                                panelStyleClass="demo-select-panel"
-                                [panelStyle]="{ width: '100%' }"
-                                appendTo="self" />
+                                panelStyleClass="demo-select-panel" />
                             @if (isFieldInvalid('dateRangeType')) {
                                 <span class="error">יש לבחור תקופת חישוב</span>
-                            }
-                        </div>
-                    } @else {
-                        <div class="field">
-                            <label for="eDateFrom">מתאריך</label>
-                            <p-select
-                                inputId="eDateFrom"
-                                formControlName="dateFromFieldId"
-                                size="small"
-                                [options]="dateFieldOptions"
-                                optionLabel="label"
-                                optionValue="fieldId"
-                                placeholder="בחירת שדה"
-                                panelStyleClass="demo-select-panel"
-                                [panelStyle]="{ width: '100%' }"
-                                appendTo="self" />
-                        </div>
-
-                        <div class="field">
-                            <label for="eDateTo">עד תאריך</label>
-                            <p-select
-                                inputId="eDateTo"
-                                formControlName="dateToFieldId"
-                                size="small"
-                                [options]="dateFieldOptions"
-                                optionLabel="label"
-                                optionValue="fieldId"
-                                placeholder="בחירת שדה"
-                                panelStyleClass="demo-select-panel"
-                                [panelStyle]="{ width: '100%' }"
-                                appendTo="self" />
-                            @if (dateFieldOptions.length === 0) {
-                                <span class="hint">לא הוגדר במקור זה שדה תאריך</span>
-                            } @else if (isRangeFieldsInvalid) {
-                                <span class="error">יש לבחור שני שדות תאריך שונים</span>
                             }
                         </div>
                     }
 
                     @if (isRowsSource) {
-                        <!-- פרוצדורה — אין בחירה; DIRECT נשמר מאחורי הקלעים -->
                         @if (isCalculationTypeVisible) {
                             <div class="field" [class.empty]="!isFieldFilled('calculationTypeId')">
                                 <label for="eCalc">סוג חישוב *</label>
@@ -214,13 +154,11 @@
                                     [options]="calculationTypeChoices"
                                     optionLabel="label"
                                     optionValue="value"
-                                    panelStyleClass="demo-select-panel"
-                                    [panelStyle]="{ width: '100%' }"
-                                    appendTo="self" />
+                                    panelStyleClass="demo-select-panel" />
                             </div>
                         }
 
-                        @if (isSummaryVisible) {
+                        @if (showSumField) {
                             <div class="field" [class.empty]="!isFieldFilled('sumFieldId')">
                                 <label for="eSum">שדה לסיכום *</label>
                                 <p-select
@@ -232,9 +170,7 @@
                                     optionValue="fieldId"
                                     [readonly]="!selectedSource"
                                     placeholder="בחירת שדה"
-                                    panelStyleClass="demo-select-panel"
-                                    [panelStyle]="{ width: '100%' }"
-                                    appendTo="self" />
+                                    panelStyleClass="demo-select-panel" />
                                 @if (!selectedSource) {
                                     <span class="hint">בחירת מקור נתונים תציג את השדות הזמינים לסיכום</span>
                                 } @else if (summaryFields.length === 0) {
@@ -248,22 +184,22 @@
                             </div>
                         }
 
-                        <div class="field full" [class.empty]="isFieldEmptyForDisplay('groupFieldId')">
-                            <label for="eGroup">קיבוץ לפי</label>
-                            <p-select
-                                inputId="eGroup"
-                                formControlName="groupFieldId"
-                                size="small"
-                                [options]="groupByOptions"
-                                optionLabel="label"
-                                optionValue="fieldId"
-                                panelStyleClass="demo-select-panel"
-                                [panelStyle]="{ width: '100%' }"
-                                appendTo="self" />
-                            @if (!selectedSource) {
-                                <span class="hint">בחירת מקור נתונים תציג את השדות הזמינים לקיבוץ</span>
-                            }
-                        </div>
+                        @if (showGroupField) {
+                            <div class="field full" [class.empty]="isFieldEmptyForDisplay('groupFieldId')">
+                                <label for="eGroup">קיבוץ לפי</label>
+                                <p-select
+                                    inputId="eGroup"
+                                    formControlName="groupFieldId"
+                                    size="small"
+                                    [options]="groupByOptions"
+                                    optionLabel="label"
+                                    optionValue="fieldId"
+                                    panelStyleClass="demo-select-panel" />
+                                @if (!selectedSource) {
+                                    <span class="hint">בחירת מקור נתונים תציג את השדות הזמינים לקיבוץ</span>
+                                }
+                            </div>
+                        }
                     }
                 </div>
             </div>
@@ -282,9 +218,7 @@
                             filterBy="label"
                             display="chip"
                             placeholder="בחירת שדות"
-                            panelStyleClass="demo-select-panel"
-                            [panelStyle]="{ width: '100%' }"
-                            appendTo="self" />
+                            panelStyleClass="demo-select-panel" />
                         @if (detailFieldOptions.length === 0) {
                             <span class="hint">בחירת מקור נתונים תציג את השדות הזמינים</span>
                         } @else if (isDetailFieldsInvalid) {
@@ -324,8 +258,7 @@
                                             [ngModel]="node.logic"
                                             (ngModelChange)="setFilterLogic(node, $event)"
                                             [ngModelOptions]="{ standalone: true }"
-                                            panelStyleClass="demo-select-panel"
-                                            appendTo="self" />
+                                            panelStyleClass="demo-select-panel" />
                                         <p-button
                                             label="הוספת תנאי"
                                             icon="pi pi-plus"
@@ -372,58 +305,58 @@
                                         [ngModel]="filterFieldOf(node.fieldId)"
                                         (ngModelChange)="setFilterField(group, node, $event)"
                                         [ngModelOptions]="{ standalone: true }"
-                                        panelStyleClass="demo-select-panel"
-                                        appendTo="self" />
+                                        panelStyleClass="demo-select-panel" />
 
-                                    <!-- אופרטור — כל הפעילים; "ריק" / "אינו ריק" רק לשדה nullable -->
                                     <p-select
                                         size="small"
                                         aria-label="אופרטור"
                                         placeholder="בחירת אופרטור"
                                         [options]="filterOperatorOptions(node)"
                                         optionLabel="label"
+                                        optionValue="code"
                                         [ngModel]="node.operator || null"
                                         (ngModelChange)="setFilterOperator(group, node, $event)"
                                         [ngModelOptions]="{ standalone: true }"
-                                        panelStyleClass="demo-select-panel"
-                                        appendTo="self" />
+                                        panelStyleClass="demo-select-panel" />
 
-                                    <!-- ערך — אין רכיב כשאין צורך בערך -->
                                     @if (!filterNeedsValue(node)) {
                                         <span class="filter-condition__placeholder">אין צורך בערך</span>
                                     } @else if (isFilterListField(node)) {
-                                        <!-- אין מקור ערכי רשימה בשלב זה — הבורר מוצג מושבת וריק -->
                                         @if (isFilterMultiValue(node)) {
                                             <p-multiSelect
                                                 size="small"
                                                 aria-label="ערכי הסינון"
-                                                placeholder="אין ערכים זמינים"
-                                                [options]="[]"
-                                                [disabled]="true"
+                                                placeholder="בחירת ערכים"
+                                                [options]="filterValueOptionsOf(node)"
+                                                optionLabel="label"
+                                                optionValue="value"
+                                                [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.values"
-                                                [ngModelOptions]="{ standalone: true }"
-                                                appendTo="self" />
+                                                (ngModelChange)="setFilterValues(group, node, $event)"
+                                                [ngModelOptions]="{ standalone: true }" />
                                         } @else {
                                             <p-select
                                                 size="small"
                                                 aria-label="ערך הסינון"
-                                                placeholder="אין ערכים זמינים"
-                                                [options]="[]"
-                                                [disabled]="true"
+                                                placeholder="בחירת ערך"
+                                                [options]="filterValueOptionsOf(node)"
+                                                optionLabel="label"
+                                                optionValue="value"
+                                                [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.value"
+                                                (ngModelChange)="setFilterValue(group, node, $event)"
                                                 [ngModelOptions]="{ standalone: true }"
-                                                appendTo="self" />
+                                                panelStyleClass="demo-select-panel" />
                                         }
                                     } @else if (isFilterMultiValue(node)) {
-                                        <p-multiSelect
-                                            size="small"
+                                        <input
+                                            pInputText
+                                            type="text"
                                             aria-label="ערכי הסינון"
-                                            placeholder="בחירת ערכים"
-                                            [options]="[]"
-                                            [ngModel]="node.values"
-                                            (ngModelChange)="setFilterValues(group, node, $event)"
-                                            [ngModelOptions]="{ standalone: true }"
-                                            appendTo="self" />
+                                            placeholder="ערך 1, ערך 2"
+                                            [ngModel]="filterValuesText(node)"
+                                            (ngModelChange)="setFilterValuesText(group, node, $event)"
+                                            [ngModelOptions]="{ standalone: true }" />
                                     } @else if (isFilterDateField(node)) {
                                         <p-datepicker
                                             size="small"
@@ -432,8 +365,7 @@
                                             [showIcon]="true"
                                             [ngModel]="filterDateValue(node.value)"
                                             (ngModelChange)="setFilterValue(group, node, $event)"
-                                            [ngModelOptions]="{ standalone: true }"
-                                            appendTo="self" />
+                                            [ngModelOptions]="{ standalone: true }" />
                                     } @else {
                                         <input
                                             pInputText
@@ -467,7 +399,6 @@
                     }
                 </div>
             } @else if (isScalarSource) {
-                <!-- מקור ערך יחיד: הפירוט נקבע בקטלוג המקור ואינו ניתן לשינוי כאן -->
                 <div class="fieldset">
                     <div class="fieldset__title">שדות להצגה בפירוט</div>
                     <span class="hint">הפירוט נקבע מראש עבור מקור זה ואינו ניתן לשינוי בחלון היצירה</span>
@@ -508,7 +439,6 @@
                         (onClick)="cancel()" />
                 </div>
             </div>
-
         </form>
 
 @if (previewResult) {
