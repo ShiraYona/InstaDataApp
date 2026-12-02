@@ -1,12 +1,5 @@
 namespace InstaDataApp.Application.Modules.DataDefinitions;
 
-// -------------------------------------------------------------------- קלט
-
-/// <summary>
-/// הגוף שנשלח מהלקוח לשמירת נתון חדש.
-/// זהה לשדות <c>DataDefinitionDraft</c> בצד ה-Angular.
-/// כל ההפניות לשדות הן לפי <c>FieldID</c> מתוך CTRL_DataSourceFields.
-/// </summary>
 public class MetricDraftDto
 {
     public string Name { get; set; } = string.Empty;
@@ -21,6 +14,8 @@ public class MetricDraftDto
 
     public string? DateRangeType { get; set; } = MetricConstants.DateRangeDashboard;
 
+    public int? DateFieldId { get; set; }
+
     public int? DateFromFieldId { get; set; }
 
     public int? DateToFieldId { get; set; }
@@ -31,7 +26,27 @@ public class MetricDraftDto
 
     public bool DisplayInDashboard { get; set; } = true;
 
-    public string? FiltersJson { get; set; }
+    public MetricFilterNodeDto? Filters { get; set; }
+}
+
+public class MetricFilterNodeDto
+{
+    public const string KindGroup = "group";
+    public const string KindCondition = "condition";
+    public string? Kind { get; set; }
+    public string? Logic { get; set; }
+    public List<MetricFilterNodeDto> Children { get; set; } = new();
+    public int? FieldId { get; set; }
+    public string? OperatorCode { get; set; }
+    public string? Value { get; set; }
+    public List<string> Values { get; set; } = new();
+}
+
+public class FilterValueOptionDto
+{
+    public string Value { get; init; } = string.Empty;
+
+    public string Label { get; init; } = string.Empty;
 }
 
 
@@ -55,52 +70,31 @@ public class DataSourceFieldDto
 
     public string Label { get; init; } = string.Empty;
 
-    /// <summary>שם השדה הטכני (sysname) — המפתח בתוצאות המקור</summary>
     public string FieldName { get; init; } = string.Empty;
-
     public string DataType { get; init; } = string.Empty;
-
     public bool IsSummable { get; init; }
-
     public bool IsGroupable { get; init; }
-
+    public bool IsVisible { get; init; }
     public bool IsFilterable { get; init; }
-
-    /// <summary>TEXT / NUMBER / DATE / LIST — קובע את רכיב הקלט של המסנן</summary>
     public string? FilterInputType { get; init; }
-
-    /// <summary>CATALOG / FIXED — מהיכן מגיעים ערכי המסנן</summary>
     public string? ValueSource { get; init; }
-
-    /// <summary>האם השדה יכול להיות ריק — IS_NULL / IS_NOT_NULL מוצעים רק לו</summary>
     public bool? IsNullable { get; init; }
 }
 
-/// <summary>מקור נתונים יחד עם השדות שלו — התשובה ל-<c>sources/{id}</c></summary>
 public class DataSourceDto
 {
     public int SourceId { get; init; }
-
     public string Label { get; init; } = string.Empty;
-
-    /// <summary>TABLE / PROCEDURE — מוצג בתווית "סוג מקור"</summary>
     public string SourceType { get; init; } = string.Empty;
 
-    /// <summary>ROWS / SCALAR — מקור של שורה אחת מציג חישוב ישיר, בלי קיבוץ וסינון</summary>
     public string OutputType { get; init; } = string.Empty;
 
     public int? DateFieldId { get; init; }
 
-    /// <summary>
-    /// לפרוצדורה — האם הוגדרו בקטלוג פרמטרי תאריך התחלה וסיום.
-    /// הערכים עצמם אינם מוצגים ואינם נדרשים מהמשתמש: הטווח נגזר מתקופת החישוב.
-    /// </summary>
     public bool HasDateParameters { get; init; }
 
     public List<DataSourceFieldDto> Fields { get; init; } = new();
 }
-
-/// <summary>שורה אחת בתצוגה מקדימה</summary>
 public class PreviewRowDto
 {
     public string Key { get; init; } = string.Empty;
@@ -110,7 +104,6 @@ public class PreviewRowDto
     public long Value { get; init; }
 }
 
-/// <summary>תוצאת תצוגה מקדימה — ללא שמירה</summary>
 public class PreviewResultDto
 {
     public List<PreviewRowDto> Rows { get; init; } = new();

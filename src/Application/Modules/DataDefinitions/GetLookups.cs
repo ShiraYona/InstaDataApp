@@ -35,7 +35,7 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
 
     public async Task<List<LookupOptionDto>> Handle(GetDateRangeTypesQuery request, CancellationToken cancellationToken)
     {
-        return await _context.CalculationDays
+        var periods = await _context.CalculationDays
             .OrderBy(period => period.Value)
             .Select(period => new LookupOptionDto
             {
@@ -44,6 +44,15 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
                 Label = period.Name
             })
             .ToListAsync(cancellationToken);
+
+
+        periods.Insert(0, new LookupOptionDto
+        {
+            Value = MetricConstants.DateRangeDashboard,
+            Label = MetricConstants.DateRangeDashboardLabel
+        });
+
+        return periods;
     }
 }
 
@@ -63,8 +72,6 @@ public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTyp
             .AsNoTracking()
             .OrderBy(type => type.ID)
             .ToListAsync(cancellationToken);
-
-        // הקוד הקנוני (COUNT / SUM / DIRECT) נקבע כאן, כדי שהלקוח לא יסיק אותו מהתווית.
         return types
             .Select(type =>
             {
@@ -83,10 +90,6 @@ public class GetCalculationTypesQueryHandler : IRequestHandler<GetCalculationTyp
 
 public static class CalculationTypeMap
 {
-    /// <summary>
-    /// הופך שורת CTRL_CalculationTypes לקוד קנוני. העמודה Value היא המקור (COUNT / SUM),
-    /// כפי שקוראים אותה גם הפרוצדורות ו-GetMetricDetails; ה-Name בעברית הוא גיבוי בלבד.
-    /// </summary>
     public static string ToCode(Domain.Entities.CtrlCalculationType? type)
     {
         if (type is null)

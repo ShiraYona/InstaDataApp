@@ -8,7 +8,6 @@ namespace InstaDataApp.Application.Modules.DataCatalog.Queries;
 
 public record GetMetricsQuery : IRequest<List<MetricListItemDto>>;
 
-/// <summary>רשומת נתון לתצוגת מסך ניהול הנתונים.</summary>
 public record MetricListItemDto(
     int MetricId,
     string MetricName,
@@ -20,21 +19,14 @@ public record MetricListItemDto(
     string? DateRangeType,
     string? IconCode,
     bool IsActive,
-    /// <summary>שדות הפירוט לפי סדר התצוגה — נדרשים למילוי הטופס בעריכה</summary>
     List<int> DetailFieldIds,
-    /// <summary>
-    /// מספר הימים כפי שהוא מוצג ברשימת הטופס (Value של CTRL_CalculationDays),
-    /// או DASHBOARD. העריכה מחזירה זאת כי הטופס שולח את ה-Value, לא את ה-Name.
-    /// <c>null</c> = למדד הוגדר טווח תאריכים מפורש.
-    /// </summary>
     string? DateRangeValue,
-    /// <summary>
-    /// חתימת הגרסה (RowVersion) — נשלחת חזרה בעדכון כדי לזהות התנגשות עדכון.
-    /// מוצגת כ-Base64.
-    /// </summary>
     string? RowVersion,
-    /// <summary>עץ תנאי הסינון שנשמר (JSON) — נטען חזרה לטופס העריכה</summary>
-    string? FiltersJson);
+
+    int? DataRangingType,
+    int? DateFieldId,
+
+    MetricFilterNodeDto? Filters = null);
 
 public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<MetricListItemDto>>
 {
@@ -68,6 +60,30 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
             .GroupBy(detail => detail.MetricID)
             .ToDictionary(group => group.Key, group => group.Select(detail => detail.FieldID).ToList());
 
+        var groups = await _context.CtrlMetricFilterGroups.AsNoTracking()
+            .Where(group => metricIds.Contains(group.MetricID))
+            .ToListAsync(cancellationToken);
+
+        var groupIds = groups.Select(group => group.GroupID).ToList();
+
+        var filters = await _context.CtrlMetricFilters.AsNoTracking()
+            .Where(filter => groupIds.Contains(filter.GroupID))
+            .ToListAsync(cancellationToken);
+
+        var filterIds = filters.Select(filter => filter.FilterID).ToList();
+
+        var values = await _context.CtrlMetricFilterValues.AsNoTracking()
+            .Where(value => filterIds.Contains(value.FilterID))
+            .ToListAsync(cancellationToken);
+
+        var codesById = (await _context.FilterOperators.AsNoTracking()
+                .Select(op => new { op.ID, op.Nome })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(op => op.ID, op => op.Nome);
+
+        var valuesByFilter = values.ToLookup(value => value.FilterID);
+        var groupsByMetric = groups.ToLookup(group => group.MetricID);
+
         return rows
             .Select(row => new MetricListItemDto(
                 row.Metric.MetricID,
@@ -83,19 +99,35 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
                 detailFieldIdsByMetric.GetValueOrDefault(row.Metric.MetricID) ?? [],
                 ToDateRangeValue(row.Metric.DateRangeType),
                 ToRowVersion(row.Metric.RowVersion),
-                row.Metric.FiltersJson))
+                row.Metric.DataRangingType,
+                row.Metric.DateFieldID,
+                ToFilters(row.Metric.MetricID, groupsByMetric, filters, valuesByFilter, codesById)))
             .ToList();
     }
 
-    /// <summary>
-    /// התקופה כפי שהטופס שולח ומציג אותה (ה-Value של CTRL_CalculationDays — "30" / "7" / "90"),
-    /// או <c>DASHBOARD</c> עבור "לפי מסנן הלוח".
-    /// <para>
-    /// <c>null</c> = למדד הוגדר טווח תאריכים מפורש (DateRangeType ריק) — הטופס מזהה זאת
-    /// ומציג את שני שדות התאריך.
-    /// </para>
-    /// ערך ישן (BOARD_FILTER / MONTH / LAST_30_DAYS) מוחזר כמו שהוא כדי שעריכת נתון קיים לא תיכשל.
-    /// </summary>
+    private static MetricFilterNodeDto? ToFilters(
+        int metricId,
+        ILookup<int, CtrlMetricFilterGroup> groupsByMetric,
+        List<CtrlMetricFilter> filters,
+        ILookup<int, CtrlMetricFilterValue> valuesByFilter,
+        IReadOnlyDictionary<int, string> codesById)
+    {
+        var groups = groupsByMetric[metricId].ToList();
+
+        if (groups.Count == 0)
+        {
+            return null;
+        }
+
+        var groupIds = groups.Select(group => group.GroupID).ToHashSet();
+
+        return MetricFilterTree.BuildTree(
+            groups,
+            filters.Where(filter => groupIds.Contains(filter.GroupID)),
+            valuesByFilter,
+            codesById);
+    }
+
     private static string? ToDateRangeValue(string? stored)
     {
         if (string.IsNullOrWhiteSpace(stored))
@@ -103,16 +135,11 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
             return null;
         }
 
-        // נתונים ותיקים שנשמרו כ-BOARD_FILTER מוצגים כ-DASHBOARD (אותו "לפי מסנן הלוח")
         return MetricConstants.IsDashboard(stored)
             ? MetricConstants.DateRangeDashboard
             : stored.Trim();
     }
 
-    /// <summary>
-    /// חתימת הגרסה כ-Base64 — הערך שנשלח חזרה כ-If-Match בעדכון.
-    /// עמודה ריקה (אין rowversion) מוחזרת כ-null, כלומר אין בדיקת התנגשות.
-    /// </summary>
     private static string? ToRowVersion(byte[] rowVersion) =>
         rowVersion.Length == 0 ? null : Convert.ToBase64String(rowVersion);
 }

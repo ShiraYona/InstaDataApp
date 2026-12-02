@@ -652,6 +652,64 @@ export class DataDefinitionsClient {
         return _observableOf(null as any);
     }
 
+    getFilterValueOptions(fieldId: number): Observable<FilterValueOptionDto[]> {
+        let url_ = this.baseUrl + "/api/data-definitions/filter-value-options/{fieldId}";
+        if (fieldId === undefined || fieldId === null)
+            throw new Error("The parameter 'fieldId' must be defined.");
+        url_ = url_.replace("{fieldId}", encodeURIComponent("" + fieldId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetFilterValueOptions(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetFilterValueOptions(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<FilterValueOptionDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<FilterValueOptionDto[]>;
+        }));
+    }
+
+    protected processGetFilterValueOptions(response: HttpResponseBase): Observable<FilterValueOptionDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(FilterValueOptionDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getCurrentDate(): Observable<Date> {
         let url_ = this.baseUrl + "/api/data-definitions/current-date";
         url_ = url_.replace(/[?&]$/, "");
@@ -2457,7 +2515,9 @@ export class MetricListItemDto implements IMetricListItemDto {
     detailFieldIds?: number[];
     dateRangeValue?: string | undefined;
     rowVersion?: string | undefined;
-    filtersJson?: string | undefined;
+    dataRangingType?: number | undefined;
+    dateFieldId?: number | undefined;
+    filters?: MetricFilterNodeDto | undefined;
 
     constructor(data?: IMetricListItemDto) {
         if (data) {
@@ -2487,7 +2547,9 @@ export class MetricListItemDto implements IMetricListItemDto {
             }
             this.dateRangeValue = _data["dateRangeValue"];
             this.rowVersion = _data["rowVersion"];
-            this.filtersJson = _data["filtersJson"];
+            this.dataRangingType = _data["dataRangingType"];
+            this.dateFieldId = _data["dateFieldId"];
+            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : <any>undefined;
         }
     }
 
@@ -2517,7 +2579,9 @@ export class MetricListItemDto implements IMetricListItemDto {
         }
         data["dateRangeValue"] = this.dateRangeValue;
         data["rowVersion"] = this.rowVersion;
-        data["filtersJson"] = this.filtersJson;
+        data["dataRangingType"] = this.dataRangingType;
+        data["dateFieldId"] = this.dateFieldId;
+        data["filters"] = this.filters ? this.filters.toJSON() : <any>undefined;
         return data;
     }
 }
@@ -2536,7 +2600,85 @@ export interface IMetricListItemDto {
     detailFieldIds?: number[];
     dateRangeValue?: string | undefined;
     rowVersion?: string | undefined;
-    filtersJson?: string | undefined;
+    dataRangingType?: number | undefined;
+    dateFieldId?: number | undefined;
+    filters?: MetricFilterNodeDto | undefined;
+}
+
+export class MetricFilterNodeDto implements IMetricFilterNodeDto {
+    kind?: string | undefined;
+    logic?: string | undefined;
+    children?: MetricFilterNodeDto[];
+    fieldId?: number | undefined;
+    operatorCode?: string | undefined;
+    value?: string | undefined;
+    values?: string[];
+
+    constructor(data?: IMetricFilterNodeDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.kind = _data["kind"];
+            this.logic = _data["logic"];
+            if (Array.isArray(_data["children"])) {
+                this.children = [] as any;
+                for (let item of _data["children"])
+                    this.children!.push(MetricFilterNodeDto.fromJS(item));
+            }
+            this.fieldId = _data["fieldId"];
+            this.operatorCode = _data["operatorCode"];
+            this.value = _data["value"];
+            if (Array.isArray(_data["values"])) {
+                this.values = [] as any;
+                for (let item of _data["values"])
+                    this.values!.push(item);
+            }
+        }
+    }
+
+    static fromJS(data: any): MetricFilterNodeDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new MetricFilterNodeDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["kind"] = this.kind;
+        data["logic"] = this.logic;
+        if (Array.isArray(this.children)) {
+            data["children"] = [];
+            for (let item of this.children)
+                data["children"].push(item.toJSON());
+        }
+        data["fieldId"] = this.fieldId;
+        data["operatorCode"] = this.operatorCode;
+        data["value"] = this.value;
+        if (Array.isArray(this.values)) {
+            data["values"] = [];
+            for (let item of this.values)
+                data["values"].push(item);
+        }
+        return data;
+    }
+}
+
+export interface IMetricFilterNodeDto {
+    kind?: string | undefined;
+    logic?: string | undefined;
+    children?: MetricFilterNodeDto[];
+    fieldId?: number | undefined;
+    operatorCode?: string | undefined;
+    value?: string | undefined;
+    values?: string[];
 }
 
 export class MetricDraftDto implements IMetricDraftDto {
@@ -2546,12 +2688,13 @@ export class MetricDraftDto implements IMetricDraftDto {
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
     dateRangeType?: string | undefined;
+    dateFieldId?: number | undefined;
     dateFromFieldId?: number | undefined;
     dateToFieldId?: number | undefined;
     iconCode?: string | undefined;
     detailFieldIds?: number[];
     displayInDashboard?: boolean;
-    filtersJson?: string | undefined;
+    filters?: MetricFilterNodeDto | undefined;
 
     constructor(data?: IMetricDraftDto) {
         if (data) {
@@ -2570,6 +2713,7 @@ export class MetricDraftDto implements IMetricDraftDto {
             this.sumFieldId = _data["sumFieldId"];
             this.groupFieldId = _data["groupFieldId"];
             this.dateRangeType = _data["dateRangeType"];
+            this.dateFieldId = _data["dateFieldId"];
             this.dateFromFieldId = _data["dateFromFieldId"];
             this.dateToFieldId = _data["dateToFieldId"];
             this.iconCode = _data["iconCode"];
@@ -2579,7 +2723,7 @@ export class MetricDraftDto implements IMetricDraftDto {
                     this.detailFieldIds!.push(item);
             }
             this.displayInDashboard = _data["displayInDashboard"];
-            this.filtersJson = _data["filtersJson"];
+            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : <any>undefined;
         }
     }
 
@@ -2598,6 +2742,7 @@ export class MetricDraftDto implements IMetricDraftDto {
         data["sumFieldId"] = this.sumFieldId;
         data["groupFieldId"] = this.groupFieldId;
         data["dateRangeType"] = this.dateRangeType;
+        data["dateFieldId"] = this.dateFieldId;
         data["dateFromFieldId"] = this.dateFromFieldId;
         data["dateToFieldId"] = this.dateToFieldId;
         data["iconCode"] = this.iconCode;
@@ -2607,7 +2752,7 @@ export class MetricDraftDto implements IMetricDraftDto {
                 data["detailFieldIds"].push(item);
         }
         data["displayInDashboard"] = this.displayInDashboard;
-        data["filtersJson"] = this.filtersJson;
+        data["filters"] = this.filters ? this.filters.toJSON() : <any>undefined;
         return data;
     }
 }
@@ -2619,12 +2764,13 @@ export interface IMetricDraftDto {
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
     dateRangeType?: string | undefined;
+    dateFieldId?: number | undefined;
     dateFromFieldId?: number | undefined;
     dateToFieldId?: number | undefined;
     iconCode?: string | undefined;
     detailFieldIds?: number[];
     displayInDashboard?: boolean;
-    filtersJson?: string | undefined;
+    filters?: MetricFilterNodeDto | undefined;
 }
 
 export class SetMetricActiveRequest implements ISetMetricActiveRequest {
@@ -2838,6 +2984,7 @@ export class DataSourceFieldDto implements IDataSourceFieldDto {
     dataType?: string;
     isSummable?: boolean;
     isGroupable?: boolean;
+    isVisible?: boolean;
     isFilterable?: boolean;
     filterInputType?: string | undefined;
     valueSource?: string | undefined;
@@ -2860,6 +3007,7 @@ export class DataSourceFieldDto implements IDataSourceFieldDto {
             this.dataType = _data["dataType"];
             this.isSummable = _data["isSummable"];
             this.isGroupable = _data["isGroupable"];
+            this.isVisible = _data["isVisible"];
             this.isFilterable = _data["isFilterable"];
             this.filterInputType = _data["filterInputType"];
             this.valueSource = _data["valueSource"];
@@ -2882,6 +3030,7 @@ export class DataSourceFieldDto implements IDataSourceFieldDto {
         data["dataType"] = this.dataType;
         data["isSummable"] = this.isSummable;
         data["isGroupable"] = this.isGroupable;
+        data["isVisible"] = this.isVisible;
         data["isFilterable"] = this.isFilterable;
         data["filterInputType"] = this.filterInputType;
         data["valueSource"] = this.valueSource;
@@ -2897,6 +3046,7 @@ export interface IDataSourceFieldDto {
     dataType?: string;
     isSummable?: boolean;
     isGroupable?: boolean;
+    isVisible?: boolean;
     isFilterable?: boolean;
     filterInputType?: string | undefined;
     valueSource?: string | undefined;
@@ -2949,6 +3099,46 @@ export interface IFilterOperatorDto {
     label?: string;
     needsValue?: boolean;
     isMultiValue?: boolean;
+}
+
+export class FilterValueOptionDto implements IFilterValueOptionDto {
+    value?: string;
+    label?: string;
+
+    constructor(data?: IFilterValueOptionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.value = _data["value"];
+            this.label = _data["label"];
+        }
+    }
+
+    static fromJS(data: any): FilterValueOptionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new FilterValueOptionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["value"] = this.value;
+        data["label"] = this.label;
+        return data;
+    }
+}
+
+export interface IFilterValueOptionDto {
+    value?: string;
+    label?: string;
 }
 
 export class MetricCardDto implements IMetricCardDto {

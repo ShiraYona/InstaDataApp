@@ -1,10 +1,12 @@
 :host {
-  display: block;
+  display: contents;
   direction: rtl;
   text-align: right;
   font-family: Arial, 'Segoe UI', sans-serif;
   color: #1a2233;
+}
 
+.new-data-dialog {
   *,
   *::before,
   *::after {
@@ -17,32 +19,28 @@
   }
 }
 
-
-.new-data-dialog-mask.p-dialog-mask {
+// הרקע מתחת לדיאלוג — צעיף בהיר ושקוף בלבד, בלי כהות כבדה
+.p-dialog-mask.new-data-dialog-mask {
   background: rgba(6, 16, 44, 0.25);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
 
-
-// --- מבנה הדיאלוג ---
-.new-data-dialog {
-  align-items: flex-start;
-  justify-content: center;
-  padding: 16px;
-  overflow: hidden;
-}
-
-:host ::ng-deep .new-data-dialog.p-dialog {
+.new-data-dialog.p-dialog {
   background: #fff;
   border: 0;
   border-radius: 14px;
-  width: min(100%, 1000px);
+  // 1100px ולא 920px: שורת הסינון בנויה 4 עמודות, ושדה "בחירה מרשימה"
+  // נחתך ב-920px. calc מגן על מסכים צרים.
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+  margin: 16px auto;
   overflow: hidden;          // במקום visible
   box-shadow: 0 20px 70px #06102c66;
   display: flex;
   flex-direction: column;
   max-height: 90vh;
+  max-height: min(90vh, calc(100vh - 32px));
 
   .p-dialog-header {
     padding: 0;
@@ -57,8 +55,9 @@
     border-radius: 14px;
     display: flex;
     flex-direction: column;
-    min-height: 0;
     flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
   }
 
   .p-dialog-close-button {
@@ -69,28 +68,27 @@
 
 
 .modal-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  // flex ולא grid: הכפתור נצמד לקצה שמאל פיזי, גם כש-direction יורש RTL
+  display: flex;
   align-items: center;
-  gap: 24px;
-  // רווח שווה מהשוליים בשני הצדדים — ה-X באותו מרחק מהקצה שהכותרת נמצאת ממנו
-  padding: 24px 16px;
+  justify-content: space-between;
+  gap: 16px;
+  // 62px בשמאל = רוחב ה-X + השוליים שלו, כדי שהכותרת לא תיגע בו
+  padding: 18px 16px;
+  padding-left: 62px;
   background: #fff;
   border-bottom: 1px solid #e7edf5;
-
-  // הדיאלוג מגלגל את התוכן שלו — הכותרת נשארת בראש הגלילה
-  position: sticky;
-  top: 0;
+  // relative ולא sticky: הכותרת יושבת מחוץ ל-.modal-body שגולל,
+  // והיא משמשת עוגן לכפתור ה-X שממוקם absolute
+  position: relative;
+  flex-shrink: 0;
   z-index: 1;
 
-  // יציאה מהדיאלוג: הכותרת יורדת יחד עם תוכן הדיאלוג
   &.headHidden {
     display: none;
   }
 
-  // גריד, לא flex — הקיצור flex: 0 1 auto (base-size 0) היה מוחק את הטקסט
   strong {
-    grid-column: 2;
     min-width: 0;
     text-align: right;
     font-size: 18px;
@@ -98,9 +96,13 @@
     color: #19304d;
   }
 }
-.close {
-  grid-column: 3;
-  justify-self: start;
+
+// ה-X בפינה השמאלית העליונה של הדיאלוג.
+// absolute ולא flex-item: הוא לא זז עם אורך הכותרת ולא משנה את גובהה.
+.modal-head .close {
+  position: absolute;
+  top: 14px;
+  left: 14px;
   margin: 0;
   border: 0;
   background: #f0f3f8;
@@ -121,24 +123,29 @@
 
 .modal-body {
   padding: 22px 24px 26px;
+  width: 100%;
+  box-sizing: border-box;
   overflow-y: auto;          // ← זה שגולל עכשיו
   min-height: 0;
   flex: 1 1 auto;
+  // הרזרבה לפס הגלילה יושבת כאן — על האלמנט שגולל בפועל,
+  // כדי שהתוכן לא יזוז כשהפס מופיע ונעלם
+  scrollbar-gutter: stable;
 }
 
-// --- .formgrid ---
-.formgrid {
+.modal-body .formgrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 12px 16px;
 
   & + & {
-    margin-top: 16px;
+    margin-top: 12px;
   }
 }
 
-// --- .field ---
-.field {
+.modal-body .field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -148,27 +155,62 @@
     font-weight: 700;
     color: #33415c;
   }
-}
 
-.field {
   &.empty {
     > label {
       color: #7b8799;
     }
   }
+
+  &--locked {
+    > label {
+      color: #5b6a80;
+    }
+
+    .p-select {
+      background: #f4f7fb;
+      border: 1px solid #e2e7ef;
+    }
+
+    .p-select-label {
+      color: #33415c;
+      font-weight: 600;
+      cursor: default;
+    }
+
+    .p-select-dropdown {
+      color: #99a3b1;
+    }
+  }
 }
 
-.full {
+.modal-body .full {
   grid-column: 1 / -1;
 }
 
-.source-row {
+// תווית ארוכה לא מגדילה עמודה: הטקסט נשבר לשורה נוספת במקום למתוח את ה-grid
+.modal-body .field > label,
+.modal-body .fieldset__title {
+  overflow-wrap: anywhere;
+}
+
+// כל השליטה ברוחב מולידה חוסר שקט — השדות ממילא ברוחב מלא,
+// ואין לתת לתוכן (תווית, טקסט נבחר) לגרור את התא.
+.modal-body .field {
+  p-select,
+  p-multiSelect,
+  p-datepicker,
+  input {
+    min-width: 0;
+  }
+}
+
+.modal-body .source-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
-// תג סוג המקור — "טבלה · ROWS" / "פרוצדורה · SCALAR"
-.source-badge {
+.modal-body .source-badge {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -182,22 +224,20 @@
   letter-spacing: 0.2px;
 }
 
-// כותרת מקטע פנימית (למשל "תנאי סינון")
-.fieldset__title {
+.modal-body .fieldset__title {
   font-size: 13px;
   font-weight: 700;
   color: #33415c;
   margin-bottom: 10px;
 }
 
-// --- תנאי סינון ---
-.filter-empty {
+.modal-body .filter-empty {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.filter-group {
+.modal-body .filter-group {
   border-inline-start: 2px dashed #d4dfeb;
   padding-inline-start: 12px;
   margin-inline-start: 4px;
@@ -207,29 +247,27 @@
   }
 }
 
-// קבוצת השורש אינה מקוננת — בלי הקו המקווקו
-.fieldset > .filter-group {
+.modal-body .fieldset > .filter-group {
   border-inline-start: 0;
   padding-inline-start: 0;
   margin-inline-start: 0;
 }
 
-.filter-group__head {
+.modal-body .filter-group__head {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   margin-bottom: 8px;
 
-  // האופרטור (AND / OR) — רוחב קבוע כדי שהכפתורים לא "יקפצו"
   p-select {
     width: 130px;
   }
 }
 
-.filter-condition {
+.modal-body .filter-condition {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 1.6fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   padding: 6px 0;
@@ -241,25 +279,23 @@
     width: 100%;
   }
 
-  // כפתור ההסרה — צר, לא מותח את העמודה
   p-button {
     justify-self: start;
   }
 
-  // "אין צורך בערך" — ממלא את מקום רכיב הערך
   &__placeholder {
     font-size: 12px;
     color: #8a97ab;
   }
 }
 
-.fieldset {
+.modal-body .fieldset {
   border-top: 1px solid #e7edf5;
-  margin-top: 21px;
-  padding-top: 21px;
+  margin-top: 16px;
+  padding-top: 16px;
 }
 
-:host ::ng-deep .select-item {
+.new-data-dialog .select-item {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -273,20 +309,26 @@
   }
 }
 
-.hint {
-  font-size: 12px;
-  color: #8c97a8;
+.new-data-dialog {
+  .hint {
+    font-size: 12px;
+    color: #8c97a8;
+  }
+
+  .error {
+    font-size: 12px;
+    color: #e0322f;
+    margin-top: 2px;
+  }
 }
 
-.error {
-  font-size: 12px;
-  color: #e0322f;
-  margin-top: 2px;
-}
-
-:host ::ng-deep .field {
+.new-data-dialog .field {
   p-select,
-  .p-select {
+  p-multiSelect,
+  p-datepicker,
+  .p-select,
+  .p-multiselect,
+  .p-datepicker {
     width: 100%;
   }
 
@@ -313,7 +355,6 @@
     min-height: 40px;
   }
 
-  // --- חיווי "מלא / ריק" ---
   .p-inputtext,
   .p-select {
     border-color: #8ea3bd;
@@ -325,7 +366,6 @@
     font-weight: 600;
   }
 
-  // שדה ריק: מסגרת אפורה-בהירה, טקסט ו-placeholder אפורים.
   &.empty {
     .p-inputtext,
     .p-select {
@@ -344,7 +384,6 @@
     }
   }
 
-  // "שדה תאריך" הוא שדה טקסט מושבת; בלי `opacity` — כדי שהמסגרת והטקסט יישארו גלויים
   .p-inputtext:disabled,
   .p-inputtext.p-disabled {
     background: #fff;
@@ -358,12 +397,16 @@
     }
   }
 
-  // החץ נשאר בצד שמאל, כמו <select> בדמו
+  .p-select.p-disabled {
+    background: #f4f7fb;
+    border-color: #e2e7ef;
+    opacity: 1;
+  }
+
   .p-select-label {
     display: flex;
     align-items: center;
     padding-left: 32px;
-    // מונע מהערך שנבחר לשבור את השורה ולשנות את גובה השדה
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -374,7 +417,6 @@
     color: #6b7688;
   }
 
-  // התווית של p-select צריכה להיות flex על התיבה עצמה — אחרת החץ לא ממורכז
   .p-select {
     display: flex;
     align-items: center;
@@ -393,18 +435,16 @@
 }
 
 
-.checks {
+.modal-body .checks {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-
   justify-content: flex-start;
   direction: rtl;
 
   .check-item {
     display: flex;
     align-items: center;
-
     flex-direction: row-reverse;
     direction: rtl;
     gap: 12px;
@@ -414,7 +454,6 @@
     border-radius: 8px;
     font-size: 13px;
     color: #33415c;
-    // הכרטיס הוא <label> — כל הקליק עליו מסמן את ה-input
     cursor: pointer;
 
     &:has(.check-item__input:checked) {
@@ -428,7 +467,7 @@
   }
 }
 
-.check-item__input {
+.modal-body .check-item__input {
   appearance: none;
   -webkit-appearance: none;
   flex-shrink: 0;
@@ -443,7 +482,6 @@
   place-content: center;
   transition: background 120ms, border-color 120ms;
 
-  // סימן ה-V — pseudo-element, מוצג רק במצב checked
   &::before {
     content: '';
     width: 10px;
@@ -468,14 +506,13 @@
     border-color: #8ea3bd;
   }
 
-  // מיקוד מקלדת — outline ברור
   &:focus-visible {
     outline: 2px solid #3b6fb6;
     outline-offset: 2px;
   }
 }
 
-.toggle {
+.modal-body .toggle {
   display: flex;
   align-items: center;
   flex-direction: row-reverse;
@@ -495,7 +532,7 @@
   }
 }
 
-.actionrow {
+.modal-body .actionrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -503,19 +540,18 @@
   flex-wrap: wrap;
   margin-top: 22px;
 
-  ::ng-deep .p-button-label {
+  .p-button-label {
     font-weight: 700;
   }
 }
 
-.actionrow__buttons {
+.modal-body .actionrow__buttons {
   display: flex;
   gap: 9px;
   flex-wrap: wrap;
 }
 
-// .btn
-:host ::ng-deep .actionrow .p-button:not(.p-button-outlined) {
+.new-data-dialog .actionrow .p-button:not(.p-button-outlined) {
   background: #1765ce;
   border: 1px solid #1765ce;
   color: #fff;
@@ -530,8 +566,7 @@
   }
 }
 
-// .btn.light
-:host ::ng-deep .actionrow .p-button-outlined {
+.new-data-dialog .actionrow .p-button-outlined {
   background: #fff;
   border: 1px solid #d7e1ee;
   color: #2b4d77;
@@ -546,7 +581,7 @@
   }
 }
 
-.panel {
+.modal-body .panel {
   background: #fff;
   border: 1px solid #e2eaf4;
   border-radius: 12px;
@@ -586,76 +621,20 @@
   }
 }
 
-@media (max-width: 760px) {
-  .formgrid,
-  .source-row,
-  .filter-condition {
-    grid-template-columns: 1fr;
-  }
-
-  .actionrow {
-    justify-content: flex-start;
+@media (max-width: 1280px) {
+  .modal-body .formgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-
-:host ::ng-deep .demo-select-panel.p-select-overlay {
-  min-width: 0;
-  padding: 5px;
-  border: 1px solid #e2e7ef;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 12px 32px #06102c1f;
-  overflow: hidden;
-  // הגובה נקבע לפי התוכן — לא נשאר גובה קבוע של ה-preset אחרי שהרשימה קצרה
-  height: auto;
-  max-height: none;
-
-  .p-select-list-container {
-    padding: 0;
-    max-height: none !important;
-    overflow: visible;
+@media (max-width: 760px) {
+  .modal-body .formgrid,
+  .modal-body .source-row,
+  .modal-body .filter-condition {
+    grid-template-columns: 1fr;
   }
 
-  .p-select-list {
-    padding: 0;
-    margin: 0;
-    gap: 0;
-  }
-
-  .p-select-option {
-    display: flex;
-    align-items: center;
+  .modal-body .actionrow {
     justify-content: flex-start;
-    text-align: right;
-    min-height: 38px;
-    padding: 8px 12px;
-    border-radius: 7px;
-    font-size: 13px;
-
-    gap: 10px;
-    color: #223b5a;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    &.p-select-option-selected,
-    &.p-select-option-selected.p-focus {
-      background: #eaf1fb;
-      color: #2f5d9e;
-      font-weight: 700;
-    }
-
-    &:not(.p-select-option-selected):not(.p-disabled).p-focus {
-      background: #f3f6fb;
-      color: #1a2233;
-    }
-  }
-
-  .p-select-option-check-icon,
-  .p-select-option-blank-icon {
-    margin-inline-start: 0;
-    margin-inline-end: 0;
-    flex-shrink: 0;
   }
 }

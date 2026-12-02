@@ -24,6 +24,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<CtrlTaskView> CtrlTaskViews => Set<CtrlTaskView>();
 
     public DbSet<CtrlFilterOperator> FilterOperators => Set<CtrlFilterOperator>();
+    public DbSet<CtrlMetricFilterGroup> CtrlMetricFilterGroups => Set<CtrlMetricFilterGroup>();
+    public DbSet<CtrlMetricFilter> CtrlMetricFilters => Set<CtrlMetricFilter>();
+    public DbSet<CtrlMetricFilterValue> CtrlMetricFilterValues => Set<CtrlMetricFilterValue>();
+    public DbSet<CtrlFilterValueList> CtrlFilterValueLists => Set<CtrlFilterValueList>();
+    public DbSet<CtrlFilterListValue> CtrlFilterListValues => Set<CtrlFilterListValue>();
 
     public DbSet<CardIcon> CardIcons => Set<CardIcon>();
     public DbSet<CalculationPeriod> CalculationDays => Set<CalculationPeriod>();
