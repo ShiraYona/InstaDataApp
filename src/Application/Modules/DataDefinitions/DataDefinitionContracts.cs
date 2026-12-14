@@ -12,13 +12,17 @@ public class MetricDraftDto
 
     public int? GroupFieldId { get; set; }
 
-    public string? DateRangeType { get; set; } = MetricConstants.DateRangeDashboard;
+    public int? CalculationDayId { get; set; }
 
     public int? DateFieldId { get; set; }
 
     public int? DateFromFieldId { get; set; }
 
     public int? DateToFieldId { get; set; }
+
+    public string? DateFromValue { get; set; }
+
+    public string? DateToValue { get; set; }
 
     public string? IconCode { get; set; }
 

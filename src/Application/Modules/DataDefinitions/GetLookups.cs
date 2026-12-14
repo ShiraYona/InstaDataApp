@@ -16,7 +16,6 @@ public class GetCardIconsQueryHandler : IRequestHandler<GetCardIconsQuery, List<
             .OrderBy(icon => icon.ID)
             .Select(icon => new LookupOptionDto
             {
-                // מחלקת האייקון היא הערך שנשמר ב-IconCode, והמילה לצידו היא התווית
                 Value = icon.IconClass,
                 Label = icon.Value,
                 Icon = icon.IconClass
@@ -36,20 +35,22 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
     public async Task<List<LookupOptionDto>> Handle(GetDateRangeTypesQuery request, CancellationToken cancellationToken)
     {
         var periods = await _context.CalculationDays
+            .AsNoTracking()
+            .Where(period => period.Value > 0)
             .OrderBy(period => period.Value)
             .Select(period => new LookupOptionDto
             {
-                // מספר הימים כמחרוזת — זה הערך שנשמר במדד ונשלח חזרה בטופס
-                Value = period.Value.ToString(),
-                Label = period.Name
+                Value = period.Id.ToString(),
+                Label = period.Name,
+                Code = period.Value.ToString()
             })
             .ToListAsync(cancellationToken);
 
-
-        periods.Insert(0, new LookupOptionDto
+        periods.Add(new LookupOptionDto
         {
-            Value = MetricConstants.DateRangeDashboard,
-            Label = MetricConstants.DateRangeDashboardLabel
+            Value = MetricConstants.DateRangeIdentifier,
+            Label = MetricConstants.DateRangeLabel,
+            Code = MetricConstants.DateRangeIdentifier
         });
 
         return periods;
