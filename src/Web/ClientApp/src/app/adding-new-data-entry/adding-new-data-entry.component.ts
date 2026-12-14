@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject,
-         AfterViewChecked, ElementRef, ViewChild, ViewEncapsulation } from '@angular/core';
+import { AfterViewChecked, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, Output,
+         SimpleChanges, ViewChild, ViewEncapsulation, ElementRef, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -196,6 +196,17 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
  
   private pendingEditMetric: MetricListItemDto | null = null;
 
+  /** המקור שהבקשה הנוכחית (sourceRequest) מבקשת לטעון. */
+  private requestedSourceId: number | null = null;
+
+  /**
+   * הטופס מורכב מחדש בכל פתיחה של הדיאלוג (ראו ngOnChanges).
+   */
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  /** מופעל כשמילוי כרטיס העריכה הסתיים (המקור, התקופות וסוגי החישוב נטענו). */
+  private editFillVersion = 0;
+
   readonly form = this.fb.group({
     name: this.fb.control<string>('', { nonNullable: true, validators: [Validators.required] }),
     sourceId: this.fb.control<string | null>(null, { validators: [Validators.required] }),
@@ -281,11 +292,47 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   ngAfterViewChecked(): void {
+    // שומר: ה-<p-select> של תקופת החישוב עלול לכתוב null לטופס כשהוא נולד/מתרענן
+    // לפני שהערך שהוצב בו הופך לזמין. אחרי כל סבב CD — אם המילוי הסתיים והתקופה
+    // השמורה אמורה להיות בטופס והערך אבד, מחזירים אותו (ללא emitEvent) ומסנכרנים
+    // את הרכיב. אין כאן לולאה: הפעם הבאה הערך כבר תקין ולכן אין כתיבה.
+    this.enforceStoredPeriod();
+
     if (!this.shouldScrollToPreview || !this.previewSection) {
       return;
     }
     this.shouldScrollToPreview = false;
     this.previewSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /**
+   * מחזיר את התקופה השמורה לטופס אם היא נדרסה ע"י ה-<p-select>.
+   * פועל רק בכרטיס עריכה, רק אחרי שהמילוי הושלם, ורק כשהשדה אמור להיות מוצג.
+   */
+  private enforceStoredPeriod(): void {
+    if (this.editFillVersion === 0 || this.dateRangeMode === 'range' || !this.showPeriodField) {
+      return;
+    }
+
+    const edit = this.editingMetric;
+    if (!edit) {
+      return;
+    }
+
+    const stored = this.storedCalculationDayId(edit);
+    if (stored === null) {
+      return;
+    }
+
+    const control = this.form.controls.calculationDayId;
+    if (control.value === stored) {
+      return;
+    }
+
+    control.setValue(stored, { emitEvent: false });
+    this.applyPeriodRequirement();
+    this.syncPeriodSelectControl(stored);
+    this.cdr.markForCheck();
   }
 
   get dialogTitle(): string {
@@ -760,6 +807,17 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return this.isDateSource;
   }
 
+  /**
+   * האם שלד הטופס (כולל שדה "תקופת חישוב") כבר רשאי להיות מרונדר.
+   *
+   * בכרטיס עריכה מחכים לסיום המילוי: אם ה-<p-select> נולד כשה-FormControl ריק,
+   * הוא מבצע registerOnChange ו-writeValue(null) על הערך שהיה כברירת מחדל,
+   * והערך מוחזר ל-null בכל סבב change detection. המתנה למילוי מונעת את הדריסה.
+   */
+  get isFormReadyForRender(): boolean {
+    return !this.isEditing || this.editFillVersion > 0;
+  }
+
   get showDateRangeFields(): boolean {
     return this.showRangeModeField && this.dateRangeMode === 'range';
   }
@@ -914,7 +972,13 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   private startMode(metric: MetricListItemDto | null): void {
     this.sourceRequest?.unsubscribe();
+    this.requestedSourceId = null;
     this.setEditingMetric(metric);
+    // בכרטיס רשומה קיימת ייתכן שהוגדר sourceId זהה לזה של הרשומה הקודמת, ולכן
+    // יש לאפס כדי שוודא-טעינת המקור תריץ בפועל את המילוי מחדש.
+    if (metric?.sourceId != null) {
+      this.lastSourceId = null;
+    }
 
     this.reloadLookups();
     this.tryApplyEditValues();
@@ -928,14 +992,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.subscriptions.add(
       this.service.getCalculationPeriods(forceReload).subscribe({
         next: periods => {
-          const edit = this.editingMetric;
           this.rangeOptions = periods;
-          if (edit !== null) {
-            this.applyEditPeriods(edit);
-            this.restoreStoredCalculationDay(edit);
-            this.applyPeriodRequirement();
-            return;
-          }
+          // לא לשחזר את התקופה כאן: selectedSource טרם נטען וה-dateRangeMode עדיין
+          // בברירת מחדל ('period'), מה שמונע זיהוי נכון של רשומות טווח. השחזור
+          // מתבצע ב-applyDefaultsAfterSourceSelected / tryApplyEditValues, אחרי
+          // טעינת המקור — שם גם ה-<p-select> מקבל את האופציות דרך [ngModel].
           this.tryApplyEditValues();
         },
         error: (error: unknown) => this.notifications.errorFromServer(error, 'טעינת תקופות החישוב נכשלה')
@@ -1029,10 +1090,20 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private ensureSourceLoaded(sourceId: number): void {
-    if (this.sourceRequest && !this.sourceRequest.closed) {
+    // אם כבר נטען בדיוק המקור המבוקש — אין צורך בבקשה חוזרת.
+    if (this.selectedSource?.sourceId === sourceId) {
       return;
     }
 
+    // בקשה פתוחה: אם היא עבור אותו מקור, להמתין לה; אחרת לבטל ולטעון את הנכון.
+    if (this.sourceRequest && !this.sourceRequest.closed) {
+      if (this.requestedSourceId === sourceId) {
+        return;
+      }
+      this.sourceRequest.unsubscribe();
+    }
+
+    this.requestedSourceId = sourceId;
     this.sourceRequest = this.service.getSourceFields(sourceId).subscribe({
       next: source => {
         this.selectedSource = source;
@@ -1120,17 +1191,38 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
+  /**
+   * מחזיר את מזהה התקופה השמור, או null כשאין תקופה אמיתית.
+   * תומך בשני פורמטים היסטוריים של CTRL_Metrics.DataRangingType:
+   *  - Id של CTRL_CalculationDays — הפורמט הנוכחי (למשל 1 עבור "7 ימים").
+   *  - מספר הימים — פורמט ישן (למשל 7 עבור "7 ימים").
+   * חשוב: אין לנפול ל-dateFieldId — זהו מזהה שדה תאריך, לא מזהה תקופה.
+   */
   private storedCalculationDayId(edit: MetricListItemDto | null): string | null {
     if (!edit) {
       return null;
     }
-    const fromField = edit.dateFieldId == null ? null : Number(edit.dateFieldId);
-    const fromName = this.periodIdFromName(edit.calculationPeriodName);
-    const periodId = edit.dataRangingType ?? (fromName === null ? fromField : fromName);
-    if (periodId === null) {
-      return null;
+
+    if (edit.dataRangingType != null) {
+      const raw = String(edit.dataRangingType);
+      // 1) מזהה תקופה תקני — ההשוואה שהטופס ו-<p-select> מבצעים.
+      const byValue = this.rangeOptions.find(option => option.value === raw);
+      if (byValue) {
+        return byValue.value;
+      }
+      // 2) פורמט ישן: נשמר מספר הימים (code) במקום ה-Id.
+      const byCode = this.rangeOptions.find(option => option.code === raw);
+      if (byCode) {
+        return byCode.value;
+      }
+      // 3) ערך שאינו מוכר — מוחזר כמו שהוא, כדי שתקופה חיה לא תוסתר בשקט
+      //    ותוצג כאפשרות עם שם השרת (applyStoredPeriodOption).
+      return raw;
     }
-    return String(periodId);
+
+    // גיבוי היסטורי: רק אם השם מתאים לתקופה קיימת בטבלת התקופות.
+    const fromName = this.periodIdFromName(edit.calculationPeriodName);
+    return fromName === null ? null : String(fromName);
   }
 
   private periodIdFromName(name: string | null | undefined): number | null {
@@ -1154,6 +1246,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private restoreStoredCalculationDay(edit: MetricListItemDto | null): void {
+    // רשומה שמורה כטווח תאריכים — אין לתקופה מה לדרוס; restoreStoredRangeFields מטפל בה.
+    if (this.dateRangeMode === 'range') {
+      return;
+    }
     const stored = this.storedCalculationDayId(edit);
     if (stored === null) {
       return;
@@ -1179,6 +1275,39 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     ];
   }
 
+  /**
+   * נקרא ע"י (ngModelChange) של <p-select> תקופת החישוב.
+   * ה-<p-select> משמש כ-control עצמאי (standalone) והערך מוזרם אליו דרך [ngModel]
+   * מתוך ה-FormControl. הערך שמגיע מהרכיב מנורמל למזהה התקופה (string) לפני העדכון בטופס.
+   */
+  onCalculationDayChange(value: unknown): void {
+    const normalized = this.normalizePeriodValue(value);
+    const control = this.form.controls.calculationDayId;
+    if (control.value === normalized) {
+      return;
+    }
+    control.setValue(normalized);
+    control.markAsDirty();
+    this.applyPeriodRequirement();
+  }
+
+  private normalizePeriodValue(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'number') {
+      return String(value);
+    }
+    if (typeof value === 'object') {
+      const option = value as Partial<LookupOption>;
+      return option.value === null || option.value === undefined ? null : String(option.value);
+    }
+    return null;
+  }
+
   private restoreStoredSumField(typeId: CalculationTypeId | null, storedSumFieldId: number | null | undefined): void {
     if (storedSumFieldId == null || !this.isSumCalculationType(typeId)) {
       return;
@@ -1199,7 +1328,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       const storedPeriod = this.storedCalculationDayId(edit);
       const storedRangeFieldId = edit.dateFromFieldId ?? edit.dateToFieldId ?? null;
       const hasStoredRange = storedPeriod === null
-        && storedRangeFieldId != null;
+        && (storedRangeFieldId != null || edit.dateFieldId != null);
       this.dateRangeMode = hasStoredRange ? 'range' : 'period';
       this.periodDateFieldId = this.resolveStoredPeriodField(storedRangeFieldId ?? edit.dateFieldId ?? null);
       this.form.patchValue({
@@ -1400,6 +1529,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.editingMetricId = null;
     this.editingRowVersion = null;
     this.pendingEditMetric = null;
+    this.editFillVersion = 0;
     this.filterRoot = null;
     this.filterValueOptions.clear();
     this.filterValueLoads.clear();
@@ -1483,16 +1613,89 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.restoreStoredRangeFields(edit);
     this.restoreStoredCalculationDay(edit);
     this.restoreStoredFilter(edit);
-    this.applyEditPeriods(edit);
+    this.restoreStoredPeriod(edit);
     this.applyPeriodRequirement();
 
-    this.pendingEditMetric = this.isEditing ? null : this.pendingEditMetric;
+    // איפוס pendingEditMetric רק לאחר מילוי מלא — אחרת נאבד את ה-edit
+    // לפני שכל ה-lookups הגיעו.
+    if (this.selectedSource && this.selectedSource.sourceId === Number(sourceId)) {
+      this.pendingEditMetric = this.isEditing ? null : this.pendingEditMetric;
+    }
+
+    this.finalizeEditFill();
+  }
+
+  /**
+   * מחזיר את התקופה השמורה ל-FormControl.
+   *
+   * חשוב לסדר הפעולות: ה-<p-select> מחובר ב-[ngModel] ל-form.controls.calculationDayId.value,
+   * ובכל סבב change detection הוא מבצע writeValue. לכן הערך חייב להיות בטופס לפני
+   * סבב ה-CD הבא, אחרת ה-Select ידרוס אותו ב-null.
+   */
+  private restoreStoredPeriod(edit: MetricListItemDto): void {
+    // רשומת טווח תאריכים — אין להציב תקופה, אחרת המצב "טווח" נדרס.
+    if (this.dateRangeMode === 'range') {
+      return;
+    }
+    const stored = this.storedCalculationDayId(edit);
+    if (stored === null) {
+      return;
+    }
+    this.applyStoredPeriodOption(stored, edit);
+    const control = this.form.controls.calculationDayId;
+    if (control.value !== stored) {
+      control.setValue(stored, { emitEvent: false });
+    }
+  }
+
+  /**
+   * נקרא בסוף `tryApplyEditValues`, לאחר שכל השדות הוצבו.
+   * מסמן שהמילוי הושלם (ומאפשר לרנדר את שלד הטופס), ומסנכרן את ה-<p-select>
+   * של תקופת החישוב — אך ורק אם הוא עדיין לא מתואם עם הערך בטופס.
+   */
+  private finalizeEditFill(): void {
+    if (!this.selectedSource || this.selectedSource.sourceId !== Number(this.form.controls.sourceId.value)) {
+      return;
+    }
+
+    const control = this.form.controls.calculationDayId;
+    const expected = control.value;
+
+    // הרכיב קיים בדום: מוודאים שהוא מציג את אותו ערך, ואם לא — דוחפים לו את הערך שוב.
+    this.syncPeriodSelectControl(expected);
+
+    this.editFillVersion += 1;
+    this.cdr.markForCheck();
+  }
+
+  private syncPeriodSelectControl(expected: string | null): void {
+    const host = document.getElementById('eRange')?.closest('p-select') as
+      | (HTMLElement & { writeValue?: (value: unknown) => void })
+      | null;
+    if (!host) {
+      return;
+    }
+
+    // ה-ViewChild/label של הרכיב הפנימי; משתמשים ב-writeValue הרשמי של PrimeNG.
+    const instance = (window as unknown as { ng?: { getComponent?: (el: Element) => unknown } })
+      .ng?.getComponent?.(host) as { writeValue?: (value: unknown) => void } | undefined;
+    if (!instance || typeof instance.writeValue !== 'function') {
+      return;
+    }
+    instance.writeValue(expected);
+
+    // הטופס הוא מקור האמת: ה-Select קיבל זה עתה ערך, ולא נכון שהוא ייזום שינוי.
+    const control = this.form.controls.calculationDayId;
+    if (control.value !== expected) {
+      control.setValue(expected, { emitEvent: false });
+    }
   }
 
   private restoreStoredRangeFields(edit: MetricListItemDto): void {
     const storedPeriod = this.storedCalculationDayId(edit);
     const storedRangeFieldId = edit.dateFromFieldId ?? edit.dateToFieldId ?? null;
-    const hasStoredRange = storedPeriod === null && storedRangeFieldId !== null;
+    const hasStoredRange = storedPeriod === null
+      && (storedRangeFieldId !== null || edit.dateFieldId !== null);
 
     this.dateRangeMode = hasStoredRange ? 'range' : 'period';
     this.periodDateFieldId = this.resolveStoredPeriodField(storedRangeFieldId ?? edit.dateFieldId ?? null);
@@ -1516,16 +1719,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   private restoreStoredFilter(edit: MetricListItemDto): void {
     this.filterRoot = toFilterRoot(edit.filters ?? null);
-  }
-
-  private applyEditPeriods(edit: MetricListItemDto): void {
-    const stored = this.storedCalculationDayId(edit);
-    if (stored === null) {
-      return;
-    }
-    this.applyStoredPeriodOption(stored, edit);
-    this.form.controls.calculationDayId.setValue(stored, { emitEvent: false });
-    this.applyPeriodRequirement();
   }
 
   isFieldInvalid(controlName: keyof typeof this.form.controls): boolean {

@@ -104,9 +104,7 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
                 row.Metric.IconCode,
                 row.Metric.IsActive,
                 detailFieldIdsByMetric.GetValueOrDefault(row.Metric.MetricID) ?? [],
-                row.Metric.DataRangingType == null
-                    ? null
-                    : periodNamesById.GetValueOrDefault(row.Metric.DataRangingType.Value),
+                null,
                 ToRowVersion(row.Metric.RowVersion),
                 row.Metric.DataRangingType,
                 row.Metric.DateFieldID,
