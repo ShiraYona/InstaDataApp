@@ -34,6 +34,38 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
 
     public async Task<List<LookupOptionDto>> Handle(GetDateRangeTypesQuery request, CancellationToken cancellationToken)
     {
+        // "תקופת נתונים" — הערך (Value) הוא מספר הימים עצמו, כי הסינון בלוח הבקרה עובד בימים.
+        // "טווח תאריכים" אינו מגיע מהטבלה: הוא אינו תקופה אלא כלי לדיאלוג העריכה בלבד.
+        var periods = await _context.CalculationDays
+            .AsNoTracking()
+            .Where(period => period.Value > 0)
+            .OrderBy(period => period.Value)
+            .Select(period => new LookupOptionDto
+            {
+                Value = period.Value.ToString(),
+                Label = period.Name,
+                Code = period.Id.ToString()
+            })
+            .ToListAsync(cancellationToken);
+
+        return periods;
+    }
+}
+
+public record GetEditingCalculationPeriodsQuery : IRequest<List<LookupOptionDto>>;
+
+/// <summary>
+/// תקופות החישוב לדיאלוג "נתון חדש/עריכה" — כולל "טווח תאריכים", שאינו שורה בטבלה
+/// ואינו תקופה עם מספר ימים, אלא אפשרות במזהה התקופה של הנתון.
+/// </summary>
+public class GetEditingCalculationPeriodsQueryHandler : IRequestHandler<GetEditingCalculationPeriodsQuery, List<LookupOptionDto>>
+{
+    private readonly IApplicationDbContext _context;
+
+    public GetEditingCalculationPeriodsQueryHandler(IApplicationDbContext context) => _context = context;
+
+    public async Task<List<LookupOptionDto>> Handle(GetEditingCalculationPeriodsQuery request, CancellationToken cancellationToken)
+    {
         var periods = await _context.CalculationDays
             .AsNoTracking()
             .Where(period => period.Value > 0)

@@ -67,15 +67,16 @@ export class ControlPanelFiltersComponent implements OnInit {
     { label: '4 כרטיסים', value: 4 }
   ];
     ngOnInit(): void {
-    // אפשרויות "תקופת נתונים" — מהשרת, כולל "לפי מסנן הלוח" שאינו שורה בטבלה
+    // "תקופת נתונים" — מהטבלה בלבד (מספר ימים), בלי "טווח תאריכים".
+    // ה-ngModel מקבל מספר ימים, ולכן period נשאר תקין גם כשהאפשרויות מגיעות באיחור.
     this.dataDefinitionService
-      .getCalculationPeriods()
+      .getDateRangeTypes()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: options => {
           this.periodOptions = options
             .map(o => ({ label: o.label, value: Number(o.value) }))
-            .filter(o => Number.isFinite(o.value));
+            .filter(o => Number.isFinite(o.value) && o.value > 0);
         },
         error: () => { /* הרשימה נשארת ריקה — הסינון עצמו ממשיך לעבוד */ }
       });

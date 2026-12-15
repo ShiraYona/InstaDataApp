@@ -65,24 +65,31 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var fromDate = request.FromDate;
         var toDate = request.ToDate;
 
-        // אין טווח = ריענון → כל כרטיס לפי ברירת המחדל שלו
-        var isRefresh = fromDate is null && toDate is null;
+        // בחירת "תקופת נתונים" בלוח היא סינון: היא גוברת על התקופה שהוגדרה לכל כרטיס.
+        // רק כשאין בחירה (ריענון) כל כרטיס נופל לברירת המחדל שלו.
+        var dashboardTo = toDate ?? today;
+        var hasDashboardRange = fromDate is not null || toDate is not null;
 
         var rangeByMetric = new Dictionary<int, (DateOnly? From, DateOnly To)>();
         foreach (var metric in metrics)
         {
+            if (hasDashboardRange)
+            {
+                rangeByMetric[metric.MetricID] = (fromDate ?? today.AddDays(-29), dashboardTo);
+                continue;
+            }
+
             var periodDays = metric.DataRangingType is int id
                 ? periodDaysById.GetValueOrDefault(id)
                 : 0;
 
-            var range = isRefresh
-                ? ResolveMetricDefaultRange(periodDays, today)
-                : ResolveMetricRange(periodDays, fromDate, toDate ?? today, today);
-            rangeByMetric[metric.MetricID] = range;
+            rangeByMetric[metric.MetricID] = ResolveMetricDefaultRange(periodDays, today);
         }
 
-        // נתונים עם טווח תאריכים מפורש נטענים בטווח הפרטי שלהם, בנפרד מהטווחים המשותפים
-        var explicitRangeByMetric = await LoadExplicitRangesAsync(metrics, sources, ct);
+        // "טווח תאריכים" מפורש של נתון נטען בטווח הפרטי שלו רק כשאין סינון מהלוח
+        var explicitRangeByMetric = hasDashboardRange
+            ? new Dictionary<int, (DateOnly From, DateOnly To)>()
+            : await LoadExplicitRangesAsync(metrics, sources, ct);
 
         var groupsByMetric = new Dictionary<int, List<MetricGroupDto>>();
         var uniqueRanges = rangeByMetric.Values.Distinct().ToList();
@@ -178,17 +185,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         }
 
         return cards;
-    }
-
-    private static (DateOnly? From, DateOnly To) ResolveMetricRange(
-        int periodDays, DateOnly? dashboardFrom, DateOnly dashboardTo, DateOnly today)
-    {
-        if (periodDays <= 0)
-        {
-            return (dashboardFrom ?? today.AddDays(-29), dashboardTo);
-        }
-
-        return (today.AddDays(-(periodDays - 1)), today);
     }
 
     private static (DateOnly? From, DateOnly To) ResolveMetricDefaultRange(
