@@ -444,6 +444,22 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
 
         return Task.FromResult(dto);
     }
+
+    /// <summary>
+    /// כל מזהה הנתונים מטבלת CTRL_Metrics — לבחירת "מזהה נתון" בטופס המשימה.
+    /// שליפה ישירה מהטבלה (ללא רשומת פירוט או חישוב), מסודרת לפי שם.
+    /// </summary>
+    [HttpGet("lookups/metrics")]
+    [ProducesResponseType(typeof(List<MetricLookupDto>), StatusCodes.Status200OK)]
+    public Task<List<MetricLookupDto>> GetMetricLookups(CancellationToken ct)
+    {
+        return context.CtrlMetrics
+            .AsNoTracking()
+            .OrderBy(m => m.MetricName)
+            .Select(m => new MetricLookupDto { MetricID = m.MetricID, MetricName = m.MetricName })
+            .ToListAsync(ct);
+    }
+
     [HttpGet("{id:long}/comments")]
     public async Task<List<CommentDto>> GetComments(long id, CancellationToken ct)
     {
@@ -901,6 +917,12 @@ public class TasksController(IApplicationDbContext context, IUser currentUser) :
         RowVersion = Convert.ToBase64String(t.RowVersion)
     };
 }
+public class MetricLookupDto
+{
+    public int MetricID { get; set; }
+    public string MetricName { get; set; } = string.Empty;
+}
+
 public class CreateTaskRequest
 {
     public string TaskTitle { get; set; } = string.Empty;

@@ -483,8 +483,16 @@
   </section>
 </div>
 
+@if (showCreateTask()) {
+  <app-create-task (created)="onTaskCreated($event)" (closed)="showCreateTask.set(false)" />
+}
+
 <p-confirmdialog
+  appendTo="body"
+  [autoZIndex]="false"
+  [baseZIndex]="3000"
   styleClass="dm-confirm-dialog"
+  maskStyleClass="dm-confirm-mask"
   [closeOnEscape]="true"
   [focusTrap]="true">
 </p-confirmdialog>
@@ -848,6 +856,4 @@
   </div>
 </div>
 
-@if (showCreateTask()) {
-  <app-create-task (created)="onTaskCreated($event)" (closed)="showCreateTask.set(false)" />
-}
+

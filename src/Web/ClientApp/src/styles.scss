@@ -480,6 +480,13 @@ p-button.actionButton {
   font-family: 'Heebo', Arial, sans-serif;
   overflow: hidden;
 }
+.p-dialog-mask {
+  z-index: 5000 !important;
+}
+
+.p-dialog.p-confirmdialog {
+  z-index: 5001 !important;
+}
 
 .dm-confirm-dialog .p-dialog-header {
   padding: 1.15rem 1.4rem 0.6rem;
@@ -606,6 +613,8 @@ p-button.actionButton {
 
 .tasks-dd-overlay {
   margin-top: 4px;
+  /* הרשימה מוצגת ב-body מעל חלון "משימה חדשה" (z-index 2000) */
+  z-index: 5000 !important;
 }
 
 .tasks-dd .p-select-option {
