@@ -24,7 +24,6 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
         var canonical = await MetricDraftCheck.ValidateAndCanonicalizeAsync(
             _context, request.Draft, cancellationToken);
 
-        // תנאי הסינון — אימות ונירמול לפני פתיחת הטרנזקציה
         var filters = await MetricFilterTree.NormalizeAsync(
             _context, request.Draft.Filters, request.Draft.SourceId, canonical.IsRows, cancellationToken);
 
@@ -41,7 +40,6 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
             _context.CtrlMetrics.Add(metric);
             await _context.SaveChangesAsync(cancellationToken);
 
-            // תנאי הסינון נשמרים אחרי שהתקבל ה-MetricID — באותה טרנזקציה
             if (filters is not null && filterOperatorIds is not null)
             {
                 _context.CtrlMetricFilterGroups.Add(
@@ -63,7 +61,6 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
 
     private CtrlMetric BuildMetric(MetricDraftDto draft, MetricCanonicalValues canonical)
     {
-        // מקור ערך יחיד — אין סיכום, קיבוץ ולא פירוט
         var isRows = canonical.IsRows;
 
         var metric = new CtrlMetric
@@ -73,13 +70,15 @@ public class CreateMetricCommandHandler : IRequestHandler<CreateMetricCommand, i
             CalculationTypeID = canonical.CalculationTypeId,
             SumFieldID = isRows ? draft.SumFieldId : null,
             GroupFieldID = isRows ? draft.GroupFieldId : null,
-            DateRangeType = canonical.DateRangeType,
             DataRangingType = canonical.CalculationDayId,
             DateFieldID = canonical.DateFieldId,
+            DateFromFieldID = canonical.DateFromFieldId,
+            DateToFieldID = canonical.DateToFieldId,
+            DateFromValue = canonical.DateFromValue,
+            DateToValue = canonical.DateToValue,
             IconCode = canonical.IconCode,
             IsActive = draft.DisplayInDashboard,
             CreatedBy = _user.Id ?? MetricConstants.FallbackUserName,
-            // התאריך העסקי מחושב בשרת לפי שעון ישראל — בלי תלות באזור הזמן של השרת
             CreatedDate = IsraelDate.Now(_timeProvider)
         };
 

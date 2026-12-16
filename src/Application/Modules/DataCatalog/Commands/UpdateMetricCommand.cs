@@ -74,9 +74,12 @@ public class UpdateMetricCommandHandler : IRequestHandler<UpdateMetricCommand, b
         metric.CalculationTypeID = canonical.CalculationTypeId;
         metric.SumFieldID = isRows ? draft.SumFieldId : null;
         metric.GroupFieldID = isRows ? draft.GroupFieldId : null;
-        metric.DateRangeType = canonical.DateRangeType;
         metric.DataRangingType = canonical.CalculationDayId;
         metric.DateFieldID = canonical.DateFieldId;
+        metric.DateFromFieldID = canonical.DateFromFieldId;
+        metric.DateToFieldID = canonical.DateToFieldId;
+        metric.DateFromValue = canonical.DateFromValue;
+        metric.DateToValue = canonical.DateToValue;
         metric.IconCode = canonical.IconCode;
         metric.IsActive = draft.DisplayInDashboard;
         metric.UpdatedBy = _user.Id ?? MetricConstants.FallbackUserName;

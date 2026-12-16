@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<!--
+  דמו אינטראקטיבי לאפיון "דוחות מתוזמנים" — להדגמה בלבד.
+  אב-טיפוס צד-לקוח: הנתונים חיים בזיכרון בלבד, אין שרת ואין שמירה.
+  העיצוב משוכפל מה-tokens של src/Web/ClientApp/src/styles.scss
+  ומהעיצוב של tasks-control / menu / top-bar / home.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דוחות מתוזמנים — דמו אינטראקטיבי</title>
+<style>
+/* ============================================================
+   0. בסיס — זהה ל-styles.scss הגלובלי
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: Arial, 'Segoe UI', sans-serif;
+  direction: rtl;
+}
+
+body {
+  color: #19304d;
+  background: #f3f6fb;
+}
+
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ============================================================
+   1. מעטפת — app-shell / menu / top-bar / page-content
+   ============================================================ */
+.app-shell {
+  display: flex;
+  direction: rtl;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ---------- תפריט צד (menu.component.scss) ---------- */
+.side {
+  direction: rtl;
+  box-sizing: border-box;
+  width: 236px;
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: #101f38;
+  color: #e8f1ff;
+  padding: 27px 17px;
+}
+
+.brand { padding: 0 12px 28px; }
+
+.brand-title {
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #e8f1ff;
+}
+
+.brand-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #95abc5;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 3px 0;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #b8c9df;
+  font-size: 16px;
+  font-weight: 400;
+  text-align: right;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+
+.nav:hover { background: #25405f; }
+
+.nav.active, .nav.active:hover {
+  background: #29466b;
+  color: #fff;
+  font-weight: 700;
+}
+
+.nav-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
+}
+
+.nav.divider-nav {
+  margin-top: 15px;
+  border-top: 1px solid #304561;
+  padding-top: 17px;
+  border-radius: 0 0 11px 11px;
+}
+
+/* ---------- עמודה ראשית ---------- */
+.app-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100vh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- סרגל עליון (top-bar.component.scss) ---------- */
+.top {
+  flex: 0 0 auto;
+  z-index: 20;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 32px;
+  background: #fff;
+  border-bottom: 1px solid #e1e8f1;
+}
+
+.crumb { color: #8292a5; font-size: 13px; }
+
+.page-title {
+  display: block;
+  margin-top: 2px;
+  color: #19304d;
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e3ecfb;
+  color: #244b7b;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.page-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: clip;
+}
+
+/* ============================================================
+   2. תוכן המסך
+   ============================================================ */
+.content {
+  max-width: 1550px;
+  margin: auto;
+  padding: 30px 34px 65px;
+  color: #1c314d;
+  font-size: 14px;
+}
+
+h1 { font-size: 29px; margin: 0 0 7px; }
+h2 { font-size: 18px; margin: 0; }
+
+p { color: #6e8197; margin: 6px 0; line-height: 1.6; }
+
+.eyebrow {
+  font-size: 12px;
+  color: #6681a3;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.headline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.flex {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ============================================================
+   3. רכיבים משותפים — pill / btn / panel / banner / stats
+   ============================================================ */
+.pill {
+  display: inline-block;
+  border-radius: 50px;
+  font-size: 12px;
+  padding: 5px 9px;
+  background: #e9f2ff;
+  color: #1a66bd;
+  border: 0;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.pill.gray  { background: #f0f3f7; color: #687c95; }
+.pill.red   { background: #ffeded; color: #c14246; }
+.pill.green { background: #e8f8ed; color: #23864f; }
+.pill.warn  { background: #fff3e0; color: #9a5b00; }
+.pill.bad   { background: #fee8e7; color: #a6373a; }
+.pill.ok    { background: #e5f6ed; color: #26744a; }
+
+.link-button {
+  border: 0;
+  background: none;
+  color: #1765ce;
+  font-weight: 700;
+  padding: 0;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.link-button:hover { text-decoration: underline; }
+
+.btn {
+  background: #1765ce;
+  color: #fff;
+  border: 1px solid #1765ce;
+  padding: 11px 18px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: inherit;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.btn:hover:not(:disabled) { background: #0d54b6; }
+
+.btn.light {
+  background: #fff;
+  border: 1px solid #d7e1ee;
+  color: #2b4d77;
+}
+.btn.light:hover:not(:disabled) { background: #f5f8fc; }
+
+.btn.warn {
+  background: #fff0ef;
+  border: 1px solid #ffd5d1;
+  color: #bb4338;
+}
+.btn.warn:hover:not(:disabled) { background: #ffe4e2; }
+
+.btn.sm { padding: 7px 11px; font-size: 12px; }
+
+.panel {
+  background: #fff;
+  border: 1px solid #e2eaf4;
+  border-radius: 15px;
+  padding: 22px;
+  box-shadow: 0 4px 16px rgba(22, 51, 76, .03);
+  margin-bottom: 18px;
+}
+
+.panel:last-child { margin-bottom: 0; }
+
+.sectionhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+.sectionhead h2 { margin: 0; }
+
+.banner {
+  border-radius: 10px;
+  background: #eaf3ff;
+  color: #315c93;
+  font-size: 13px;
+  padding: 12px 15px;
+  margin-bottom: 18px;
+}
+
+.notice {
+  background: #eaf3ff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: #345d89;
+  margin-bottom: 18px;
+  font-size: 12px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.stat {
+  background: #edf4fe;
+  border-radius: 11px;
+  padding: 15px;
+}
+.stat strong { font-size: 22px; display: block; }
+.stat span { font-size: 12px; color: #6981a1; }
+
+/* ============================================================
+   4. טפסים
+   ============================================================ */
+.formgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.field label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #465e7a;
+}
+
+.field.full, .full { grid-column: 1 / -1; }
+
+.hint { font-size: 12px; color: #8c9db1; }
+
+.formgrid input:not([type='checkbox']):not([type='radio']),
+.formgrid select,
+.controls input,
+.controls select,
+.checks-row input,
+.checks-row select {
+  width: 100%;
+  background: #fff;
+  border: 1px solid #d4dfeb;
+  border-radius: 8px;
+  padding: 10px;
+  color: #223b5a;
+  font-size: 14px;
+  outline-color: #3684e7;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 92px;
+  background: #fff;
+  border: 1px solid #d4dfeb;
+  border-radius: 8px;
+  padding: 10px;
+  color: #223b5a;
+  font-size: 14px;
+  outline-color: #3684e7;
+  font-family: inherit;
+}
+
+input.invalid, select.invalid {
+  border-color: #d64545;
+  background: #fff7f7;
+}
+
+.fieldmsg {
+  font-size: 12px;
+  color: #d64545;
+  font-weight: 700;
+}
+
+.checks {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #f6f9fc;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  border: 1px solid #e6edf5;
+  cursor: pointer;
+  color: #223b5a;
+  font-weight: 400;
+}
+
+.checks input { width: auto; }
+
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #eaf1fb;
+  color: #2f5d9e;
+  border: 1px solid #d6e4f7;
+  border-radius: 50px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 6px 5px 11px;
+}
+
+.chip button {
+  border: 0;
+  background: #d6e4f7;
+  color: #2f5d9e;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.chip button:hover { background: #c3d8f3; }
+
+.actionrow {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+
+/* ============================================================
+   5. טבלה
+   ============================================================ */
+.tablewrap { overflow-x: auto; }
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  min-width: 990px;
+}
+
+.data-table th {
+  padding: 13px 14px;
+  background: #f3f6fb;
+  color: #71839b;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: right;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid #e9eef5;
+}
+
+.data-table td {
+  height: 52px;
+  padding: 13px 14px;
+  background: #fff;
+  color: #19304d;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: right;
+  vertical-align: middle;
+  border-bottom: 1px solid #e9eef5;
+}
+
+.data-table tbody tr:hover > td { background: #edf6ff; }
+
+.data-table tbody tr:last-child > td { border-bottom: 0; }
+
+.data-table th.sort { cursor: pointer; user-select: none; }
+.data-table th.sort:hover { color: #165caf; }
+.data-table th.sort .arrow { color: #1765ce; }
+
+.data-table td.num { direction: ltr; text-align: right; }
+
+.rowactions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 3.4rem;
+  height: 1.75rem;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid #d7e1ee;
+  border-radius: 9px;
+  background: #fff;
+  color: #2b4d77;
+}
+
+.actionButton:hover:not(:disabled) { background: #f5f8fc; }
+
+.actionButton--delete {
+  background: #fff0ef;
+  border: 1px solid #ffd5d1;
+  color: #bb4338;
+}
+.actionButton--delete:hover:not(:disabled) { background: #ffe4e2; }
+
+.empty {
+  padding: 52px !important;
+  text-align: center !important;
+  color: #7186a0 !important;
+  height: auto !important;
+}
+
+/* ============================================================
+   6. דיאלוג
+   ============================================================ */
+.modalback {
+  position: fixed;
+  inset: 0;
+  background: #071c34ad;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  overflow: auto;
+}
+
+.modalback[hidden] { display: none; }
+
+.modal {
+  background: #fff;
+  border-radius: 17px;
+  width: min(920px, 100%);
+  max-height: 94vh;
+  overflow: auto;
+  box-shadow: 0 16px 60px #0c253a70;
+  color: #1c314d;
+  font-size: 14px;
+  text-align: right;
+  direction: rtl;
+}
+
+.modal.modal--slim { width: min(680px, 100%); }
+
+.modalhead {
+  padding: 20px 24px;
+  border-bottom: 1px solid #e6edf5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+
+.modalhead h2 { font-size: 18px; margin: 0; }
+
+.close {
+  border: 0;
+  background: #eef2f7;
+  color: #46617e;
+  border-radius: 8px;
+  font-size: 24px;
+  width: 33px;
+  height: 33px;
+  line-height: 1;
+}
+
+.close:hover { background: #e2e9f3; }
+
+.modalbody { padding: 22px 24px; }
+
+.modal-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.subnav {
+  display: flex;
+  gap: 9px;
+  border-bottom: 1px solid #e2e9f2;
+  margin: 0 0 20px;
+}
+
+.subnav button {
+  background: none;
+  border: 0;
+  color: #6b819b;
+  border-bottom: 2px solid transparent;
+  padding: 10px;
+  font-weight: 600;
+}
+
+.subnav button.active {
+  color: #1966bc;
+  border-color: #1966bc;
+  font-weight: 700;
+}
+
+.detailgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.detailbox {
+  background: #f5f8fc;
+  border: 1px solid #e5ecf4;
+  padding: 12px;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.detailbox small {
+  color: #6c809c;
+  display: block;
+  margin-bottom: 7px;
+}
+
+.detailbox strong { word-break: break-word; }
+
+.divider { height: 1px; background: #e6edf4; margin: 16px 0; }
+
+/* ============================================================
+   7. תוספות לדמו האינטראקטיבי — טוסט, ספינר, באנר דמו
+   ============================================================ */
+.banner--demo {
+  background: #fff8e8;
+  color: #7a5a13;
+  border: 1px solid #f3e2bd;
+}
+
+.checks-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.checks-row input, .checks-row select { flex: 1 1 auto; width: auto; }
+
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 22px;
+  background: #193954;
+  color: #fff;
+  padding: 13px 20px;
+  border-radius: 10px;
+  z-index: 60;
+  box-shadow: 0 5px 18px #17314c44;
+  font-size: 13px;
+  max-width: 380px;
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+
+.toast.show { opacity: 1; transform: translateY(0); }
+
+.toast.warn { background: #7a1f1f; }
+
+.busy {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #071c34a6;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(2px);
+}
+
+.busy[hidden] { display: none; }
+
+.busybox {
+  background: #fff;
+  border-radius: 17px;
+  padding: 28px 34px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 16px 60px #0c253a70;
+  min-width: 210px;
+}
+
+.spinner {
+  width: 56px;
+  height: 56px;
+  border: 5px solid #dbe7f6;
+  border-top-color: #1765cb;
+  border-radius: 50%;
+  animation: spin .9s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.busytext { color: #315375; font-weight: 700; font-size: 14px; }
+
+.progress {
+  width: 100%;
+  height: 7px;
+  background: #e5edf8;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.progress > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #1765cb;
+  border-radius: 6px;
+  transition: width .25s ease;
+}
+
+/* מצב צופה — כל פעולות הניהול מוסתרות */
+.is-readonly .admin-only { display: none !important; }
+
+@media (max-width: 1240px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .formgrid { grid-template-columns: 1fr; }
+  .detailgrid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .side { width: 64px; padding: 15px 6px; }
+  .brand { padding: 10px; text-align: center; }
+  .brand-title { font-size: 0; }
+  .brand-title::before { content: '▦'; font-size: 25px; }
+  .brand-sub { display: none; }
+  .nav { justify-content: center; padding: 13px 6px; font-size: 19px; }
+  .nav span:not(.nav-icon) { display: none; }
+  .nav-icon { width: auto; font-size: 19px; }
+  .top { height: 64px; padding: 0 16px; }
+  .crumb { display: none; }
+  .content { padding: 20px 12px 50px; }
+}
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ==================== תפריט צד ==================== -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-title">◈ מערכת ניהול ובקרה</div>
+      <small class="brand-sub">עיריית ירושלים</small>
+    </div>
+
+    <button type="button" class="nav">
+      <span class="nav-icon">▦</span><span>לוח בקרה</span>
+    </button>
+    <button type="button" class="nav">
+      <span class="nav-icon">▤</span><span>ניהול נתונים</span>
+    </button>
+    <button type="button" class="nav">
+      <span class="nav-icon">⚙</span><span>ניהול תצוגה</span>
+    </button>
+    <button type="button" class="nav">
+      <span class="nav-icon">☑</span><span>משימות ובקרה</span>
+    </button>
+
+    <button type="button" class="nav divider-nav">
+      <span class="nav-icon">◉</span><span>התראות ומעקב</span>
+    </button>
+    <button type="button" class="nav active">
+      <span class="nav-icon">▣</span><span>דוחות מתוזמנים</span>
+    </button>
+  </aside>
+
+  <!-- ==================== עמודה ראשית ==================== -->
+  <div class="app-content" id="appShell">
+
+    <!-- ---------- סרגל עליון ---------- -->
+    <header class="top">
+      <div>
+        <div class="crumb">עיריית ירושלים / <span>דוחות מתוזמנים</span></div>
+        <strong class="page-title">ניהול דוחות מתוזמנים</strong>
+      </div>
+      <div class="avatar">מ</div>
+    </header>
+
+    <!-- ---------- תוכן ---------- -->
+    <div class="page-content">
+      <div class="content">
+
+        <div class="headline">
+          <div>
+            <div class="eyebrow">ניהול והפצה אוטומטית</div>
+            <h1>דוחות מתוזמנים</h1>
+            <p>הגדרת דוחות להפקה אוטומטית והפצה במייל — ללא כניסה למערכת</p>
+          </div>
+          <div class="flex">
+            <label for="roleView" class="hint">תצוגת הרשאה</label>
+            <select id="roleView" style="width:195px">
+              <option value="admin">מנהל מורשה</option>
+              <option value="viewer">צופה בלבד</option>
+            </select>
+            <button class="btn light" type="button" id="btnReset">↻ איפוס נתוני הדמו</button>
+            <button class="btn admin-only" type="button" id="btnCreate">＋ דוח חדש</button>
+          </div>
+        </div>
+
+        <div class="banner banner--demo">
+          <b>דמו להדגמה בלבד.</b> כל הנתונים חיים בזיכרון הדפדפן בלבד — אין שרת, אין שמירה, ורענון
+          הדף מחזיר את המצב ההתחלתי. הפעולות אמיתיות לחלוטין: אפשר להוסיף, לערוך, להשהות,
+          להפיק ולהעביר בין תצוגות.
+        </div>
+
+        <div class="banner">
+          הדוחות מופקים ונשלחים לבד, במועד שנקבע, גם כשהמשתמש אינו מחובר למערכת.
+          ההפקה הידנית מיועדת לבדיקה — היא <b>אינה</b> שולחת מייל ואינה משנה את מועדי ההפקה.
+        </div>
+
+        <div class="stats" id="statsRow">
+          <div class="stat"><strong id="statTotal">0</strong><span>דוחות מוגדרים</span></div>
+          <div class="stat"><strong id="statActive">0</strong><span>דוחות פעילים</span></div>
+          <div class="stat"><strong id="statPaused">0</strong><span>מושהים</span></div>
+          <div class="stat"><strong id="statFailed">0</strong><span>הפקות שנכשלו ב-30 יום</span></div>
+        </div>
+
+        <!-- ---------- רשימת הדוחות ---------- -->
+        <section class="panel">
+          <div class="sectionhead">
+            <h2>רשימת הדוחות</h2>
+            <div class="flex">
+              <button class="btn sm light" type="button" id="btnClearFilters">ניקוי מסננים</button>
+              <button class="btn sm light admin-only" type="button" id="btnTick">⏱ קידום זמן</button>
+            </div>
+          </div>
+
+          <div class="formgrid" style="margin-bottom:16px">
+            <div class="field">
+              <label for="fSearch">חיפוש חופשי</label>
+              <input id="fSearch" type="text" placeholder="הקלדת שם דוח...">
+            </div>
+            <div class="field">
+              <label for="fStatus">סינון לפי מצב</label>
+              <select id="fStatus">
+                <option value="">הכל</option>
+                <option value="ACTIVE">פעיל</option>
+                <option value="PAUSED">מושהה</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tablewrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="sort" data-sort="name">שם הדוח</th>
+                  <th class="sort" data-sort="freq">תדירות</th>
+                  <th class="sort" data-sort="metrics">מספר נתונים</th>
+                  <th>נמענים</th>
+                  <th class="sort" data-sort="last">מועד הפקה אחרון</th>
+                  <th class="sort" data-sort="next">מועד הפקה הבא</th>
+                  <th class="sort" data-sort="status">מצב הדוח</th>
+                  <th>פעולות</th>
+                </tr>
+              </thead>
+              <tbody id="reportsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     דיאלוג: הגדרה / עריכה של דוח
+     ============================================================ -->
+<div class="modalback" id="modal-form" hidden>
+  <div class="modal" role="dialog" aria-labelledby="formTitle">
+    <div class="modalhead">
+      <h2 id="formTitle">הגדרת דוח חדש</h2>
+      <button class="close" type="button" aria-label="סגירה" data-close>×</button>
+    </div>
+
+    <div class="modalbody">
+      <form id="reportForm" novalidate>
+
+        <div class="formgrid">
+
+          <div class="field full">
+            <label for="fName">שם הדוח *</label>
+            <input id="fName" type="text" maxlength="150" placeholder="שם הדוח לדוגמה">
+            <span class="fieldmsg" id="errName" hidden></span>
+            <span class="hint">עד 150 תווים. השם יופיע בכותרת הדוח ובנושא המייל.</span>
+          </div>
+
+          <div class="field full">
+            <label for="fMetricPick">נתונים *</label>
+            <div class="checks-row">
+              <select id="fMetricPick">
+                <option value="">בחירת נתון מהקטלוג…</option>
+              </select>
+              <button class="btn light sm" type="button" id="btnAddMetric">הוספה</button>
+            </div>
+            <div class="chips" id="metricChips"></div>
+            <span class="fieldmsg" id="errMetrics" hidden></span>
+            <span class="hint">לפחות נתון אחד. אותו נתון אינו יכול להופיע פעמיים בדוח.</span>
+          </div>
+
+          <div class="field">
+            <label for="fPeriod">תקופת הנתונים *</label>
+            <select id="fPeriod">
+              <option value="7">7 ימים אחרונים</option>
+              <option value="30">30 ימים אחרונים</option>
+              <option value="90">90 ימים אחרונים</option>
+              <option value="QUARTER">רבעון קלנדרי</option>
+            </select>
+            <span class="hint" data-period-hint="DAYS">תקופת הנתונים שכלול בכל הפקה, ביחס למועד ההפקה.</span>
+            <span class="hint" data-period-hint="QUARTER" hidden>הרבעון המלא שנסתיים לפני מועד ההפקה, לפי לוח השנה הלועזי — מ-1 בחודש שאחריו עד סוף הרבעון הקודם.</span>
+          </div>
+
+          <div class="field">
+            <label for="fFreq">תדירות *</label>
+            <select id="fFreq">
+              <option value="DAILY">יומי</option>
+              <option value="WEEKLY">שבועי</option>
+              <option value="MONTHLY">חודשי</option>
+              <option value="CUSTOM">מותאם אישית</option>
+            </select>
+          </div>
+
+          <div class="field" data-when="CUSTOM" hidden>
+            <label for="fIntervalDays">מרווח בין הפקות (ימים) *</label>
+            <input id="fIntervalDays" type="number" min="1" max="365" value="14">
+            <span class="hint">מספר שלם מ-1 עד 365. מועד ההפקה הבא מחושב מהופעת ההפקה הקודמת ועוד המרווח.</span>
+          </div>
+
+          <div class="field" data-when="WEEKLY" hidden>
+            <label for="fDayOfWeek">יום בשבוע *</label>
+            <select id="fDayOfWeek">
+              <option value="0">ראשון</option>
+              <option value="1">שני</option>
+              <option value="2">שלישי</option>
+              <option value="3">רביעי</option>
+              <option value="4">חמישי</option>
+              <option value="5">שישי</option>
+              <option value="6">שבת</option>
+            </select>
+          </div>
+
+          <div class="field" data-when="MONTHLY" hidden>
+            <label for="fDayOfMonth">יום בחודש *</label>
+            <input id="fDayOfMonth" type="number" min="1" max="31" value="1">
+            <span class="hint">בחודש שאין בו את היום שנבחר — ההפקה תתבצע ביום האחרון של אותו חודש.</span>
+          </div>
+
+          <div class="field">
+            <label for="fTime">שעת ההפקה *</label>
+            <input id="fTime" type="time" value="08:00">
+          </div>
+
+          <div class="field">
+            <label for="fStatus">מצב הדוח *</label>
+            <select id="fStatusField">
+              <option value="ACTIVE">פעיל</option>
+              <option value="PAUSED">מושהה</option>
+            </select>
+          </div>
+
+          <div class="field full">
+            <label for="fEmailInput">נמענים *</label>
+            <div class="checks-row">
+              <input id="fEmailInput" type="text" placeholder="user1@example.com">
+              <button class="btn light sm" type="button" id="btnAddRecipient">הוספה</button>
+            </div>
+            <div class="chips" id="recipientChips"></div>
+            <span class="fieldmsg" id="errRecipients" hidden></span>
+            <span class="hint">לפחות נמען אחד; כל נמען חייב להיות כתובת מייל תקינה.</span>
+          </div>
+
+        </div>
+
+        <div class="notice" style="margin-top:16px">
+          שינוי התדירות מנקה את השדה שאינו שייך לה (יום, יום בחודש או מרווח), כדי שלא יישמר ערך זר להגדרה.
+          מעבר ממושהה לפעיל מחשב מחדש את מועד ההפקה הבא.
+        </div>
+
+        <div class="actionrow">
+          <button class="btn" type="submit" id="btnSaveReport">שמירה</button>
+          <button class="btn light" type="button" data-close>ביטול</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     דיאלוג: נמענים
+     ============================================================ -->
+<div class="modalback" id="modal-recipients" hidden>
+  <div class="modal modal--slim" role="dialog" aria-labelledby="recTitle">
+    <div class="modalhead">
+      <h2 id="recTitle">נמעני הדוח</h2>
+      <button class="close" type="button" aria-label="סגירה" data-close>×</button>
+    </div>
+    <div class="modalbody">
+      <div class="tablewrap">
+        <table class="data-table" style="min-width:0">
+          <thead>
+            <tr>
+              <th>שם הנמען</th>
+              <th>כתובת מייל</th>
+              <th>מצב</th>
+            </tr>
+          </thead>
+          <tbody id="recipientsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     דיאלוג: היסטוריית הפקה ובקרה
+     ============================================================ -->
+<div class="modalback" id="modal-history" hidden>
+  <div class="modal" role="dialog" aria-labelledby="histTitle">
+    <div class="modalhead">
+      <h2 id="histTitle">היסטוריית הפקה</h2>
+      <button class="close" type="button" aria-label="סגירה" data-close>×</button>
+    </div>
+
+    <div class="modalbody">
+
+      <div class="subnav">
+        <button type="button" class="active" data-tab="runs">הפקות</button>
+        <button type="button" data-tab="deliveries">סטטוס שליחה לפי נמען</button>
+      </div>
+
+      <div id="paneRuns">
+        <div class="detailgrid" style="margin-bottom:16px" id="historySummary"></div>
+        <div class="tablewrap">
+          <table class="data-table" style="min-width:820px">
+            <thead>
+              <tr>
+                <th>מועד ההפקה</th>
+                <th>תקופת הנתונים</th>
+                <th>אופן ההפקה</th>
+                <th>תוצאת ההפקה</th>
+                <th>שליחה</th>
+                <th>קובץ</th>
+              </tr>
+            </thead>
+            <tbody id="runsBody"></tbody>
+          </table>
+        </div>
+        <div class="notice" style="margin-top:16px">
+          קובץ ההפקה נשמר, ולכן הורדה חוזרת מחזירה את אותו קובץ בדיוק — בלי הפקה מחדש.
+        </div>
+      </div>
+
+      <div id="paneDeliveries" hidden>
+        <div class="tablewrap">
+          <table class="data-table" style="min-width:0">
+            <thead>
+              <tr>
+                <th>נמען</th>
+                <th>סטטוס שליחה</th>
+                <th>מועד שליחה</th>
+                <th>הודעת שגיאה</th>
+              </tr>
+            </thead>
+            <tbody id="deliveriesBody"></tbody>
+          </table>
+        </div>
+        <div class="actionrow">
+          <button class="btn admin-only" type="button" id="btnResend">שליחה חוזרת לנמענים שנכשלו</button>
+        </div>
+        <div class="notice" style="margin-top:16px" id="deliveryNote" hidden></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     דיאלוג: תצוגה מקדימה של הפקה ידנית
+     ============================================================ -->
+<div class="modalback" id="modal-manual" hidden>
+  <div class="modal" role="dialog" aria-labelledby="manTitle">
+    <div class="modalhead">
+      <h2 id="manTitle">תצוגה מקדימה — הפקה ידנית</h2>
+      <button class="close" type="button" aria-label="סגירה" data-close>×</button>
+    </div>
+
+    <div class="modalbody">
+
+      <div class="notice">
+        זוהי תצוגה מקדימה בלבד. <b>לא</b> יישלח מייל, ו<b>לא</b> ישתנו מועד ההפקה האחרון
+        והמועד הבא. ההורדה מיועדת למפיק הדוח.
+      </div>
+
+      <div class="detailgrid" style="margin-bottom:16px" id="manualSummary"></div>
+
+      <div class="tablewrap">
+        <table class="data-table" style="min-width:700px">
+          <thead>
+            <tr>
+              <th>שם הנתון</th>
+              <th>מקור הנתונים</th>
+              <th>הערך המחושב</th>
+              <th>יעד</th>
+              <th>מצב עדכניות</th>
+            </tr>
+          </thead>
+          <tbody id="manualBody"></tbody>
+        </table>
+      </div>
+
+      <div class="actionrow">
+        <button class="btn" type="button" id="btnDownload">הורדת קובץ האקסל</button>
+        <button class="btn light" type="button" data-close>סגירה</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     דיאלוג: אישור מחיקה
+     ============================================================ -->
+<div class="modalback" id="modal-confirm" hidden>
+  <div class="modal modal--slim" role="dialog" aria-labelledby="confTitle">
+    <div class="modalhead">
+      <h2 id="confTitle">אישור מחיקה</h2>
+      <button class="close" type="button" aria-label="סגירה" data-close>×</button>
+    </div>
+    <div class="modalbody">
+      <p id="confMessage" style="color:#354d6b;margin:0"></p>
+      <div class="actionrow">
+        <button class="btn warn" type="button" id="btnConfirmDelete">מחיקה</button>
+        <button class="btn light" type="button" data-close>ביטול</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== חיווי עבודה ==================== -->
+<div class="busy" id="busy" hidden>
+  <div class="busybox">
+    <div class="spinner"></div>
+    <div class="busytext" id="busyText">מפיק את הדוח...</div>
+    <div class="progress"><i id="busyBar"></i></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================================
+   דמו אינטראקטיבי — "דוחות מתוזמנים"
+   כל הנתונים נשמרים בזיכרון בלבד (אובייקט DEMO). אין שרת ואין localStorage.
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  /* ==========================================================================
+     1. נתוני דמה — קטלוגים
+     ========================================================================== */
+  var METRICS = [
+    { id: 1, title: 'נתון לדוגמה 1', source: 'מקור לדוגמה 1' },
+    { id: 2, title: 'נתון לדוגמה 2', source: 'מקור לדוגמה 1' },
+    { id: 3, title: 'נתון לדוגמה 3', source: 'מקור לדוגמה 2' },
+    { id: 4, title: 'נתון לדוגמה 4', source: 'מקור לדוגמה 2' },
+    { id: 5, title: 'נתון לדוגמה 5', source: 'מקור לדוגמה 3' },
+    { id: 6, title: 'נתון לדוגמה 6', source: 'מקור לדוגמה 3' },
+    { id: 7, title: 'נתון לדוגמה 7', source: 'מקור לדוגמה 4' }
+  ];
+
+  var DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+
+  /* יעדים — חלק מהנתונים עומדים ביעד, חלק לא, ולחלק אין יעד כלל */
+  var TARGETS = {
+    1: { value: 1000, direction: 'AT_LEAST' },
+    2: { value: 400,  direction: 'AT_LEAST' },
+    4: { value: 3000, direction: 'AT_MOST'  },
+    5: { value: 120,  direction: 'AT_LEAST' }
+  };
+
+  /* "שעון" הדמו — כדי שמועדים יהיו דטרמיניסטיים */
+  var NOW = new Date(2026, 10, 30, 8, 0, 0); // 30/11/2026 08:00
+
+  /* ==========================================================================
+     2. מצב הדמו
+     ========================================================================== */
+  var DEMO = {
+    role: 'admin',
+    keyword: '',
+    statusFilter: '',
+    sort: { key: 'name', dir: 'asc' },
+    nextReportId: 7,
+    nextRunId: 100,
+    reports: [],
+    runs: [],
+    pendingDelete: null,
+    openReportId: null
+  };
+
+  function seed() {
+    DEMO.reports = [
+      makeReport(1, 'דוח לדוגמה 1', 'DAILY',  null, null, 8, 0,  'DAYS', 30, null, 'ACTIVE', [1, 2, 3, 4], ['נמען לדוגמה 1', 'נמען לדוגמה 2']),
+      makeReport(2, 'דוח לדוגמה 2', 'WEEKLY', 0,    null, 9, 30, 'DAYS', 30, null, 'ACTIVE', [1, 2, 4, 5, 6, 7], ['נמען לדוגמה 1', 'נמען לדוגמה 2', 'נמען לדוגמה 3']),
+      makeReport(3, 'דוח לדוגמה 3', 'MONTHLY', null, 31,  7, 0,  'QUARTER', null, null, 'ACTIVE', [1, 2, 3, 4, 5, 6, 7], ['נמען לדוגמה 4']),
+      makeReport(4, 'דוח לדוגמה 4', 'DAILY',  null, null, 6, 15, 'DAYS', 7, null, 'PAUSED', [1, 5], ['נמען לדוגמה 1', 'נמען לדוגמה 2']),
+      makeReport(5, 'דוח לדוגמה 5', 'CUSTOM',  null, null, 12, 0, 'DAYS', 30, 14, 'PAUSED', [2, 3, 4, 6, 7], ['נמען לדוגמה 1', 'נמען לדוגמה 2', 'נמען לדוגמה 3', 'נמען לדוגמה 4']),
+      makeReport(6, 'דוח לדוגמה 6', 'MONTHLY', null, 15, 10, 45, 'DAYS', 30, null, 'ACTIVE', [1, 2, 3, 4, 5, 6, 7], ['נמען לדוגמה 1', 'נמען לדוגמה 2'])
+    ];
+
+    /* מזהים ייחודיים לנתונים בכל דוח */
+    DEMO.reports.forEach(function (r) {
+      var seen = {};
+      r.metrics = r.metrics.filter(function (id) {
+        if (seen[id]) { return false; }
+        seen[id] = true;
+        return true;
+      });
+    });
+
+    DEMO.runs = [];
+
+    /* היסטוריה לדוח 2 — הפקה מוצלחת, הפקה עם כשל חלקי, הפקה שנכשלה, והפקה ידנית */
+    addSeedRun(2, -1,  'SUCCESS', 'SCHEDULED', 'PARTIAL');
+    addSeedRun(2, -8,  'SUCCESS', 'SCHEDULED', 'ALL');
+    addSeedRun(2, -15, 'FAILED',  'SCHEDULED', 'NONE', 'טקסט לדוגמה');
+    addSeedRun(2, -18, 'SUCCESS', 'MANUAL',    'NONE');
+
+    /* היסטוריה קצרה לדוחות האחרים — כולל דוח הרבעון ודוח המרווח המותאם */
+    addSeedRun(1, -1,  'SUCCESS', 'SCHEDULED', 'ALL');
+    addSeedRun(3, -1,  'SUCCESS', 'SCHEDULED', 'ALL');
+    addSeedRun(5, -14, 'SUCCESS', 'SCHEDULED', 'ALL');
+    addSeedRun(6, -15, 'SUCCESS', 'SCHEDULED', 'ALL');
+
+    recomputeSchedule();
+  }
+
+  function makeReport(id, name, freq, dow, dom, hour, minute, periodType, periodDays, intervalDays, status, metricIds, recipientNames) {
+    return {
+      id: id,
+      name: name,
+      freq: freq,
+      dayOfWeek: dow,
+      dayOfMonth: dom,
+      intervalDays: intervalDays,
+      hour: hour,
+      minute: minute,
+      periodType: periodType,
+      periodDays: periodDays,
+      status: status,
+      metrics: metricIds.slice(),
+      recipients: recipientNames.map(function (n, i) {
+        return {
+          id: id * 100 + i + 1,
+          name: n,
+          email: 'user' + (i + 1) + '@example.com',
+          active: true
+        };
+      }),
+      lastRunDate: null,
+      nextRunDate: null
+    };
+  }
+
+  /* תקופת הנתונים של הפקה — ביחס למועד ההפקה.
+     DAYS: מספר הימים שהוגדר, אחורה ממועד ההפקה.
+     QUARTER: הרבעון המלא שנסתיים לפני מועד ההפקה, לפי לוח השנה הלועזי. */
+  function periodFor(report, at) {
+    if (report.periodType === 'QUARTER') {
+      /* Date מגלגל חודש שלילי לשנה הקודמת, ולכן ינואר–מרס מקבלים את הרבעון הרביעי של השנה שעברה */
+      var month = at.getMonth();                                  /* 0–11 */
+      var quarterStartMonth = Math.floor(month / 3) * 3 - 3;      /* תחילת הרבעון הקודם */
+      var from = new Date(at.getFullYear(), quarterStartMonth, 1);
+      var to = new Date(at.getFullYear(), quarterStartMonth + 3, 0); /* היום האחרון ברבעון */
+      return { from: from, to: to };
+    }
+    var fromDays = new Date(at.getTime());
+    fromDays.setDate(fromDays.getDate() - report.periodDays);
+    return { from: fromDays, to: new Date(at.getTime()) };
+  }
+
+  /* תיאור קצר של תקופת הנתונים, לתצוגה בכרטיסי הדוח ובהיסטוריה */
+  function periodText(report) {
+    if (report.periodType === 'QUARTER') { return 'רבעון קלנדרי'; }
+    return report.periodDays + ' ימים אחרונים';
+  }
+
+  function addSeedRun(reportId, dayOffset, runStatus, trigger, delivery, errorMessage) {
+    var report = findReport(reportId);
+    if (!report) { return; }
+
+    var started = new Date(NOW.getTime());
+    started.setDate(started.getDate() + dayOffset);
+    started.setHours(report.hour, report.minute, 0, 0);
+
+    var finished = new Date(started.getTime() + 42000);
+
+    var period = periodFor(report, started);
+    var periodTo = period.to;
+    var periodFrom = period.from;
+    var periodLabel = periodText(report);
+
+    var run = {
+      id: DEMO.nextRunId++,
+      reportId: reportId,
+      startedAt: started,
+      finishedAt: finished,
+      periodFrom: periodFrom,
+      periodTo: periodTo,
+      periodLabel: periodLabel,
+      trigger: trigger,
+      status: runStatus,
+      errorMessage: errorMessage || '',
+      fileToken: runStatus === 'SUCCESS' ? ('run-' + DEMO.nextRunId + '.xlsx') : null,
+      deliveries: []
+    };
+
+    if (runStatus === 'SUCCESS' && delivery !== 'NONE') {
+      var actives = report.recipients.filter(function (r) { return r.active; });
+      actives.forEach(function (r, i) {
+        var failed = (delivery === 'PARTIAL' && i === actives.length - 1);
+        run.deliveries.push({
+          recipientId: r.id,
+          status: failed ? 'FAILED' : 'SENT',
+          sentAt: failed ? null : new Date(finished.getTime() + 60000),
+          errorMessage: failed ? 'טקסט לדוגמה' : ''
+        });
+      });
+    }
+
+    DEMO.runs.push(run);
+  }
+
+  /* ==========================================================================
+     3. עזרי זמן — חישוב מועד ההפקה הבא
+     ========================================================================== */
+
+  /** מחזיר את המועד הבא לפי התדירות, אחרי תאריך נתון. */
+  function computeNextRun(report, from) {
+    var base = from ? new Date(from.getTime()) : new Date(NOW.getTime());
+    var candidate;
+
+    if (report.freq === 'DAILY') {
+      candidate = new Date(base.getTime());
+      candidate.setDate(candidate.getDate() + 1);
+      candidate.setHours(report.hour, report.minute, 0, 0);
+      return candidate;
+    }
+
+    if (report.freq === 'WEEKLY') {
+      candidate = new Date(base.getTime());
+      candidate.setHours(report.hour, report.minute, 0, 0);
+      for (var guard = 0; guard < 15; guard++) {
+        candidate.setDate(candidate.getDate() + 1);
+        if (candidate.getDay() === report.dayOfWeek) { return candidate; }
+      }
+      return null;
+    }
+
+    /* מרווח מותאם אישית — מועד ההפקה הבא הוא ההפקה הקודמת ועוד המרווח, לא לפי יום בשבוע או בחודש */
+    if (report.freq === 'CUSTOM') {
+      candidate = new Date(base.getTime());
+      candidate.setDate(candidate.getDate() + report.intervalDays);
+      candidate.setHours(report.hour, report.minute, 0, 0);
+      return candidate;
+    }
+
+    /* חודשי — כולל כלל "היום האחרון בחודש" בחודש קצר מהיום שנבחר */
+    candidate = new Date(base.getTime());
+    candidate.setDate(1);
+    candidate.setHours(report.hour, report.minute, 0, 0);
+    candidate.setMonth(candidate.getMonth() + 1);
+    var lastDay = new Date(candidate.getFullYear(), candidate.getMonth() + 1, 0).getDate();
+    candidate.setDate(Math.min(report.dayOfMonth, lastDay));
+    return candidate;
+  }
+
+  /** מחשב מחדש את מועד ההפקה הבא של כל הדוחות, לפי ההיסטוריה. */
+  function recomputeSchedule() {
+    DEMO.reports.forEach(function (report) {
+      var scheduled = DEMO.runs.filter(function (run) {
+        return run.reportId === report.id && run.trigger === 'SCHEDULED' && run.status === 'SUCCESS';
+      });
+      scheduled.sort(function (a, b) { return b.startedAt - a.startedAt; });
+
+      report.lastRunDate = scheduled.length ? scheduled[0].startedAt : null;
+
+      if (report.status === 'PAUSED') {
+        report.nextRunDate = null;
+      } else {
+        report.nextRunDate = computeNextRun(report, report.lastRunDate || NOW);
+      }
+    });
+  }
+
+  /* ==========================================================================
+     4. עזרי תצוגה
+     ========================================================================== */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function fmtDate(d) {
+    if (!d) { return '—'; }
+    return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+
+  function fmtDateTime(d) {
+    if (!d) { return '—'; }
+    return fmtDate(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function fmtRange(from, to) {
+    return fmtDate(from) + ' – ' + fmtDate(to);
+  }
+
+  function esc(text) {
+    return String(text === null || text === undefined ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function freqText(report) {
+    if (report.freq === 'DAILY') {
+      return 'יומי · ' + pad2(report.hour) + ':' + pad2(report.minute);
+    }
+    if (report.freq === 'WEEKLY') {
+      return 'שבועי · יום ' + DAY_NAMES[report.dayOfWeek] + ' · ' + pad2(report.hour) + ':' + pad2(report.minute);
+    }
+    if (report.freq === 'CUSTOM') {
+      return 'כל ' + report.intervalDays + ' ימים · ' + pad2(report.hour) + ':' + pad2(report.minute);
+    }
+    return 'חודשי · ' + report.dayOfMonth + ' לחודש · ' + pad2(report.hour) + ':' + pad2(report.minute);
+  }
+
+  function findReport(id) {
+    for (var i = 0; i < DEMO.reports.length; i++) {
+      if (DEMO.reports[i].id === id) { return DEMO.reports[i]; }
+    }
+    return null;
+  }
+
+  function findMetric(id) {
+    for (var i = 0; i < METRICS.length; i++) {
+      if (METRICS[i].id === id) { return METRICS[i]; }
+    }
+    return null;
+  }
+
+  /* ==========================================================================
+     5. חישוב ערך נתון — דטרמיניסטי, לפי מזהים ומועד ההפקה
+     ========================================================================== */
+  function metricValue(metricId, reportId, runIndex) {
+    var mix = metricId * 7919 + reportId * 104729 + runIndex * 1299709;
+    var value = (Math.abs(Math.sin(mix)) * 100000) % 5000;
+    return Math.round(value);
+  }
+
+  function metricStale(metricId, reportId) {
+    return ((metricId + reportId) % 7) === 0;
+  }
+
+  function targetFor(metricId) {
+    return TARGETS[metricId] || null;
+  }
+
+  function meetsTarget(value, target) {
+    if (!target) { return null; }
+    return target.direction === 'AT_LEAST' ? value >= target.value : value <= target.value;
+  }
+
+  /* ==========================================================================
+     6. טוסט והודעות
+     ========================================================================== */
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function toast(message, isWarn) {
+    toastEl.textContent = message;
+    toastEl.classList.toggle('warn', !!isWarn);
+    toastEl.classList.add('show');
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('show');
+    }, 3200);
+  }
+
+  /* ==========================================================================
+     7. חיווי עבודה
+     ========================================================================== */
+  var busyEl = document.getElementById('busy');
+  var busyTextEl = document.getElementById('busyText');
+  var busyBarEl = document.getElementById('busyBar');
+
+  function runBusy(message, done) {
+    busyTextEl.textContent = message;
+    busyBarEl.style.width = '0%';
+    busyEl.hidden = false;
+
+    var steps = [15, 38, 62, 81, 100];
+    var i = 0;
+
+    var timer = setInterval(function () {
+      busyBarEl.style.width = steps[i] + '%';
+      i++;
+      if (i >= steps.length) {
+        clearInterval(timer);
+        setTimeout(function () {
+          busyEl.hidden = true;
+          done();
+        }, 320);
+      }
+    }, 420);
+  }
+
+  /* ==========================================================================
+     8. דיאלוגים
+     ========================================================================== */
+  var openDialogs = [];
+
+  function openDialog(id) {
+    var el = document.getElementById(id);
+    if (!el) { return; }
+    el.hidden = false;
+    openDialogs.push(el);
+    var focusable = el.querySelector('input, select, button');
+    if (focusable) { focusable.focus(); }
+  }
+
+  function closeDialog(id) {
+    var el = document.getElementById(id);
+    if (!el) { return; }
+    el.hidden = true;
+    openDialogs = openDialogs.filter(function (d) { return d !== el; });
+  }
+
+  function closeTopDialog() {
+    var el = openDialogs.pop();
+    if (el) { el.hidden = true; }
+  }
+
+  /* ==========================================================================
+     9. רשימת הדוחות — רינדור
+     ========================================================================== */
+  var reportsBody = document.getElementById('reportsBody');
+
+  function visibleReports() {
+    var keyword = DEMO.keyword.trim();
+
+    var list = DEMO.reports.filter(function (report) {
+      if (DEMO.statusFilter && report.status !== DEMO.statusFilter) { return false; }
+      if (keyword && report.name.indexOf(keyword) === -1) { return false; }
+      return true;
+    });
+
+    var key = DEMO.sort.key;
+    var dir = DEMO.sort.dir === 'asc' ? 1 : -1;
+
+    list.sort(function (a, b) {
+      var va, vb;
+      switch (key) {
+        case 'metrics': va = a.metrics.length; vb = b.metrics.length; break;
+        case 'status':  va = a.status; vb = b.status; break;
+        case 'freq':    va = a.freq; vb = b.freq; break;
+        case 'last':    va = a.lastRunDate ? a.lastRunDate.getTime() : -1;
+                        vb = b.lastRunDate ? b.lastRunDate.getTime() : -1; break;
+        case 'next':    va = a.nextRunDate ? a.nextRunDate.getTime() : Number.MAX_SAFE_INTEGER;
+                        vb = b.nextRunDate ? b.nextRunDate.getTime() : Number.MAX_SAFE_INTEGER; break;
+        default:        va = a.name; vb = b.name;
+      }
+      if (va < vb) { return -1 * dir; }
+      if (va > vb) { return 1 * dir; }
+      return 0;
+    });
+
+    return list;
+  }
+
+  function render() {
+    renderStats();
+    renderTable();
+    renderSortArrows();
+    document.getElementById('appShell').classList.toggle('is-readonly', DEMO.role !== 'admin');
+  }
+
+  function renderSortArrows() {
+    var headers = document.querySelectorAll('.data-table th.sort');
+    for (var i = 0; i < headers.length; i++) {
+      var th = headers[i];
+      var label = th.getAttribute('data-sort-label') || th.textContent.replace(/ [↑↓]$/, '');
+      th.setAttribute('data-sort-label', label);
+      var arrow = '';
+      if (th.getAttribute('data-sort') === DEMO.sort.key) {
+        arrow = DEMO.sort.dir === 'asc' ? ' <span class="arrow">↑</span>' : ' <span class="arrow">↓</span>';
+      }
+      th.innerHTML = esc(label) + arrow;
+    }
+  }
+
+  function renderStats() {
+    var total = DEMO.reports.length;
+    var active = DEMO.reports.filter(function (r) { return r.status === 'ACTIVE'; }).length;
+    var cutoff = new Date(NOW.getTime());
+    cutoff.setDate(cutoff.getDate() - 30);
+
+    var failed = DEMO.runs.filter(function (run) {
+      return run.status === 'FAILED' && run.startedAt >= cutoff;
+    }).length;
+
+    document.getElementById('statTotal').textContent = total;
+    document.getElementById('statActive').textContent = active;
+    document.getElementById('statPaused').textContent = total - active;
+    document.getElementById('statFailed').textContent = failed;
+  }
+
+  function renderTable() {
+    var list = visibleReports();
+
+    if (!list.length) {
+      reportsBody.innerHTML =
+        '<tr><td colspan="8" class="empty">' +
+        (DEMO.reports.length
+          ? 'לא נמצאו דוחות התואמים לחיפוש'
+          : 'לא הוגדרו עדיין דוחות מתוזמנים. <button class="btn sm" type="button" id="emptyCreate">＋ הגדרת דוח חדש</button>') +
+        '</td></tr>';
+      return;
+    }
+
+    var html = '';
+    list.forEach(function (report) {
+      var isActive = report.status === 'ACTIVE';
+      var metricCount = report.metrics.length;
+      var recipientCount = report.recipients.filter(function (r) { return r.active; }).length;
+
+      html += '<tr>' +
+        '<td><button class="link-button" type="button" data-history="' + report.id + '">' +
+          esc(report.name) + '</button></td>' +
+        '<td>' + esc(freqText(report)) + '</td>' +
+        '<td class="num">' + metricCount + '</td>' +
+        '<td><button class="link-button" type="button" data-recipients="' + report.id + '">' +
+          recipientCount + ' נמענים</button></td>' +
+        '<td>' + fmtDateTime(report.lastRunDate) + '</td>' +
+        '<td>' + fmtDateTime(report.nextRunDate) + '</td>' +
+        '<td><span class="pill ' + (isActive ? 'green' : 'gray') + '">' +
+          (isActive ? 'פעיל' : 'מושהה') + '</span></td>' +
+        '<td><div class="rowactions admin-only">' +
+          '<button class="actionButton" type="button" data-edit="' + report.id + '">עריכה</button>' +
+          '<button class="actionButton" type="button" data-manual="' + report.id + '"' +
+            (isActive ? '' : ' disabled title="דוח מושהה — ההפקה חסומה בכל מקרה"') +
+            '>הפקה ידנית</button>' +
+          '<button class="actionButton" type="button" data-toggle="' + report.id + '">' +
+            (isActive ? 'השהיה' : 'הפעלה מחדש') + '</button>' +
+          '<button class="actionButton actionButton--delete" type="button" data-delete="' + report.id + '">מחיקה</button>' +
+        '</div></td>' +
+      '</tr>';
+    });
+
+    reportsBody.innerHTML = html;
+  }
+
+  /* ==========================================================================
+     10. טופס הגדרה / עריכה
+     ========================================================================== */
+  var formState = { id: null, metrics: [], recipients: [] };
+
+  function fillMetricPicker() {
+    var pick = document.getElementById('fMetricPick');
+    var html = '<option value="">בחירת נתון מהקטלוג…</option>';
+    METRICS.forEach(function (m) {
+      html += '<option value="' + m.id + '">' + esc(m.title) + '</option>';
+    });
+    pick.innerHTML = html;
+  }
+
+  function renderChips() {
+    var metricChips = document.getElementById('metricChips');
+    metricChips.innerHTML = formState.metrics.map(function (id) {
+      var m = findMetric(id);
+      return '<span class="chip">' + esc(m ? m.title : '') +
+        '<button type="button" data-drop-metric="' + id + '" aria-label="הסרה">×</button></span>';
+    }).join('');
+
+    var recipientChips = document.getElementById('recipientChips');
+    recipientChips.innerHTML = formState.recipients.map(function (r, idx) {
+      return '<span class="chip">' + esc(r.name || r.email) +
+        '<button type="button" data-drop-recipient="' + idx + '" aria-label="הסרה">×</button></span>';
+    }).join('');
+  }
+
+  function syncDayFields() {
+    var freq = document.getElementById('fFreq').value;
+    var fields = document.querySelectorAll('#reportForm [data-when]');
+    for (var i = 0; i < fields.length; i++) {
+      fields[i].hidden = fields[i].getAttribute('data-when') !== freq;
+    }
+    syncPeriodHint();
+  }
+
+  function syncPeriodHint() {
+    var periodType = document.getElementById('fPeriod').value === 'QUARTER' ? 'QUARTER' : 'DAYS';
+    var hints = document.querySelectorAll('#reportForm [data-period-hint]');
+    for (var i = 0; i < hints.length; i++) {
+      hints[i].hidden = hints[i].getAttribute('data-period-hint') !== periodType;
+    }
+  }
+
+  function openCreate() {
+    formState = { id: null, metrics: [], recipients: [] };
+    document.getElementById('formTitle').textContent = 'הגדרת דוח חדש';
+    document.getElementById('fName').value = '';
+    document.getElementById('fPeriod').value = '30';
+    document.getElementById('fFreq').value = 'DAILY';
+    document.getElementById('fDayOfWeek').value = '0';
+    document.getElementById('fDayOfMonth').value = '1';
+    document.getElementById('fIntervalDays').value = '14';
+    document.getElementById('fTime').value = '08:00';
+    document.getElementById('fStatusField').value = 'ACTIVE';
+    document.getElementById('fEmailInput').value = '';
+    clearFormErrors();
+    syncDayFields();
+    renderChips();
+    openDialog('modal-form');
+  }
+
+  function openEdit(id) {
+    var report = findReport(id);
+    if (!report) { return; }
+
+    formState = {
+      id: report.id,
+      metrics: report.metrics.slice(),
+      recipients: report.recipients.map(function (r) {
+        return { name: r.name, email: r.email };
+      })
+    };
+
+    document.getElementById('formTitle').textContent = 'עריכת דוח — ' + report.name;
+    document.getElementById('fName').value = report.name;
+    document.getElementById('fPeriod').value = report.periodType === 'QUARTER' ? 'QUARTER' : String(report.periodDays);
+    document.getElementById('fFreq').value = report.freq;
+    if (report.dayOfWeek !== null) {
+      document.getElementById('fDayOfWeek').value = String(report.dayOfWeek);
+    }
+    if (report.dayOfMonth !== null) {
+      document.getElementById('fDayOfMonth').value = String(report.dayOfMonth);
+    }
+    if (report.intervalDays !== null) {
+      document.getElementById('fIntervalDays').value = String(report.intervalDays);
+    }
+    document.getElementById('fTime').value = pad2(report.hour) + ':' + pad2(report.minute);
+    document.getElementById('fStatusField').value = report.status;
+    document.getElementById('fEmailInput').value = '';
+    clearFormErrors();
+    syncDayFields();
+    renderChips();
+    openDialog('modal-form');
+  }
+
+  function clearFormErrors() {
+    ['Name', 'Metrics', 'Recipients'].forEach(function (key) {
+      var el = document.getElementById('err' + key);
+      el.hidden = true;
+      el.textContent = '';
+    });
+    ['fName', 'fMetricPick', 'fEmailInput'].forEach(function (id) {
+      document.getElementById(id).classList.remove('invalid');
+    });
+  }
+
+  function showFormError(key, fieldId, message) {
+    var el = document.getElementById('err' + key);
+    el.textContent = message;
+    el.hidden = false;
+    if (fieldId) { document.getElementById(fieldId).classList.add('invalid'); }
+  }
+
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function saveReport() {
+    clearFormErrors();
+
+    var name = document.getElementById('fName').value.trim();
+    var freq = document.getElementById('fFreq').value;
+    var status = document.getElementById('fStatusField').value;
+    var periodRaw = document.getElementById('fPeriod').value;
+    var periodType = periodRaw === 'QUARTER' ? 'QUARTER' : 'DAYS';
+    var periodDays = periodType === 'DAYS' ? parseInt(periodRaw, 10) : null;
+    var timeParts = (document.getElementById('fTime').value || '08:00').split(':');
+    var hour = parseInt(timeParts[0], 10);
+    var minute = parseInt(timeParts[1], 10);
+
+    var ok = true;
+
+    if (!name) {
+      showFormError('Name', 'fName', 'יש להזין שם דוח.');
+      ok = false;
+    } else if (name.length > 150) {
+      showFormError('Name', 'fName', 'שם הדוח ארוך מ-150 תווים.');
+      ok = false;
+    }
+
+    if (!formState.metrics.length) {
+      showFormError('Metrics', 'fMetricPick', 'יש לבחור לפחות נתון אחד.');
+      ok = false;
+    }
+
+    if (!formState.recipients.length) {
+      showFormError('Recipients', 'fEmailInput', 'יש להוסיף לפחות נמען אחד.');
+      ok = false;
+    }
+
+    if (!ok) { return; }
+
+    var dayOfWeek = null;
+    var dayOfMonth = null;
+    var intervalDays = null;
+
+    if (freq === 'WEEKLY') {
+      dayOfWeek = parseInt(document.getElementById('fDayOfWeek').value, 10);
+    } else if (freq === 'MONTHLY') {
+      dayOfMonth = parseInt(document.getElementById('fDayOfMonth').value, 10);
+      if (!dayOfMonth || dayOfMonth < 1 || dayOfMonth > 31) {
+        showFormError('Name', null, '');
+        toast('יום בחודש חייב להיות בין 1 ל-31.', true);
+        return;
+      }
+    } else if (freq === 'CUSTOM') {
+      intervalDays = parseInt(document.getElementById('fIntervalDays').value, 10);
+      if (isNaN(intervalDays) || intervalDays < 1 || intervalDays > 365) {
+        showFormError('Name', null, '');
+        toast('מרווח ההפקה חייב להיות בין 1 ל-365 ימים.', true);
+        return;
+      }
+    }
+
+    if (formState.id === null) {
+      var report = {
+        id: DEMO.nextReportId++,
+        name: name,
+        freq: freq,
+        dayOfWeek: dayOfWeek,
+        dayOfMonth: dayOfMonth,
+        intervalDays: intervalDays,
+        hour: isNaN(hour) ? 8 : hour,
+        minute: isNaN(minute) ? 0 : minute,
+        periodType: periodType,
+        periodDays: periodDays,
+        status: status,
+        metrics: formState.metrics.slice(),
+        recipients: formState.recipients.map(function (r, i) {
+          return { id: 9000 + DEMO.nextReportId * 10 + i, name: r.name, email: r.email, active: true };
+        }),
+        lastRunDate: null,
+        nextRunDate: null
+      };
+      DEMO.reports.push(report);
+      toast('הדוח "' + name + '" נוצר בהצלחה.');
+    } else {
+      var existing = findReport(formState.id);
+      if (!existing) { return; }
+
+      existing.name = name;
+      existing.freq = freq;
+      existing.dayOfWeek = dayOfWeek;
+      existing.dayOfMonth = dayOfMonth;
+      existing.intervalDays = intervalDays;
+      existing.hour = isNaN(hour) ? 8 : hour;
+      existing.minute = isNaN(minute) ? 0 : minute;
+      existing.periodType = periodType;
+      existing.periodDays = periodDays;
+      existing.status = status;
+      existing.metrics = formState.metrics.slice();
+
+      /* נמענים קיימים נשמרים לפי כתובת; חדשים מקבלים מזהה */
+      existing.recipients = formState.recipients.map(function (r, i) {
+        var match = null;
+        for (var j = 0; j < existing.recipients.length; j++) {
+          if (existing.recipients[j].email === r.email) { match = existing.recipients[j]; break; }
+        }
+        return match || { id: 9500 + i, name: r.name, email: r.email, active: true };
+      });
+
+      toast('הדוח "' + name + '" עודכן.');
+    }
+
+    recomputeSchedule();
+    closeDialog('modal-form');
+    render();
+  }
+
+  /* ==========================================================================
+     11. הפקה — ידנית ואוטומטית
+     ========================================================================== */
+  function runReport(report, trigger, onDone) {
+    var started = new Date(NOW.getTime());
+    var isScheduled = trigger === 'SCHEDULED';
+
+    var period = periodFor(report, started);
+    var periodTo = period.to;
+    var periodFrom = period.from;
+
+    /* הדמו מדמה כשל בהפקה אחת מכל שש, כדי שאפשר יהיה לראות את מסך הבקרה */
+    var runIndex = DEMO.runs.filter(function (r) { return r.reportId === report.id; }).length;
+    var shouldFail = (report.id + runIndex) % 6 === 0;
+
+    var run = {
+      id: DEMO.nextRunId++,
+      reportId: report.id,
+      startedAt: started,
+      finishedAt: new Date(started.getTime() + 42000),
+      periodFrom: periodFrom,
+      periodTo: periodTo,
+      periodLabel: periodText(report),
+      trigger: trigger,
+      status: shouldFail ? 'FAILED' : 'SUCCESS',
+      errorMessage: shouldFail ? 'טקסט לדוגמה' : '',
+      fileToken: shouldFail ? null : ('run-' + DEMO.nextRunId + '.xlsx'),
+      deliveries: []
+    };
+
+    if (!shouldFail) {
+      var actives = report.recipients.filter(function (r) { return r.active; });
+      actives.forEach(function (r, i) {
+        /* הדמו מדמה נמען אחד שנכשל, לפי מחזוריות */
+        var failed = isScheduled && actives.length > 1 && ((runIndex + i) % 3 === 2);
+        run.deliveries.push({
+          recipientId: r.id,
+          status: failed ? 'FAILED' : 'SENT',
+          sentAt: failed ? null : new Date(run.finishedAt.getTime() + 60000),
+          errorMessage: failed ? 'טקסט לדוגמה' : ''
+        });
+      });
+    }
+
+    DEMO.runs.push(run);
+    recomputeSchedule();
+    render();
+
+    if (onDone) { onDone(run); }
+  }
+
+  function openManual(id) {
+    var report = findReport(id);
+    if (!report) { return; }
+
+    if (report.status !== 'ACTIVE') {
+      toast('לא ניתן להפיק דוח מושהה.', true);
+      return;
+    }
+
+    DEMO.openReportId = id;
+    closeDialog('modal-manual');
+
+    runBusy('מפיק את הדוח...', function () {
+      var started = new Date(NOW.getTime());
+      var period = periodFor(report, started);
+      var periodTo = period.to;
+      var periodFrom = period.from;
+
+      var runIndex = DEMO.runs.filter(function (r) { return r.reportId === report.id; }).length;
+
+      document.getElementById('manTitle').textContent =
+        'תצוגה מקדימה — הפקה ידנית של ' + report.name;
+
+      document.getElementById('manualSummary').innerHTML =
+        '<div class="detailbox"><small>שם הדוח</small><strong>' + esc(report.name) + '</strong></div>' +
+        '<div class="detailbox"><small>מועד ההפקה</small><strong>' + fmtDateTime(started) + '</strong></div>' +
+        '<div class="detailbox"><small>תקופת הנתונים</small><strong>' + fmtRange(periodFrom, periodTo) + '</strong></div>';
+
+      document.getElementById('manualBody').innerHTML = report.metrics.map(function (metricId) {
+        var metric = findMetric(metricId);
+        var value = metricValue(metricId, report.id, runIndex);
+        var target = targetFor(metricId);
+        var stale = metricStale(metricId, report.id);
+
+        var targetCell = '—';
+        if (target) {
+          var meets = meetsTarget(value, target);
+          targetCell = '<span dir="ltr">' + target.value.toLocaleString('en-US') + '</span> ' +
+            '<span class="pill ' + (meets ? 'ok' : 'bad') + '">' +
+            (meets ? 'עומד ביעד' : 'לא עומד ביעד') + '</span>';
+        }
+
+        return '<tr>' +
+          '<td>' + esc(metric.title) + '</td>' +
+          '<td>' + esc(metric.source) + '</td>' +
+          '<td class="num">' + value.toLocaleString('en-US') + '</td>' +
+          '<td class="num">' + targetCell + '</td>' +
+          '<td><span class="pill ' + (stale ? 'warn' : 'ok') + '">' +
+            (stale ? 'לא מעודכן' : 'מעודכן') + '</span></td>' +
+        '</tr>';
+      }).join('');
+
+      openDialog('modal-manual');
+    });
+  }
+
+  /* ==========================================================================
+     12. היסטוריה ובקרה
+     ========================================================================== */
+  function openHistory(id) {
+    var report = findReport(id);
+    if (!report) { return; }
+
+    DEMO.openReportId = id;
+    document.getElementById('histTitle').textContent = 'היסטוריית הפקה — ' + report.name;
+
+    document.getElementById('historySummary').innerHTML =
+      '<div class="detailbox"><small>תדירות</small><strong>' + esc(freqText(report)) + '</strong></div>' +
+      '<div class="detailbox"><small>תקופת נתונים</small><strong>' + periodText(report) + '</strong></div>' +
+      '<div class="detailbox"><small>הפקה אחרונה</small><strong>' + fmtDateTime(report.lastRunDate) + '</strong></div>';
+
+    var runs = DEMO.runs.filter(function (run) { return run.reportId === id; });
+    runs.sort(function (a, b) { return b.startedAt - a.startedAt; });
+
+    var runsBody = document.getElementById('runsBody');
+
+    if (!runs.length) {
+      runsBody.innerHTML = '<tr><td colspan="6" class="empty">טרם בוצעה הפקה לדוח זה.</td></tr>';
+    } else {
+      runsBody.innerHTML = runs.map(function (run) {
+        var deliveryCell;
+        if (run.status === 'FAILED') {
+          deliveryCell = '<span class="pill gray">לא נשלח</span>';
+        } else if (run.trigger === 'MANUAL') {
+          deliveryCell = '<span class="pill gray">לא נשלח (הפקה ידנית)</span>';
+        } else {
+          var sent = run.deliveries.filter(function (d) { return d.status === 'SENT'; }).length;
+          var total = run.deliveries.length;
+          var allOk = sent === total;
+          deliveryCell = '<span class="pill ' + (allOk ? 'ok' : 'warn') + '">' +
+            'נשלח ל-' + sent + ' מתוך ' + total + '</span>';
+        }
+
+        var fileCell = run.fileToken
+          ? '<button class="link-button" type="button" data-download="' + run.id + '">הורדה</button>'
+          : '—';
+
+        return '<tr>' +
+          '<td>' + fmtDateTime(run.startedAt) + '</td>' +
+          '<td>' + fmtRange(run.periodFrom, run.periodTo) + '</td>' +
+          '<td>' + (run.trigger === 'MANUAL' ? 'ידנית' : 'אוטומטית') + '</td>' +
+          '<td><span class="pill ' + (run.status === 'SUCCESS' ? 'ok' : 'bad') + '">' +
+            (run.status === 'SUCCESS' ? 'הופק בהצלחה' : 'ההפקה נכשלה') + '</span>' +
+            (run.errorMessage ? '<div class="hint" style="margin-top:6px">' + esc(run.errorMessage) + '</div>' : '') +
+          '</td>' +
+          '<td>' + deliveryCell + '</td>' +
+          '<td>' + fileCell + '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    renderDeliveries(report);
+    switchTab('runs');
+    openDialog('modal-history');
+  }
+
+  function renderDeliveries(report) {
+    var runs = DEMO.runs.filter(function (run) {
+      return run.reportId === report.id && run.trigger === 'SCHEDULED' && run.status === 'SUCCESS';
+    });
+    runs.sort(function (a, b) { return b.startedAt - a.startedAt; });
+
+    var body = document.getElementById('deliveriesBody');
+    var note = document.getElementById('deliveryNote');
+    var resend = document.getElementById('btnResend');
+
+    if (!runs.length) {
+      body.innerHTML = '<tr><td colspan="4" class="empty">אין הפקות שנשלחו לדוח זה.</td></tr>';
+      note.hidden = true;
+      resend.disabled = true;
+      return;
+    }
+
+    var latest = runs[0];
+    var failedCount = latest.deliveries.filter(function (d) { return d.status === 'FAILED'; }).length;
+
+    body.innerHTML = latest.deliveries.map(function (d) {
+      var recipient = null;
+      for (var i = 0; i < report.recipients.length; i++) {
+        if (report.recipients[i].id === d.recipientId) { recipient = report.recipients[i]; break; }
+      }
+      return '<tr>' +
+        '<td>' + esc(recipient ? recipient.name : '—') + '</td>' +
+        '<td><span class="pill ' + (d.status === 'SENT' ? 'ok' : 'bad') + '">' +
+          (d.status === 'SENT' ? 'נשלח' : 'נכשל') + '</span></td>' +
+        '<td>' + fmtDateTime(d.sentAt) + '</td>' +
+        '<td class="hint">' + (d.errorMessage ? esc(d.errorMessage) : '—') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    note.hidden = failedCount === 0;
+    note.textContent = failedCount
+      ? 'ההפקה האחרונה (' + fmtDateTime(latest.startedAt) + ') נשלחה בהצלחה ל-' +
+        (latest.deliveries.length - failedCount) + ' מתוך ' + latest.deliveries.length +
+        ' נמענים. אפשר לשלוח חוזר לנמענים שנכשלו בלבד.'
+      : '';
+
+    resend.disabled = failedCount === 0;
+  }
+
+  function resendFailed() {
+    var report = findReport(DEMO.openReportId);
+    if (!report) { return; }
+
+    var runs = DEMO.runs.filter(function (run) {
+      return run.reportId === report.id && run.trigger === 'SCHEDULED' && run.status === 'SUCCESS';
+    });
+    runs.sort(function (a, b) { return b.startedAt - a.startedAt; });
+    if (!runs.length) { return; }
+
+    var latest = runs[0];
+    var fixed = 0;
+
+    latest.deliveries.forEach(function (d) {
+      if (d.status === 'FAILED') {
+        d.status = 'SENT';
+        d.sentAt = new Date(NOW.getTime());
+        d.errorMessage = '';
+        fixed++;
+      }
+    });
+
+    if (!fixed) {
+      toast('אין נמענים שנכשלו בהפקה האחרונה.');
+      return;
+    }
+
+    renderDeliveries(report);
+    toast('נשלח חוזר ל-' + fixed + ' נמענים.');
+  }
+
+  function switchTab(tab) {
+    var buttons = document.querySelectorAll('.subnav button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', buttons[i].getAttribute('data-tab') === tab);
+    }
+    document.getElementById('paneRuns').hidden = tab !== 'runs';
+    document.getElementById('paneDeliveries').hidden = tab !== 'deliveries';
+  }
+
+  /* ==========================================================================
+     13. הורדה — מייצר קובץ דמו אמיתי
+     ========================================================================== */
+  function downloadRun(runId) {
+    var run = null;
+    for (var i = 0; i < DEMO.runs.length; i++) {
+      if (DEMO.runs[i].id === runId) { run = DEMO.runs[i]; break; }
+    }
+    if (!run) { return; }
+
+    var report = findReport(run.reportId);
+    if (!report) { return; }
+
+    var lines = [];
+    lines.push('שם הדוח\t' + report.name);
+    lines.push('מועד ההפקה\t' + fmtDateTime(run.startedAt));
+    lines.push('תקופת הנתונים\t' + fmtRange(run.periodFrom, run.periodTo));
+    lines.push('');
+    lines.push('שם הנתון\tמקור הנתונים\tהערך המחושב\tיעד\tמצב עדכניות');
+
+    report.metrics.forEach(function (metricId) {
+      var metric = findMetric(metricId);
+      var value = metricValue(metricId, report.id, 0);
+      var target = targetFor(metricId);
+      var stale = metricStale(metricId, report.id);
+      lines.push([
+        metric.title,
+        metric.source,
+        String(value),
+        target ? String(target.value) : '—',
+        stale ? 'לא מעודכן' : 'מעודכן'
+      ].join('\t'));
+    });
+
+    /* BOM כדי שאקסל יציג עברית נכון */
+    var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/tab-separated-values;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = 'דוח-מתוזמן-דמו.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+
+    toast('קובץ הדמו הורד. בדמו זהו קובץ טקסט ולא קובץ אקסל אמיתי.');
+  }
+
+  /* ==========================================================================
+     14. קידום זמן — מדגים את התזמון האוטומטי
+     ========================================================================== */
+  function tickTime() {
+    var advanced = 0;
+
+    for (var pass = 0; pass < 40; pass++) {
+      var due = DEMO.reports.filter(function (report) {
+        return report.status === 'ACTIVE' &&
+               report.nextRunDate &&
+               report.nextRunDate <= NOW;
+      });
+      if (!due.length) { break; }
+
+      due.forEach(function (report) {
+        runReport(report, 'SCHEDULED', null);
+        advanced++;
+      });
+    }
+
+    if (advanced) {
+      toast('קודם הזמן: הופקו ' + advanced + ' דוחות מתוזמנים אוטומטית.');
+    } else {
+      toast('אין דוח שמועדו הגיע בזמן הנוכחי.');
+    }
+
+    render();
+    if (DEMO.openReportId && !document.getElementById('modal-history').hidden) {
+      openHistory(DEMO.openReportId);
+    }
+  }
+
+  function advanceTime(hours) {
+    NOW.setTime(NOW.getTime() + hours * 3600 * 1000);
+  }
+
+  /* ==========================================================================
+     15. איפוס
+     ========================================================================== */
+  function resetDemo() {
+    DEMO.nextReportId = 7;
+    DEMO.nextRunId = 100;
+    DEMO.keyword = '';
+    DEMO.statusFilter = '';
+    DEMO.sort = { key: 'name', dir: 'asc' };
+    document.getElementById('fSearch').value = '';
+    document.getElementById('fStatus').value = '';
+    seed();
+    render();
+    toast('נתוני הדמו אופסו.');
+  }
+
+  /* ==========================================================================
+     16. חיווט המסך
+     ========================================================================== */
+  document.getElementById('btnCreate').addEventListener('click', openCreate);
+  document.getElementById('btnReset').addEventListener('click', resetDemo);
+
+  document.getElementById('roleView').addEventListener('change', function () {
+    DEMO.role = this.value;
+    render();
+    toast(DEMO.role === 'admin'
+      ? 'תצוגת מנהל מורשה.'
+      : 'תצוגת צופה בלבד — פעולות הניהול מוסתרות מהממשק.');
+  });
+
+  document.getElementById('fSearch').addEventListener('input', function () {
+    DEMO.keyword = this.value;
+    renderTable();
+  });
+
+  document.getElementById('fStatus').addEventListener('change', function () {
+    DEMO.statusFilter = this.value;
+    renderTable();
+  });
+
+  document.getElementById('btnClearFilters').addEventListener('click', function () {
+    DEMO.keyword = '';
+    DEMO.statusFilter = '';
+    document.getElementById('fSearch').value = '';
+    document.getElementById('fStatus').value = '';
+    renderTable();
+  });
+
+  document.getElementById('btnTick').addEventListener('click', function () {
+    advanceTime(24);
+    tickTime();
+  });
+
+  document.getElementById('btnConfirmDelete').addEventListener('click', function () {
+    var id = DEMO.pendingDelete;
+    if (id === null) { return; }
+    var report = findReport(id);
+    DEMO.reports = DEMO.reports.filter(function (r) { return r.id !== id; });
+    DEMO.runs = DEMO.runs.filter(function (r) { return r.reportId !== id; });
+    DEMO.pendingDelete = null;
+    closeDialog('modal-confirm');
+    render();
+    toast('הדוח "' + (report ? report.name : '') + '" נמחק.');
+  });
+
+  document.getElementById('btnResend').addEventListener('click', resendFailed);
+  document.getElementById('btnDownload').addEventListener('click', function () {
+    /* ההורדה בטופס התצוגה המקדימה שלידו — הקובץ של ההפקה האחרונה של הדוח הפתוח בלבד */
+    var report = findReport(DEMO.openReportId);
+    if (!report) { return; }
+    var runs = DEMO.runs.filter(function (run) {
+      return run.reportId === report.id && run.fileToken;
+    });
+    if (!runs.length) {
+      toast('לא קיים קובץ הפקה להורדה.', true);
+      return;
+    }
+    runs.sort(function (a, b) { return b.startedAt - a.startedAt; });
+    downloadRun(runs[0].id);
+    toast('בדמו אין קובץ הפקה אמיתי — הפעולה מדגימה את הזרימה בלבד.');
+  });
+
+  /* ---------- מיון ---------- */
+  document.querySelector('.data-table').addEventListener('click', function (event) {
+    var th = event.target.closest('th.sort');
+    if (!th) { return; }
+    var key = th.getAttribute('data-sort');
+    if (DEMO.sort.key === key) {
+      DEMO.sort.dir = DEMO.sort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      DEMO.sort = { key: key, dir: 'asc' };
+    }
+    renderTable();
+    renderSortArrows();
+  });
+
+  /* ---------- פעולות בתוך הטבלה ---------- */
+  reportsBody.addEventListener('click', function (event) {
+    var target = event.target.closest('[data-history],[data-recipients],[data-edit],[data-manual],[data-toggle],[data-delete]');
+    if (!target) { return; }
+
+    var id;
+
+    if ((id = target.getAttribute('data-history'))) {
+      openHistory(Number(id));
+      return;
+    }
+
+    if ((id = target.getAttribute('data-recipients'))) {
+      var report = findReport(Number(id));
+      if (!report) { return; }
+      document.getElementById('recTitle').textContent = 'נמעני הדוח — ' + report.name;
+      document.getElementById('recipientsBody').innerHTML = report.recipients.map(function (r) {
+        return '<tr>' +
+          '<td>' + esc(r.name) + '</td>' +
+          '<td dir="ltr" style="text-align:right">' + esc(r.email) + '</td>' +
+          '<td><span class="pill ' + (r.active ? 'green' : 'gray') + '">' +
+            (r.active ? 'פעיל' : 'לא פעיל') + '</span></td>' +
+        '</tr>';
+      }).join('');
+      openDialog('modal-recipients');
+      return;
+    }
+
+    if ((id = target.getAttribute('data-edit'))) {
+      openEdit(Number(id));
+      return;
+    }
+
+    if ((id = target.getAttribute('data-manual'))) {
+      openManual(Number(id));
+      return;
+    }
+
+    if ((id = target.getAttribute('data-toggle'))) {
+      var rep = findReport(Number(id));
+      if (!rep) { return; }
+      rep.status = rep.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+      recomputeSchedule();
+      render();
+      toast(rep.status === 'PAUSED'
+        ? 'הדוח הושהה — ההפצה האוטומטית נעצרה, וגם הפקה ידנית חסומה.'
+        : 'הדוח הופעל מחדש — מועד ההפקה הבא חושב מחדש: ' + fmtDateTime(rep.nextRunDate));
+      return;
+    }
+
+    if ((id = target.getAttribute('data-delete'))) {
+      var repDel = findReport(Number(id));
+      if (!repDel) { return; }
+      DEMO.pendingDelete = repDel.id;
+      document.getElementById('confMessage').textContent =
+        'הדוח "' + repDel.name + '" והגדרותיו יימחקו. לא ניתן לשחזר.';
+      openDialog('modal-confirm');
+    }
+  });
+
+  /* ---------- טופס ---------- */
+  document.getElementById('fFreq').addEventListener('change', syncDayFields);
+  document.getElementById('fPeriod').addEventListener('change', syncPeriodHint);
+
+  document.getElementById('btnAddMetric').addEventListener('click', function () {
+    var pick = document.getElementById('fMetricPick');
+    var id = parseInt(pick.value, 10);
+    if (!id) {
+      toast('יש לבחור נתון מהרשימה.', true);
+      return;
+    }
+    if (formState.metrics.indexOf(id) !== -1) {
+      toast('הנתון כבר כלול בדוח — אותו נתון אינו יכול להופיע פעמיים.', true);
+      return;
+    }
+    formState.metrics.push(id);
+    pick.value = '';
+    renderChips();
+  });
+
+  document.getElementById('btnAddRecipient').addEventListener('click', function () {
+    var input = document.getElementById('fEmailInput');
+    var email = input.value.trim();
+
+    if (!EMAIL_RE.test(email)) {
+      toast('כתובת המייל אינה תקינה.', true);
+      input.classList.add('invalid');
+      return;
+    }
+    input.classList.remove('invalid');
+
+    var exists = formState.recipients.some(function (r) { return r.email === email; });
+    if (exists) {
+      toast('הנמען כבר מופיע ברשימה.', true);
+      return;
+    }
+
+    formState.recipients.push({ name: 'נמען חדש', email: email });
+    input.value = '';
+    renderChips();
+  });
+
+  document.getElementById('fEmailInput').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      document.getElementById('btnAddRecipient').click();
+    }
+  });
+
+  document.getElementById('metricChips').addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-drop-metric]');
+    if (!btn) { return; }
+    var id = parseInt(btn.getAttribute('data-drop-metric'), 10);
+    formState.metrics = formState.metrics.filter(function (m) { return m !== id; });
+    renderChips();
+  });
+
+  document.getElementById('recipientChips').addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-drop-recipient]');
+    if (!btn) { return; }
+    var idx = parseInt(btn.getAttribute('data-drop-recipient'), 10);
+    formState.recipients.splice(idx, 1);
+    renderChips();
+  });
+
+  document.getElementById('reportForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    saveReport();
+  });
+
+  /* ---------- לשוניות בהיסטוריה ---------- */
+  document.querySelector('.subnav').addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-tab]');
+    if (!btn) { return; }
+    switchTab(btn.getAttribute('data-tab'));
+  });
+
+  /* ---------- הורדה מההיסטוריה ---------- */
+  document.getElementById('runsBody').addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-download]');
+    if (!btn) { return; }
+    downloadRun(parseInt(btn.getAttribute('data-download'), 10));
+  });
+
+  /* ---------- סגירת דיאלוגים ---------- */
+  document.addEventListener('click', function (event) {
+    if (event.target.closest('[data-close]')) {
+      closeTopDialog();
+      return;
+    }
+    if (event.target.classList.contains('modalback')) {
+      event.target.hidden = true;
+      openDialogs = openDialogs.filter(function (d) { return d !== event.target; });
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') { closeTopDialog(); }
+  });
+
+  /* ==========================================================================
+     17. עלייה
+     ========================================================================== */
+  fillMetricPicker();
+  seed();
+  render();
+})();
+</script>
+
+</body>
+</html>
