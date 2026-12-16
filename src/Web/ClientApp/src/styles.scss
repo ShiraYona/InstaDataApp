@@ -651,6 +651,33 @@ p-button.actionButton {
   white-space: nowrap;
 }
 
+/* שורת "מזהה נתון": המזהה בולט, השם לצידו באפור */
+.tasks-dd .p-select-option .metric-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tasks-dd .p-select-option .metric-option__id {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-dd .p-select-option .metric-option__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6b7f99;
+  font-size: 12px;
+}
+
+.tasks-dd .p-select-option.p-select-option-selected .metric-option__name {
+  color: inherit;
+}
+
 .tasks-dd .p-select-option .p-checkbox {
   order: -1;
   flex: 0 0 auto;

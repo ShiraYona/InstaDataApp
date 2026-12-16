@@ -1,5 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MessageModule } from 'primeng/message';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
@@ -19,7 +28,7 @@ import {
   TaskSourceView,
 } from '../tasks-control/task-source';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 export interface CreateTaskSource {
   origin?: TaskOrigin;
   sourceSystemCode?: string | null;
@@ -66,6 +75,11 @@ const PRIORITY_LABELS: Record<Priority, string> = {
 
 const MAX_TITLE = 150;
 const MAX_DESCRIPTION = 2000;
+
+/** נרמול טקסט להשוואה בסינון: בלי רווחים בקצוות, באותיות קטנות */
+function normalizeText(value: string): string {
+  return value.trim().toLowerCase();
+}
 function today(): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jerusalem',
@@ -139,15 +153,99 @@ export class CreateTaskComponent implements OnInit {
     label: PRIORITY_LABELS[k],
   }));
   private readonly metricsSignal = signal<MetricLookupItemDto[]>([]);
+  /** הטקסט שהוקלד בשדה "מזהה נתון" ומסנן את הרשימה בזמן הקלדה */
+  private readonly metricQuery = signal('');
 
-  /** אפשרויות "מזהה נתון" — כל השורות מטבלת המדדים, עם אפשרות ריקה ליציאה מהשיוך */
-  readonly metricOptions = computed(() => [
-    { value: '', label: '— ללא נתון —' },
-    ...this.metricsSignal().map((m) => ({
-      value: String(m.metricID),
-      label: m.metricName,
-    })),
-  ]);
+  /**
+   * אפשרויות "מזהה נתון" — כל השורות מטבלת המדדים, מסוננות בזמן אמת לפי הטקסט
+   * שהוקלד: כל שורה שאינה מכילה את הטקסט (במזהה או בשם) יורדת מהרשימה,
+   * ומחיקת תו מחזירה אותה.
+   * השוואה במזהה לפי תחילת הערך (startsWith) — כדי שהקלדת "12" תביא 12 ו-120,
+   * ולא מזהה שבאמצעו מופיע "12". בשם ההשוואה "מכיל" (אות בכל מקום בשם).
+   * בחירה מתוך הרשימה בלבד: ערך שאינו בקטלוג נדחה בשרת (TasksController.Create).
+   */
+  readonly metricIDOptions = computed(() => {
+    const term = normalizeText(this.metricQuery());
+    return this.metricsSignal()
+      .filter(
+        (m) =>
+          !term ||
+          String(m.metricID).startsWith(term) ||
+          normalizeText(m.metricName).includes(term),
+      )
+      .map((m) => ({
+        value: String(m.metricID),
+        label: `${m.metricID} · ${m.metricName}`,
+        /** השם מוצג בעמודה נפרדת בתבנית השורה (#item), לצד המזהה */
+        metricName: m.metricName,
+      }));
+  });
+
+  /** האם הרשימה של "מזהה נתון" פתוחה כרגע (לפי onShow/onHide של ה-p-select) */
+  private overlayOpen = false;
+
+  /** הפניה ל-p-select של "מזהה נתון" — כדי לפתוח את הרשימה מחדש בזמן הקלדה */
+  private readonly metricSelectRef = viewChild<Select>('metricSelect');
+
+  private metricSelect(): Select | undefined {
+    return this.metricSelectRef();
+  }
+
+  /** שורת ההקלדה של ה-p-select — להחזרת הטקסט לערך הבחירה לאחר הקלדה שלא נבחרה */
+  private metricInput(): HTMLInputElement | null {
+    const host = this.metricSelectRef()?.el.nativeElement as HTMLElement | undefined;
+    return host?.querySelector('input.p-inputtext') ?? null;
+  }
+
+  /**
+   * כל הקלדה בשדה מגיעה לכאן (p-select עם editable מדווח את הטקסט שהוקלד).
+   * הטקסט משמש כמסנן חי של הרשימה (metricIDOptions), ונשמר גם כשהשדה מאבד פוקוס.
+   * כשמתחילים להקליד כשהרשימה סגורה — פותחים אותה מחדש.
+   * רק שורה מלאה מהקטלוג (בחירה מהרשימה, או הקלדה מדויקת של המזהה/השורה
+   * המלאה) מתקבלת כבחירה; טקסט חלקי משמש לסינון בלבד והבחירה הקודמת נשמרת.
+   */
+  onMetricValueChange(value: string | null): void {
+    const query = value ?? '';
+    this.metricQuery.set(query);
+
+    if (!this.overlayOpen && query.trim() !== '') {
+      this.overlayOpen = true;
+      this.metricSelect()?.show();
+    }
+
+    if (query === '') {
+      this.markTouched('metricID');
+      this.updateForm('metricID', '');
+      return;
+    }
+
+    const option = this.metricIDOptions().find((o) => o.label === query);
+    if (option) {
+      this.markTouched('metricID');
+      this.updateForm('metricID', option.value);
+    }
+  }
+
+  onMetricOverlayShow(): void {
+    this.overlayOpen = true;
+    this.onSelectOpen('metricID');
+  }
+
+  onMetricOverlayHide(): void {
+    this.overlayOpen = false;
+    this.onSelectClosed('metricID');
+    // הוקלד טקסט שאינו שורה מלאה — השדה חוזר להצגת הבחירה התקינה (או ריק)
+    this.refreshMetricInputText();
+  }
+
+  /** מציג בשדה את הערך שנבחר באמת — במקום טקסט הקלדה שלא נבחר */
+  private refreshMetricInputText(): void {
+    const input = this.metricInput();
+    if (!input) return;
+    const selected = this.form()?.metricID ?? '';
+    const option = this.metricIDOptions().find((o) => o.value === selected);
+    input.value = option?.label ?? selected;
+  }
 
   get teams(): Team[] {
     return this.teamsSignal();

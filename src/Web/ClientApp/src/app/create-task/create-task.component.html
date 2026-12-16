@@ -130,18 +130,33 @@
           </div>
           <div class="field">
             <label class="field__label" for="ctMetric">מזהה נתון</label>
-            <select inputId="ctMetric"
+            <!-- שדה הקלדה במקום הרשימה: ההקלדה מסננת את הרשימה שנפתחת, והבחירה היא מהרשימה בלבד -->
+            <p-select #metricSelect inputId="ctMetric"
                       [class.invalid]="formErrors().metricID"
                       [class.filled]="isFilled('metricID')"
                       [attr.aria-invalid]="formErrors().metricID ? 'true' : null"
+                      editable
+                      [options]="metricIDOptions()"
+                      optionValue="value"
+                      optionLabel="label"
+                      [showClear]="true"
+                      [scrollHeight]="'240px'"
                       [ngModel]="f.metricID"
-                      (ngModelChange)="onSelectChange('metricID', $event)"
-                      (onShow)="onSelectOpen('metricID')"
-                      (onHide)="onSelectClosed('metricID')"
+                      (ngModelChange)="onMetricValueChange($event)"
+                      (onShow)="onMetricOverlayShow()"
+                      (onHide)="onMetricOverlayHide()"
                       panelStyleClass="tasks-dd"
                       overlayStyleClass="tasks-dd-overlay"
                       placeholder="— ללא נתון —"
-                      ></select>
+                      emptyFilterMessage="לא נמצא נתון תואם"
+                      >
+              <ng-template #item let-option>
+                <span class="metric-option">
+                  <span class="metric-option__id">{{ option.value }}</span>
+                  <span class="metric-option__name">{{ option.metricName }}</span>
+                </span>
+              </ng-template>
+            </p-select>
             @if (formErrors().metricID) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().metricID" />
             }
