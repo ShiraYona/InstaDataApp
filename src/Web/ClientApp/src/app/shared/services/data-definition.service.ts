@@ -25,6 +25,7 @@ export class DataDefinitionService {
   private readonly lookupFactories = {
     sources$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/sources`),
     calculationPeriods$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-periods`),
+    dateRangeTypes$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/date-range-types`),
     cardIconList$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/card-icons`),
     calculationTypeList$: () => this.http.get<LookupOption[]>(`${this.baseUrl}/calculation-types`),
     filterOperatorList$: () => this.http.get<FilterOperator[]>(`${this.baseUrl}/filter-operators`)
@@ -32,6 +33,7 @@ export class DataDefinitionService {
 
   private sources$ = this.shareOnce(this.lookupFactories['sources$']);
   private calculationPeriods$ = this.shareOnce(this.lookupFactories['calculationPeriods$']);
+  private dateRangeTypes$ = this.shareOnce(this.lookupFactories['dateRangeTypes$']);
   private cardIconList$ = this.shareOnce(this.lookupFactories['cardIconList$']);
   private calculationTypeList$ = this.shareOnce(this.lookupFactories['calculationTypeList$']);
   private filterOperatorList$ = this.shareOnce(this.lookupFactories['filterOperatorList$']);
@@ -48,11 +50,23 @@ export class DataDefinitionService {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
   }
 
+  /** תקופות החישוב לטופס הנתון — כולל "טווח תאריכים" */
   getCalculationPeriods(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
       this.calculationPeriods$ = this.shareOnce(this.lookupFactories['calculationPeriods$']);
     }
     return this.calculationPeriods$;
+  }
+
+  /**
+   * "תקופת נתונים" של לוח הבקרה — ישירות מטבלת תקופות החישוב, מסודר לפי מספר הימים.
+   * אין "טווח תאריכים": הוא אינו תקופה ואין לו משמעות בסינון לוח הבקרה.
+   */
+  getDateRangeTypes(forceReload = false): Observable<LookupOption[]> {
+    if (forceReload) {
+      this.dateRangeTypes$ = this.shareOnce(this.lookupFactories['dateRangeTypes$']);
+    }
+    return this.dateRangeTypes$;
   }
 
   getCardIcons(forceReload = false): Observable<LookupOption[]> {
