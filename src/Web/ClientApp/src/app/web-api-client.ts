@@ -1849,6 +1849,61 @@ export class TasksClient {
         return _observableOf(null as any);
     }
 
+    getMetricLookups(): Observable<MetricLookupDto[]> {
+        let url_ = this.baseUrl + "/api/Tasks/lookups/metrics";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetMetricLookups(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetMetricLookups(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<MetricLookupDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<MetricLookupDto[]>;
+        }));
+    }
+
+    protected processGetMetricLookups(response: HttpResponseBase): Observable<MetricLookupDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(MetricLookupDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getComments(id: number): Observable<CommentDto[]> {
         let url_ = this.baseUrl + "/api/Tasks/{id}/comments";
         if (id === undefined || id === null)
@@ -4228,6 +4283,46 @@ export interface ILookupItemDto {
     value?: string;
     label?: string;
     teamID?: number | undefined;
+}
+
+export class MetricLookupDto implements IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
+
+    constructor(data?: IMetricLookupDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.metricID = _data["metricID"];
+            this.metricName = _data["metricName"];
+        }
+    }
+
+    static fromJS(data: any): MetricLookupDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new MetricLookupDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["metricID"] = this.metricID;
+        data["metricName"] = this.metricName;
+        return data;
+    }
+}
+
+export interface IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
 }
 
 export class CommentDto implements ICommentDto {

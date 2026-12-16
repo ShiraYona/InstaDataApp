@@ -480,6 +480,13 @@ p-button.actionButton {
   font-family: 'Heebo', Arial, sans-serif;
   overflow: hidden;
 }
+.p-dialog-mask {
+  z-index: 5000 !important;
+}
+
+.p-dialog.p-confirmdialog {
+  z-index: 5001 !important;
+}
 
 .dm-confirm-dialog .p-dialog-header {
   padding: 1.15rem 1.4rem 0.6rem;
@@ -609,10 +616,10 @@ p-button.actionButton {
   font-weight: 700;
 }
 
-.demo-select-panel.p-datepicker-panel .p-datepicker-title button,
-.demo-select-panel.p-datepicker-panel .p-datepicker-prev,
-.demo-select-panel.p-datepicker-panel .p-datepicker-next {
-  color: #48617f;
+.tasks-dd-overlay {
+  margin-top: 4px;
+  /* הרשימה מוצגת ב-body מעל חלון "משימה חדשה" (z-index 2000) */
+  z-index: 5000 !important;
 }
 
 .demo-select-panel.p-datepicker-panel table {
@@ -635,9 +642,47 @@ p-button.actionButton {
   font-weight: 700;
 }
 
-.demo-select-panel.p-datepicker-panel td > span.p-highlight {
-  background: #1765ce;
-  color: #fff;
+.tasks-dd .p-select-option .p-select-option-label,
+.tasks-dd .p-select-option .dd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* שורת "מזהה נתון": המזהה בולט, השם לצידו באפור */
+.tasks-dd .p-select-option .metric-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tasks-dd .p-select-option .metric-option__id {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-dd .p-select-option .metric-option__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6b7f99;
+  font-size: 12px;
+}
+
+.tasks-dd .p-select-option.p-select-option-selected .metric-option__name {
+  color: inherit;
+}
+
+.tasks-dd .p-select-option .p-checkbox {
+  order: -1;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
 }
 
 /* תאריכים חסומים (maxDate / minDate) */

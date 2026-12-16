@@ -98,6 +98,12 @@ export interface TaskPositionDto {
   position: number | null;
 }
 
+/** פריט בקטלוג המדדים — לבחירת "מזהה נתון" בטופס המשימה */
+export interface MetricLookupItemDto {
+  metricID: number;
+  metricName: string;
+}
+
 export interface UpdateTaskRequest {
   taskTitle: string;
   taskDescription: string;
@@ -160,6 +166,14 @@ export class TaskApiService {
 
   getLookups(): Observable<TaskLookupsDto> {
     return this.http.get<TaskLookupsDto>('/api/Tasks/lookups');
+  }
+
+  /**
+   * כל מזהה הנתונים מטבלת CTRL_Metrics — לבחירת "מזהה נתון" בטופס המשימה.
+   * שליפה ישירה מהטבלה, ללא חישוב מדד וללא סינון לפי הרשאות תצוגה.
+   */
+  getMetricCatalog(): Observable<MetricLookupItemDto[]> {
+    return this.http.get<MetricLookupItemDto[]>('/api/Tasks/lookups/metrics');
   }
 
   update(taskId: number, body: UpdateTaskRequest): Observable<TaskDto> {

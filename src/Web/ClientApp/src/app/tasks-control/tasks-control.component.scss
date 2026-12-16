@@ -75,6 +75,64 @@ p {
   flex: 0 0 auto;
 }
 
+/* ---------- פריסת תיבת הבחירה במסך בקרה ----------
+   הפריסה כאן מוצהרת במלואה ואינה נסמכת על ברירת המחדל של PrimeNG:
+   [label] מתרחב ומייצר ellipsis, [dropdown] ברוחב קבוע — בשורה אחת,
+   כשב-RTL הטקסט יושב מימין והחץ משמאל.
+   שימו לב: הרינדור הפנימי של p-select שייך ל-Select של PrimeNG ולכן
+   כללים עליו חייבים ::ng-deep (אחרת הם פשוט לא מוחלים). */
+::ng-deep .headline p-select.role .p-select,
+::ng-deep .periodline p-select.period .p-select {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 40px;
+  direction: rtl;
+  text-align: right;
+}
+
+::ng-deep .headline p-select.role .p-select-label,
+::ng-deep .periodline p-select.period .p-select-label {
+  display: block;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ה-chevron ברינדור של PrimeNG 18 הוא svg עם [class]="getClassNames()"
+   (p-icon p-select-dropdown-icon), ולכן הבורריה על svg/p-icon. */
+::ng-deep .headline p-select.role .p-select-dropdown,
+::ng-deep .periodline p-select.period .p-select-dropdown {
+  flex: 0 0 auto;
+  width: 1.6rem;
+  min-width: 1.6rem;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #7c91ab;
+}
+
+::ng-deep .headline p-select.role .p-select-dropdown svg,
+::ng-deep .headline p-select.role .p-select-dropdown .p-icon,
+::ng-deep .periodline p-select.period .p-select-dropdown svg,
+::ng-deep .periodline p-select.period .p-select-dropdown .p-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+}
+
 .btn {
   background: #1765cb;
   border: 1px solid #1765cb;
@@ -505,18 +563,25 @@ p {
   padding: 0;
   font-size: 14px;
   color: #243b58;
-}
-::ng-deep .headline p-select.role .p-select-label,
-::ng-deep .periodline p-select .p-select-label,
-::ng-deep .field p-select .p-select-label {
-  padding: 0;
-  font-size: 14px;
-  color: #243b58;
+  /* ה-label הוא flex-row (כדי ליישר את הטקסט לגובה הקו), ולכן התוכן
+     (הטקסט או ה-template) מקבל min-width:0 וכיווץ — אחרת הוא דוחף
+     את כפתור החץ ו"זורק" אותו מחוץ לתיבה. */
   display: flex;
   align-items: center;
-  overflow: visible;
+  justify-content: flex-start;
   min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+::ng-deep .field p-select .p-select-label > *,
+::ng-deep .periodline p-select .p-select-label > *,
+::ng-deep .headline p-select.role .p-select-label > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 
@@ -958,6 +1023,18 @@ th.sort:hover {
 
 .detailbox strong {
   word-break: break-word;
+}
+
+/* קישור ישיר בשדות פרטי המשימה */
+.detailbox .detail-link {
+  color: #1765cb;
+  font-weight: 700;
+  text-decoration: none;
+  word-break: break-word;
+}
+
+.detailbox .detail-link:hover {
+  text-decoration: underline;
 }
 
 .subnav {
