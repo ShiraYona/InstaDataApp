@@ -11,6 +11,8 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 
 public record GetMetricPreviewQuery(MetricDraftDto Draft) : IRequest<PreviewResultDto>;
 
+public sealed record PreviewOperator(string Code, bool NeedsValue, bool IsMultiValue);
+
 public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuery, PreviewResultDto>
 {
     private static readonly Regex Safe = new("^[A-Za-z_][A-Za-z0-9_$#]*$", RegexOptions.Compiled);
@@ -79,8 +81,13 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
 
-        var (where, parameters) = await PeriodWhereAsync(
+        var (dateWhere, dateParams) = await PeriodWhereAsync(
             source, periodDays, canonical.DateFieldId, draft.DateFromValue, draft.DateToValue, cancellationToken);
+
+        var (filterWhere, filterParams) = await FilterWhereAsync(source, draft.Filters, cancellationToken);
+
+        var where = CombineWheres(dateWhere, filterWhere);
+        var parameters = CombineParams(dateParams, filterParams);
 
         var connection = _context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open)
@@ -89,7 +96,7 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         }
 
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {aggregate} FROM [{source.ObjectName}]{where}";
+        command.CommandText = BuildSelect(source, aggregate, where);
         foreach (var (name, value) in parameters)
         {
             var parameter = command.CreateParameter();
@@ -231,6 +238,228 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
 
         return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
     }
+
+    private async Task<(string Where, Dictionary<string, object?> Params)> FilterWhereAsync(
+        CtrlDataSource source,
+        MetricFilterNodeDto? root,
+        CancellationToken cancellationToken)
+    {
+        var parameters = new Dictionary<string, object?>();
+
+        if (root is null || !IsGroup(root))
+        {
+            return ("", parameters);
+        }
+
+        if (!await MetricCatalogCheck.AreFieldsOfSourceAsync(
+                _context, source.SourceID, MetricFilterTree.CollectFieldIds(root), cancellationToken))
+        {
+            return ("", parameters);
+        }
+
+        var fields = await _context.CtrlDataSourceFields.AsNoTracking()
+            .Where(f => f.SourceID == source.SourceID && f.IsActive)
+            .ToDictionaryAsync(f => f.FieldID, f => f.FieldName, cancellationToken);
+
+        var operators = await _context.FilterOperators.AsNoTracking()
+            .Where(op => op.IsActive)
+            .Select(op => new PreviewOperator(op.Nome, op.NeedsValue, op.IsMultiValue))
+            .ToListAsync(cancellationToken);
+
+        var parameterCounter = 0;
+        var sql = BuildFilterWhere(root, fields, operators, parameters, ref parameterCounter, depth: 1);
+
+        return sql.Length == 0 ? ("", parameters) : ($" WHERE ({sql})", parameters);
+    }
+
+    private static string BuildFilterWhere(
+        MetricFilterNodeDto group,
+        Dictionary<int, string> fields,
+        List<PreviewOperator> operators,
+        Dictionary<string, object?> parameters,
+        ref int parameterCounter,
+        int depth)
+    {
+        if (depth > MetricFilterTree.MaxDepth)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+
+        foreach (var child in group.Children.Where(child => child is not null))
+        {
+            var part = IsGroup(child)
+                ? BuildNestedGroup(child, fields, operators, parameters, ref parameterCounter, depth + 1)
+                : BuildCondition(child, fields, operators, parameters, ref parameterCounter);
+
+            if (part.Length > 0)
+            {
+                parts.Add(part);
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        if (parts.Count == 1)
+        {
+            return parts[0];
+        }
+
+        var logic = string.Equals(group.Logic, "OR", StringComparison.OrdinalIgnoreCase) ? " OR " : " AND ";
+        return $"({string.Join(logic, parts)})";
+    }
+
+    private static string BuildNestedGroup(
+        MetricFilterNodeDto group,
+        Dictionary<int, string> fields,
+        List<PreviewOperator> operators,
+        Dictionary<string, object?> parameters,
+        ref int parameterCounter,
+        int depth)
+    {
+        var inner = BuildFilterWhere(group, fields, operators, parameters, ref parameterCounter, depth);
+        return inner.Length == 0 ? string.Empty : $"({inner})";
+    }
+
+    private static string BuildCondition(
+        MetricFilterNodeDto condition,
+        Dictionary<int, string> fields,
+        List<PreviewOperator> operators,
+        Dictionary<string, object?> parameters,
+        ref int parameterCounter)
+    {
+        var fieldId = condition.FieldId ?? 0;
+        var code = (condition.OperatorCode ?? string.Empty).Trim();
+
+        if (fieldId <= 0 || code.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (!fields.TryGetValue(fieldId, out var fieldName) || !Safe.IsMatch(fieldName))
+        {
+            return string.Empty;
+        }
+
+        var op = operators.FirstOrDefault(item =>
+            string.Equals(item.Code, code, StringComparison.OrdinalIgnoreCase));
+
+        if (op is null)
+        {
+            return string.Empty;
+        }
+
+        var column = $"[{fieldName}]";
+
+        if (!op.NeedsValue)
+        {
+            return code.ToUpperInvariant() switch
+            {
+                "IS_NOT_NULL" => $"{column} IS NOT NULL",
+                _ => $"{column} IS NULL"
+            };
+        }
+
+        if (op.IsMultiValue)
+        {
+            var values = (condition.Values ?? [])
+                .Select(value => (value ?? string.Empty).Trim())
+                .Where(value => value.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (values.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var names = new List<string>(values.Count);
+            foreach (var value in values)
+            {
+                var name = $"@f{++parameterCounter}";
+                parameters[name] = value;
+                names.Add(name);
+            }
+
+            var keyword = code.ToUpperInvariant() == "NOT_IN" ? "NOT IN" : "IN";
+            return $"{column} {keyword} ({string.Join(", ", names)})";
+        }
+
+        var single = (condition.Value ?? string.Empty).Trim();
+        if (single.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var singleName = $"@f{++parameterCounter}";
+        parameters[singleName] = single;
+
+        return code.ToUpperInvariant() switch
+        {
+            "EQ" => $"{column} = {singleName}",
+            "NE" => $"{column} <> {singleName}",
+            "GT" => $"{column} > {singleName}",
+            "GTE" => $"{column} >= {singleName}",
+            "LT" => $"{column} < {singleName}",
+            "LTE" => $"{column} <= {singleName}",
+            "CONTAINS" => $"{column} LIKE '%' + {singleName} + '%'",
+            _ => string.Empty
+        };
+    }
+
+    private static string BuildSelect(CtrlDataSource source, string aggregate, string where)
+    {
+        var schema = string.IsNullOrWhiteSpace(source.SchemaName) ? "dbo" : source.SchemaName;
+        var target = Safe.IsMatch(schema)
+            ? $"[{schema}].[{source.ObjectName}]"
+            : $"[{source.ObjectName}]";
+
+        return $"SELECT {aggregate} FROM {target}{where}";
+    }
+
+    private static string CombineWheres(string dateWhere, string filterWhere)
+    {
+        if (dateWhere.Length == 0)
+        {
+            return filterWhere;
+        }
+
+        if (filterWhere.Length == 0)
+        {
+            return dateWhere;
+        }
+
+        return $"{dateWhere} AND{filterWhere.Substring(" WHERE ".Length)}";
+    }
+
+    private static Dictionary<string, object?> CombineParams(
+        Dictionary<string, object?> first,
+        Dictionary<string, object?> second)
+    {
+        if (second.Count == 0)
+        {
+            return first;
+        }
+
+        if (first.Count == 0)
+        {
+            return second;
+        }
+
+        var merged = new Dictionary<string, object?>(first, StringComparer.Ordinal);
+        foreach (var (name, value) in second)
+        {
+            merged[name] = value;
+        }
+        return merged;
+    }
+
+    private static bool IsGroup(MetricFilterNodeDto node) =>
+        string.Equals(node.Kind, MetricFilterNodeDto.KindGroup, StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseDate(string? value, out DateTime result)
     {
