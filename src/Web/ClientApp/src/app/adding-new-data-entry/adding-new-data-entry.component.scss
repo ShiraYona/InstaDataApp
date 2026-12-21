@@ -458,9 +458,8 @@
 .modal-body .toggle {
   display: flex;
   align-items: center;
-  flex-direction: row-reverse;
   direction: rtl;
-  justify-content: flex-end;
+  justify-content: flex-start;
   text-align: right;
   gap: 10px;
   cursor: pointer;

@@ -429,7 +429,10 @@
                                             appendTo="body"
                                             panelStyleClass="demo-select-panel"
                                             [showIcon]="true"
-                                            [ngModel]="filterDateValue(node.value)"
+                                            [minDate]="filterDateMin(node)"
+                                            [maxDate]="filterDateMax(node)"
+                                            [defaultDate]="filterDateDefault(node)"
+                                            [ngModel]="filterDateValue(node)"
                                             (ngModelChange)="setFilterValue(group, node, $event)"
                                             [ngModelOptions]="{ standalone: true }" />
                                     } @else {

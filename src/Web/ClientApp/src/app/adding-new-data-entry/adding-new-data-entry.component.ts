@@ -193,18 +193,18 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   private readonly filterValueErrors = new Set<number>();
 
- 
+  private readonly filterDateBounds = new Map<string, { min: Date | null; max: Date | null }>();
+
+  private readonly filterDateBoundsLoads = new Map<string, Subscription>();
+
+  private readonly filterDateCache = new Map<number, { iso: string; date: Date }>();
+
   private pendingEditMetric: MetricListItemDto | null = null;
 
-  /** המקור שהבקשה הנוכחית (sourceRequest) מבקשת לטעון. */
   private requestedSourceId: number | null = null;
 
-  /**
-   * הטופס מורכב מחדש בכל פתיחה של הדיאלוג (ראו ngOnChanges).
-   */
   private readonly cdr = inject(ChangeDetectorRef);
 
-  /** מופעל כשמילוי כרטיס העריכה הסתיים (המקור, התקופות וסוגי החישוב נטענו). */
   private editFillVersion = 0;
 
   readonly form = this.fb.group({
@@ -292,10 +292,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   ngAfterViewChecked(): void {
-    // שומר: ה-<p-select> של תקופת החישוב עלול לכתוב null לטופס כשהוא נולד/מתרענן
-    // לפני שהערך שהוצב בו הופך לזמין. אחרי כל סבב CD — אם המילוי הסתיים והתקופה
-    // השמורה אמורה להיות בטופס והערך אבד, מחזירים אותו (ללא emitEvent) ומסנכרנים
-    // את הרכיב. אין כאן לולאה: הפעם הבאה הערך כבר תקין ולכן אין כתיבה.
     this.enforceStoredPeriod();
 
     if (!this.shouldScrollToPreview || !this.previewSection) {
@@ -305,10 +301,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.previewSection.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  /**
-   * מחזיר את התקופה השמורה לטופס אם היא נדרסה ע"י ה-<p-select>.
-   * פועל רק בכרטיס עריכה, רק אחרי שהמילוי הושלם, ורק כשהשדה אמור להיות מוצג.
-   */
   private enforceStoredPeriod(): void {
     if (this.editFillVersion === 0 || this.dateRangeMode === 'range' || !this.showPeriodField) {
       return;
@@ -698,7 +690,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return current === null || current === '' ? null : current;
   }
 
-  // אפשרויות התקופה = שורות CTRL_CalculationDays; הערך שנשלח הוא המזהה int
   get periodOptions(): LookupOption[] {
     const options = this.rangeOptions.filter(option => option.value !== DATE_RANGE_IDENTIFIER);
     const current = this.calculationDayIdValue;
@@ -807,13 +798,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return this.isDateSource;
   }
 
-  /**
-   * האם שלד הטופס (כולל שדה "תקופת חישוב") כבר רשאי להיות מרונדר.
-   *
-   * בכרטיס עריכה מחכים לסיום המילוי: אם ה-<p-select> נולד כשה-FormControl ריק,
-   * הוא מבצע registerOnChange ו-writeValue(null) על הערך שהיה כברירת מחדל,
-   * והערך מוחזר ל-null בכל סבב change detection. המתנה למילוי מונעת את הדריסה.
-   */
   get isFormReadyForRender(): boolean {
     return !this.isEditing || this.editFillVersion > 0;
   }
@@ -1090,12 +1074,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private ensureSourceLoaded(sourceId: number): void {
-    // אם כבר נטען בדיוק המקור המבוקש — אין צורך בבקשה חוזרת.
     if (this.selectedSource?.sourceId === sourceId) {
       return;
     }
 
-    // בקשה פתוחה: אם היא עבור אותו מקור, להמתין לה; אחרת לבטל ולטעון את הנכון.
     if (this.sourceRequest && !this.sourceRequest.closed) {
       if (this.requestedSourceId === sourceId) {
         return;
@@ -1191,13 +1173,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     );
   }
 
-  /**
-   * מחזיר את מזהה התקופה השמור, או null כשאין תקופה אמיתית.
-   * תומך בשני פורמטים היסטוריים של CTRL_Metrics.DataRangingType:
-   *  - Id של CTRL_CalculationDays — הפורמט הנוכחי (למשל 1 עבור "7 ימים").
-   *  - מספר הימים — פורמט ישן (למשל 7 עבור "7 ימים").
-   * חשוב: אין לנפול ל-dateFieldId — זהו מזהה שדה תאריך, לא מזהה תקופה.
-   */
   private storedCalculationDayId(edit: MetricListItemDto | null): string | null {
     if (!edit) {
       return null;
@@ -1205,22 +1180,17 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
     if (edit.dataRangingType != null) {
       const raw = String(edit.dataRangingType);
-      // 1) מזהה תקופה תקני — ההשוואה שהטופס ו-<p-select> מבצעים.
       const byValue = this.rangeOptions.find(option => option.value === raw);
       if (byValue) {
         return byValue.value;
       }
-      // 2) פורמט ישן: נשמר מספר הימים (code) במקום ה-Id.
       const byCode = this.rangeOptions.find(option => option.code === raw);
       if (byCode) {
         return byCode.value;
       }
-      // 3) ערך שאינו מוכר — מוחזר כמו שהוא, כדי שתקופה חיה לא תוסתר בשקט
-      //    ותוצג כאפשרות עם שם השרת (applyStoredPeriodOption).
       return raw;
     }
 
-    // גיבוי היסטורי: רק אם השם מתאים לתקופה קיימת בטבלת התקופות.
     const fromName = this.periodIdFromName(edit.calculationPeriodName);
     return fromName === null ? null : String(fromName);
   }
@@ -1246,7 +1216,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private restoreStoredCalculationDay(edit: MetricListItemDto | null): void {
-    // רשומה שמורה כטווח תאריכים — אין לתקופה מה לדרוס; restoreStoredRangeFields מטפל בה.
     if (this.dateRangeMode === 'range') {
       return;
     }
@@ -1275,11 +1244,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     ];
   }
 
-  /**
-   * נקרא ע"י (ngModelChange) של <p-select> תקופת החישוב.
-   * ה-<p-select> משמש כ-control עצמאי (standalone) והערך מוזרם אליו דרך [ngModel]
-   * מתוך ה-FormControl. הערך שמגיע מהרכיב מנורמל למזהה התקופה (string) לפני העדכון בטופס.
-   */
   onCalculationDayChange(value: unknown): void {
     const normalized = this.normalizePeriodValue(value);
     const control = this.form.controls.calculationDayId;
@@ -1534,6 +1498,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.filterValueOptions.clear();
     this.filterValueLoads.clear();
     this.filterValueErrors.clear();
+    this.filterDateBoundsLoads.forEach(sub => sub.unsubscribe());
+    this.filterDateBoundsLoads.clear();
+    this.filterDateCache.clear();
     this.form.reset({
       name: '',
       sourceId: null,
@@ -1616,8 +1583,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.restoreStoredPeriod(edit);
     this.applyPeriodRequirement();
 
-    // איפוס pendingEditMetric רק לאחר מילוי מלא — אחרת נאבד את ה-edit
-    // לפני שכל ה-lookups הגיעו.
+
     if (this.selectedSource && this.selectedSource.sourceId === Number(sourceId)) {
       this.pendingEditMetric = this.isEditing ? null : this.pendingEditMetric;
     }
@@ -1625,15 +1591,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.finalizeEditFill();
   }
 
-  /**
-   * מחזיר את התקופה השמורה ל-FormControl.
-   *
-   * חשוב לסדר הפעולות: ה-<p-select> מחובר ב-[ngModel] ל-form.controls.calculationDayId.value,
-   * ובכל סבב change detection הוא מבצע writeValue. לכן הערך חייב להיות בטופס לפני
-   * סבב ה-CD הבא, אחרת ה-Select ידרוס אותו ב-null.
-   */
   private restoreStoredPeriod(edit: MetricListItemDto): void {
-    // רשומת טווח תאריכים — אין להציב תקופה, אחרת המצב "טווח" נדרס.
     if (this.dateRangeMode === 'range') {
       return;
     }
@@ -1648,11 +1606,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
   }
 
-  /**
-   * נקרא בסוף `tryApplyEditValues`, לאחר שכל השדות הוצבו.
-   * מסמן שהמילוי הושלם (ומאפשר לרנדר את שלד הטופס), ומסנכרן את ה-<p-select>
-   * של תקופת החישוב — אך ורק אם הוא עדיין לא מתואם עם הערך בטופס.
-   */
   private finalizeEditFill(): void {
     if (!this.selectedSource || this.selectedSource.sourceId !== Number(this.form.controls.sourceId.value)) {
       return;
@@ -1661,9 +1614,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     const control = this.form.controls.calculationDayId;
     const expected = control.value;
 
-    // הרכיב קיים בדום: מוודאים שהוא מציג את אותו ערך, ואם לא — דוחפים לו את הערך שוב.
     this.syncPeriodSelectControl(expected);
-
     this.editFillVersion += 1;
     this.cdr.markForCheck();
   }
@@ -1676,7 +1627,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
 
-    // ה-ViewChild/label של הרכיב הפנימי; משתמשים ב-writeValue הרשמי של PrimeNG.
     const instance = (window as unknown as { ng?: { getComponent?: (el: Element) => unknown } })
       .ng?.getComponent?.(host) as { writeValue?: (value: unknown) => void } | undefined;
     if (!instance || typeof instance.writeValue !== 'function') {
@@ -1684,7 +1634,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     }
     instance.writeValue(expected);
 
-    // הטופס הוא מקור האמת: ה-Select קיבל זה עתה ערך, ולא נכון שהוא ייזום שינוי.
     const control = this.form.controls.calculationDayId;
     if (control.value !== expected) {
       control.setValue(expected, { emitEvent: false });
@@ -1854,6 +1803,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return allowed;
     }
 
+    if (allowed.some(operator =>
+      (operator.code ?? '').toUpperCase() === current.code.toUpperCase())) {
+      return allowed;
+    }
+
     return [...allowed, current];
   }
 
@@ -1962,12 +1916,75 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     return fields.find(field => field.fieldId === fieldId) ?? null;
   }
 
-  filterDateValue(value: string | null): Date | null {
-    if (!value) {
+  filterDateValue(condition: FilterCondition): Date | null {
+    const iso = condition.value;
+    if (!iso) {
+      this.filterDateCache.delete(condition.id);
       return null;
     }
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+    const cached = this.filterDateCache.get(condition.id);
+    if (cached !== undefined && cached.iso === iso) {
+      return cached.date;
+    }
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    if (!match) {
+      this.filterDateCache.delete(condition.id);
+      return null;
+    }
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    this.filterDateCache.set(condition.id, { iso, date });
+    return date;
+  }
+
+  filterDateMin(condition: FilterCondition): Date | null {
+    return this.filterDateBoundsFor(condition.fieldId).min;
+  }
+
+  filterDateMax(condition: FilterCondition): Date | null {
+    return this.filterDateBoundsFor(condition.fieldId).max;
+  }
+
+  filterDateDefault(condition: FilterCondition): Date {
+    const current = this.filterDateValue(condition);
+    if (current !== null) {
+      return current;
+    }
+    const bounds = this.filterDateBoundsFor(condition.fieldId);
+    return bounds.min ?? bounds.max ?? new Date();
+  }
+
+  private filterDateBoundsFor(fieldId: number | null): { min: Date | null; max: Date | null } {
+    if (fieldId === null || this.filterFieldOf(fieldId) === null) {
+      return { min: null, max: null };
+    }
+    const sourceId = this.selectedSource?.sourceId;
+    if (sourceId === undefined || sourceId === null) {
+      return { min: null, max: null };
+    }
+    const key = `${sourceId}:${fieldId}`;
+    const cached = this.filterDateBounds.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (!this.filterDateBoundsLoads.has(key)) {
+      const sub = this.service.getSourceDateBounds(sourceId, fieldId).subscribe({
+        next: bounds => {
+          const min = parseIsoDate(bounds.minDate);
+          const max = parseIsoDate(bounds.maxDate);
+          if (min !== null || max !== null) {
+            this.filterDateBounds.set(key, { min, max });
+          }
+          this.filterDateBoundsLoads.delete(key);
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.filterDateBoundsLoads.delete(key);
+        }
+      });
+      this.filterDateBoundsLoads.set(key, sub);
+      this.subscriptions.add(sub);
+    }
+    return { min: null, max: null };
   }
 
   get hasIncompleteFilterCondition(): boolean {
