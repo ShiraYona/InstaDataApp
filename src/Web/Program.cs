@@ -45,8 +45,7 @@ builder.Services.AddCors(options =>
 });
 
 // אימות Windows (Negotiate) — ברירת המחדל בפרודקשן.
-builder.Services
-    .AddAuthentication(NegotiateDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(NegotiateDefaults.AuthenticationScheme)
     .AddNegotiate();
 
 var launchProfile = Environment.GetEnvironmentVariable("DOTNET_LAUNCH_PROFILE");
@@ -107,10 +106,11 @@ app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 app.MapHealthChecks("/health").AllowAnonymous();
 
 app.UseOpenApi();
+app.MapOpenApi();      // .NET 10: /openapi/{documentName}.json (also used by the SPA proxy / swagger)
 app.UseSwaggerUi(settings =>
 {
     settings.Path = "/api";
-    settings.DocumentPath = "/api/specification.json";
+    settings.DocumentPath = "/openapi/v1.json";
 });
 
 app.MapControllerRoute(

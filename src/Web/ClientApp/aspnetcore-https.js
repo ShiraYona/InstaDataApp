@@ -20,6 +20,10 @@ const certFilePath = path.join(baseFolder, `${certificateName}.pem`);
 const keyFilePath = path.join(baseFolder, `${certificateName}.key`);
 
 if (!fs.existsSync(certFilePath) || !fs.existsSync(keyFilePath)) {
+  // dotnet dev-certs does not create the target directory; on a fresh machine
+  // the folder is missing and the export fails with "create the target directory".
+  fs.mkdirSync(baseFolder, { recursive: true });
+
   spawn('dotnet', [
     'dev-certs',
     'https',
