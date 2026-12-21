@@ -16,7 +16,6 @@ public class GetCardIconsQueryHandler : IRequestHandler<GetCardIconsQuery, List<
             .OrderBy(icon => icon.ID)
             .Select(icon => new LookupOptionDto
             {
-                // מחלקת האייקון היא הערך שנשמר ב-IconCode, והמילה לצידו היא התווית
                 Value = icon.IconClass,
                 Label = icon.Value,
                 Icon = icon.IconClass
@@ -35,21 +34,55 @@ public class GetDateRangeTypesQueryHandler : IRequestHandler<GetDateRangeTypesQu
 
     public async Task<List<LookupOptionDto>> Handle(GetDateRangeTypesQuery request, CancellationToken cancellationToken)
     {
+        // "תקופת נתונים" — הערך (Value) הוא מספר הימים עצמו, כי הסינון בלוח הבקרה עובד בימים.
+        // "טווח תאריכים" אינו מגיע מהטבלה: הוא אינו תקופה אלא כלי לדיאלוג העריכה בלבד.
         var periods = await _context.CalculationDays
+            .AsNoTracking()
+            .Where(period => period.Value > 0)
             .OrderBy(period => period.Value)
             .Select(period => new LookupOptionDto
             {
-                // מספר הימים כמחרוזת — זה הערך שנשמר במדד ונשלח חזרה בטופס
                 Value = period.Value.ToString(),
-                Label = period.Name
+                Label = period.Name,
+                Code = period.Id.ToString()
             })
             .ToListAsync(cancellationToken);
 
+        return periods;
+    }
+}
 
-        periods.Insert(0, new LookupOptionDto
+public record GetEditingCalculationPeriodsQuery : IRequest<List<LookupOptionDto>>;
+
+/// <summary>
+/// תקופות החישוב לדיאלוג "נתון חדש/עריכה" — כולל "טווח תאריכים", שאינו שורה בטבלה
+/// ואינו תקופה עם מספר ימים, אלא אפשרות במזהה התקופה של הנתון.
+/// </summary>
+public class GetEditingCalculationPeriodsQueryHandler : IRequestHandler<GetEditingCalculationPeriodsQuery, List<LookupOptionDto>>
+{
+    private readonly IApplicationDbContext _context;
+
+    public GetEditingCalculationPeriodsQueryHandler(IApplicationDbContext context) => _context = context;
+
+    public async Task<List<LookupOptionDto>> Handle(GetEditingCalculationPeriodsQuery request, CancellationToken cancellationToken)
+    {
+        var periods = await _context.CalculationDays
+            .AsNoTracking()
+            .Where(period => period.Value > 0)
+            .OrderBy(period => period.Value)
+            .Select(period => new LookupOptionDto
+            {
+                Value = period.Id.ToString(),
+                Label = period.Name,
+                Code = period.Value.ToString()
+            })
+            .ToListAsync(cancellationToken);
+
+        periods.Add(new LookupOptionDto
         {
-            Value = MetricConstants.DateRangeDashboard,
-            Label = MetricConstants.DateRangeDashboardLabel
+            Value = MetricConstants.DateRangeIdentifier,
+            Label = MetricConstants.DateRangeLabel,
+            Code = MetricConstants.DateRangeIdentifier
         });
 
         return periods;

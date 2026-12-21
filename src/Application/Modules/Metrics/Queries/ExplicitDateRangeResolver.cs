@@ -18,6 +18,26 @@ public static class ExplicitDateRangeResolver
         Func<string?, bool> isDateColumn,
         CancellationToken ct)
     {
+        var bounds = await BoundsAsync(connection, source, dateFieldName, isDateColumn, ct);
+
+        if (bounds is null)
+        {
+            return null;
+        }
+
+        var from = ToDateOnly(bounds.Value.Min);
+        var to = ToDateOnly(bounds.Value.Max);
+
+        return from is null || to is null ? null : (from.Value, to.Value);
+    }
+
+    public static async Task<(object Min, object Max)?> BoundsAsync(
+        DbConnection connection,
+        CtrlDataSource source,
+        string? dateFieldName,
+        Func<string?, bool> isDateColumn,
+        CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(dateFieldName) || !Safe.IsMatch(dateFieldName))
         {
             return null;
@@ -43,16 +63,12 @@ public static class ExplicitDateRangeResolver
             return null;
         }
 
-        // עמודה ריקה לגמרי — אין טווח להסתמך עליו
         if (reader.IsDBNull(0) || reader.IsDBNull(1))
         {
             return null;
         }
 
-        var from = ToDateOnly(reader.GetValue(0));
-        var to = ToDateOnly(reader.GetValue(1));
-
-        return from is null || to is null ? null : (from.Value, to.Value);
+        return (reader.GetValue(0), reader.GetValue(1));
     }
 
     private static DateOnly? ToDateOnly(object value) => value switch

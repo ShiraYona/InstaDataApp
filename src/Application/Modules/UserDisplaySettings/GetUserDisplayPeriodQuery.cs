@@ -27,18 +27,19 @@ public class GetUserDisplayPeriodQueryHandler(IApplicationDbContext db)
             return savedDays.Value;
         }
 
-        var metricDefaults = await db.CtrlMetrics
-            .AsNoTracking()
-            .Where(m => m.IsActive)
-            .Select(m => m.DateRangeType)
+        var metricDefaults = await (
+                from m in db.CtrlMetrics.AsNoTracking()
+                join c in db.CalculationDays.AsNoTracking() on m.DataRangingType equals c.Id
+                where m.IsActive
+                select c.Value)
             .ToListAsync(ct);
 
+        // שורת "טווח תאריכים" (Value = 0) אינה תקופה עם מספר ימים
         var defaultDays = metricDefaults
-            .Select(value => MetricConstants.TryGetPeriodDays(value, out var d) ? d : (int?)null)
-            .Where(d => d is not null)
-            .GroupBy(d => d!.Value)
-            .OrderByDescending(g => g.Count())
-            .Select(g => (int?)g.Key)
+            .Where(days => days > 0)
+            .GroupBy(days => days)
+            .OrderByDescending(group => group.Count())
+            .Select(group => (int?)group.Key)
             .FirstOrDefault();
 
         return defaultDays ?? DefaultPeriodDays;

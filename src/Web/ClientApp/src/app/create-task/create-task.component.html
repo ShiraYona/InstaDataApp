@@ -78,6 +78,7 @@
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().assigned" />
             }
           </div>
+          
           <div class="field">
             <label class="field__label" for="ctPriority">עדיפות <span class="req">*</span></label>
             <select id="ctPriority"
@@ -112,6 +113,54 @@
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().due" />
             }
           </div>
+          <div class="field">
+            <label class="field__label" for="ctSourceURL">קישור ישיר</label>
+            <input id="ctSourceURL" type="text" maxlength="2048" dir="ltr"
+                   [class.invalid]="formErrors().sourceURL"
+                   [class.filled]="isFilled('sourceURL')"
+                   [attr.aria-invalid]="formErrors().sourceURL ? 'true' : null"
+                   [ngModel]="f.sourceURL"
+                   (pointerdown)="onSelectPointerDown('sourceURL')"
+                   (focus)="onSelectOpen('sourceURL')"
+                   (blur)="onSelectClosed('sourceURL')"
+                   (ngModelChange)="onSelectChange('sourceURL', $event)">
+            @if (formErrors().sourceURL) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().sourceURL" />
+            }
+          </div>
+          <div class="field">
+            <label class="field__label" for="ctMetric">מזהה נתון</label>
+            <!-- שדה הקלדה במקום הרשימה: ההקלדה מסננת את הרשימה שנפתחת, והבחירה היא מהרשימה בלבד -->
+            <p-select #metricSelect inputId="ctMetric"
+                      [class.invalid]="formErrors().metricID"
+                      [class.filled]="isFilled('metricID')"
+                      [attr.aria-invalid]="formErrors().metricID ? 'true' : null"
+                      editable
+                      [options]="metricIDOptions()"
+                      optionValue="value"
+                      optionLabel="label"
+                      [showClear]="true"
+                      [scrollHeight]="'240px'"
+                      [ngModel]="f.metricID"
+                      (ngModelChange)="onMetricValueChange($event)"
+                      (onShow)="onMetricOverlayShow()"
+                      (onHide)="onMetricOverlayHide()"
+                      panelStyleClass="tasks-dd"
+                      overlayStyleClass="tasks-dd-overlay"
+                      placeholder="— ללא נתון —"
+                      emptyFilterMessage="לא נמצא נתון תואם"
+                      >
+              <ng-template #item let-option>
+                <span class="metric-option">
+                  <span class="metric-option__id">{{ option.value }}</span>
+                  <span class="metric-option__name">{{ option.metricName }}</span>
+                </span>
+              </ng-template>
+            </p-select>
+            @if (formErrors().metricID) {
+              <p-message severity="error" size="small" variant="simple" [text]="formErrors().metricID" />
+            }
+          </div>
 
         </div>
         @if (sourceView(); as src) {
@@ -135,18 +184,6 @@
                   <dt>מזהה רשומה</dt>
                   <dd>{{ src.sourceEntityID || '—' }}</dd>
                 </div>
-                @if (src.sourceURL) {
-                  <div class="source-block__item">
-                    <dt>קישור ישיר</dt>
-                    <dd>
-                      <a class="source-link" [routerLink]="src.sourceURL">{{ src.sourceURL }}</a>
-                    </dd>
-                  </div>
-                }
-                <div class="source-block__item">
-                  <dt>מזהה נתון</dt>
-                  <dd>{{ metricLabel(src.metricID) || '—' }}</dd>
-                </div>
               }
             </dl>
           </div>
@@ -169,10 +206,11 @@
     }
   </div>
 </div>
-
 <p-confirmdialog
+  appendTo="body"
+  [autoZIndex]="false"
+  [baseZIndex]="3000"
   styleClass="dm-confirm-dialog"
   maskStyleClass="dm-confirm-mask"
-  [baseZIndex]="2100"
   [closeOnEscape]="true"
   [focusTrap]="true" />

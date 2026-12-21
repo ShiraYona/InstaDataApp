@@ -3,14 +3,14 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 
 public static class IsraelDate
 {
+
+    private static readonly TimeZoneInfo IsraelTimeZone =
+        TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "Israel Standard Time" : "Asia/Jerusalem");
+
     public static DateTime Now(TimeProvider provider)
     {
-        var utcNow = provider.GetUtcNow().UtcDateTime;
-        return DateTime.SpecifyKind(
-            utcNow.AddHours(UtcOffsetHours(utcNow.Month)),
-            DateTimeKind.Unspecified);
+        var utcNow = provider.GetUtcNow();
+        return TimeZoneInfo.ConvertTimeFromUtc(utcNow.UtcDateTime, IsraelTimeZone);
     }
-
-    private static int UtcOffsetHours(int utcMonth) =>
-        utcMonth is >= 4 and <= 9 ? 3 : 2;
 }

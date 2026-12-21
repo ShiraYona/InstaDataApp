@@ -541,6 +541,61 @@ export class DataDefinitionsClient {
         return _observableOf(null as any);
     }
 
+    getDateRangeTypes(): Observable<LookupOptionDto[]> {
+        let url_ = this.baseUrl + "/api/data-definitions/date-range-types";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetDateRangeTypes(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetDateRangeTypes(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<LookupOptionDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<LookupOptionDto[]>;
+        }));
+    }
+
+    protected processGetDateRangeTypes(response: HttpResponseBase): Observable<LookupOptionDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(LookupOptionDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getCalculationTypes(): Observable<LookupOptionDto[]> {
         let url_ = this.baseUrl + "/api/data-definitions/calculation-types";
         url_ = url_.replace(/[?&]$/, "");
@@ -699,6 +754,59 @@ export class DataDefinitionsClient {
             else {
                 result200 = null as any;
             }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    getSourceDateBounds(sourceId: number, fieldId: number | null | undefined): Observable<SourceDateBoundsDto> {
+        let url_ = this.baseUrl + "/api/data-definitions/source-date-bounds/{sourceId}?";
+        if (sourceId === undefined || sourceId === null)
+            throw new Error("The parameter 'sourceId' must be defined.");
+        url_ = url_.replace("{sourceId}", encodeURIComponent("" + sourceId));
+        if (fieldId !== undefined && fieldId !== null)
+            url_ += "fieldId=" + encodeURIComponent("" + fieldId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetSourceDateBounds(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetSourceDateBounds(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<SourceDateBoundsDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<SourceDateBoundsDto>;
+        }));
+    }
+
+    protected processGetSourceDateBounds(response: HttpResponseBase): Observable<SourceDateBoundsDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = SourceDateBoundsDto.fromJS(resultData200);
             return _observableOf(result200);
             }));
         } else if (status !== 200 && status !== 204) {
@@ -1795,6 +1903,61 @@ export class TasksClient {
         return _observableOf(null as any);
     }
 
+    getMetricLookups(): Observable<MetricLookupDto[]> {
+        let url_ = this.baseUrl + "/api/Tasks/lookups/metrics";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetMetricLookups(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetMetricLookups(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<MetricLookupDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<MetricLookupDto[]>;
+        }));
+    }
+
+    protected processGetMetricLookups(response: HttpResponseBase): Observable<MetricLookupDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(MetricLookupDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getComments(id: number): Observable<CommentDto[]> {
         let url_ = this.baseUrl + "/api/Tasks/{id}/comments";
         if (id === undefined || id === null)
@@ -2508,7 +2671,6 @@ export class MetricListItemDto implements IMetricListItemDto {
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
-    dateRangeType?: string | undefined;
     iconCode?: string | undefined;
     isActive?: boolean;
     detailFieldIds?: number[];
@@ -2516,6 +2678,11 @@ export class MetricListItemDto implements IMetricListItemDto {
     rowVersion?: string | undefined;
     dataRangingType?: number | undefined;
     dateFieldId?: number | undefined;
+    dateFromFieldId?: number | undefined;
+    dateToFieldId?: number | undefined;
+    dateFromValue?: string | undefined;
+    dateToValue?: string | undefined;
+    calculationPeriodName?: string | undefined;
     filters?: MetricFilterNodeDto | undefined;
 
     constructor(data?: IMetricListItemDto) {
@@ -2536,7 +2703,6 @@ export class MetricListItemDto implements IMetricListItemDto {
             this.calculationType = _data["calculationType"];
             this.sumFieldId = _data["sumFieldId"];
             this.groupFieldId = _data["groupFieldId"];
-            this.dateRangeType = _data["dateRangeType"];
             this.iconCode = _data["iconCode"];
             this.isActive = _data["isActive"];
             if (Array.isArray(_data["detailFieldIds"])) {
@@ -2548,7 +2714,7 @@ export class MetricListItemDto implements IMetricListItemDto {
             this.rowVersion = _data["rowVersion"];
             this.dataRangingType = _data["dataRangingType"];
             this.dateFieldId = _data["dateFieldId"];
-            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : undefined as any;
+            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : <any>undefined;
         }
     }
 
@@ -2568,7 +2734,6 @@ export class MetricListItemDto implements IMetricListItemDto {
         data["calculationType"] = this.calculationType;
         data["sumFieldId"] = this.sumFieldId;
         data["groupFieldId"] = this.groupFieldId;
-        data["dateRangeType"] = this.dateRangeType;
         data["iconCode"] = this.iconCode;
         data["isActive"] = this.isActive;
         if (Array.isArray(this.detailFieldIds)) {
@@ -2580,7 +2745,7 @@ export class MetricListItemDto implements IMetricListItemDto {
         data["rowVersion"] = this.rowVersion;
         data["dataRangingType"] = this.dataRangingType;
         data["dateFieldId"] = this.dateFieldId;
-        data["filters"] = this.filters ? this.filters.toJSON() : undefined as any;
+        data["filters"] = this.filters ? this.filters.toJSON() : <any>undefined;
         return data;
     }
 }
@@ -2593,7 +2758,6 @@ export interface IMetricListItemDto {
     calculationType?: string | undefined;
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
-    dateRangeType?: string | undefined;
     iconCode?: string | undefined;
     isActive?: boolean;
     detailFieldIds?: number[];
@@ -2601,6 +2765,11 @@ export interface IMetricListItemDto {
     rowVersion?: string | undefined;
     dataRangingType?: number | undefined;
     dateFieldId?: number | undefined;
+    dateFromFieldId?: number | undefined;
+    dateToFieldId?: number | undefined;
+    dateFromValue?: string | undefined;
+    dateToValue?: string | undefined;
+    calculationPeriodName?: string | undefined;
     filters?: MetricFilterNodeDto | undefined;
 }
 
@@ -2686,10 +2855,12 @@ export class MetricDraftDto implements IMetricDraftDto {
     calculationTypeId?: number;
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
-    dateRangeType?: string | undefined;
+    calculationDayId?: number | undefined;
     dateFieldId?: number | undefined;
     dateFromFieldId?: number | undefined;
     dateToFieldId?: number | undefined;
+    dateFromValue?: string | undefined;
+    dateToValue?: string | undefined;
     iconCode?: string | undefined;
     detailFieldIds?: number[];
     displayInDashboard?: boolean;
@@ -2711,10 +2882,12 @@ export class MetricDraftDto implements IMetricDraftDto {
             this.calculationTypeId = _data["calculationTypeId"];
             this.sumFieldId = _data["sumFieldId"];
             this.groupFieldId = _data["groupFieldId"];
-            this.dateRangeType = _data["dateRangeType"];
+            this.calculationDayId = _data["calculationDayId"];
             this.dateFieldId = _data["dateFieldId"];
             this.dateFromFieldId = _data["dateFromFieldId"];
             this.dateToFieldId = _data["dateToFieldId"];
+            this.dateFromValue = _data["dateFromValue"];
+            this.dateToValue = _data["dateToValue"];
             this.iconCode = _data["iconCode"];
             if (Array.isArray(_data["detailFieldIds"])) {
                 this.detailFieldIds = [] as any;
@@ -2740,10 +2913,12 @@ export class MetricDraftDto implements IMetricDraftDto {
         data["calculationTypeId"] = this.calculationTypeId;
         data["sumFieldId"] = this.sumFieldId;
         data["groupFieldId"] = this.groupFieldId;
-        data["dateRangeType"] = this.dateRangeType;
+        data["calculationDayId"] = this.calculationDayId;
         data["dateFieldId"] = this.dateFieldId;
         data["dateFromFieldId"] = this.dateFromFieldId;
         data["dateToFieldId"] = this.dateToFieldId;
+        data["dateFromValue"] = this.dateFromValue;
+        data["dateToValue"] = this.dateToValue;
         data["iconCode"] = this.iconCode;
         if (Array.isArray(this.detailFieldIds)) {
             data["detailFieldIds"] = [];
@@ -2762,10 +2937,12 @@ export interface IMetricDraftDto {
     calculationTypeId?: number;
     sumFieldId?: number | undefined;
     groupFieldId?: number | undefined;
-    dateRangeType?: string | undefined;
+    calculationDayId?: number | undefined;
     dateFieldId?: number | undefined;
     dateFromFieldId?: number | undefined;
     dateToFieldId?: number | undefined;
+    dateFromValue?: string | undefined;
+    dateToValue?: string | undefined;
     iconCode?: string | undefined;
     detailFieldIds?: number[];
     displayInDashboard?: boolean;
@@ -3138,6 +3315,46 @@ export class FilterValueOptionDto implements IFilterValueOptionDto {
 export interface IFilterValueOptionDto {
     value?: string;
     label?: string;
+}
+
+export class SourceDateBoundsDto implements ISourceDateBoundsDto {
+    minDate?: string | undefined;
+    maxDate?: string | undefined;
+
+    constructor(data?: ISourceDateBoundsDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.minDate = _data["minDate"];
+            this.maxDate = _data["maxDate"];
+        }
+    }
+
+    static fromJS(data: any): SourceDateBoundsDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new SourceDateBoundsDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["minDate"] = this.minDate;
+        data["maxDate"] = this.maxDate;
+        return data;
+    }
+}
+
+export interface ISourceDateBoundsDto {
+    minDate?: string | undefined;
+    maxDate?: string | undefined;
 }
 
 export class MetricCardDto implements IMetricCardDto {
@@ -4110,6 +4327,46 @@ export interface ILookupItemDto {
     value?: string;
     label?: string;
     teamID?: number | undefined;
+}
+
+export class MetricLookupDto implements IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
+
+    constructor(data?: IMetricLookupDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.metricID = _data["metricID"];
+            this.metricName = _data["metricName"];
+        }
+    }
+
+    static fromJS(data: any): MetricLookupDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new MetricLookupDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["metricID"] = this.metricID;
+        data["metricName"] = this.metricName;
+        return data;
+    }
+}
+
+export interface IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
 }
 
 export class CommentDto implements ICommentDto {

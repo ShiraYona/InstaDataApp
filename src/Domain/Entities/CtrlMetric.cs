@@ -13,13 +13,19 @@ public class CtrlMetric
 
     public int? GroupFieldID { get; set; }
 
-    public string? DateRangeType { get; set; }
-
     public int? DataRangingType { get; set; }
 
     public CalculationPeriod? CalculationPeriod { get; set; }
 
     public int? DateFieldID { get; set; }
+
+    public int? DateFromFieldID { get; set; }
+
+    public int? DateToFieldID { get; set; }
+
+    public DateTime? DateFromValue { get; set; }
+
+    public DateTime? DateToValue { get; set; }
 
     public string? IconCode { get; set; }
 

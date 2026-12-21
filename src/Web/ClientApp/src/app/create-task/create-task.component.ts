@@ -1,19 +1,34 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, input, NgZone, OnInit, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MessageModule } from 'primeng/message';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ConfirmationService } from 'primeng/api';
 import { NotificationService } from '../shared/services/notification.service';
-import { LookupItemDto, TaskApiService, TaskDto } from '../tasks-control/task-api.service';
+import {
+  LookupItemDto,
+  MetricLookupItemDto,
+  TaskApiService,
+  TaskDto,
+} from '../tasks-control/task-api.service';
 import {
   createSourceView,
   metricLabel,
   sourceTypeLabel,
   TaskOrigin,
+  TaskSourceView,
 } from '../tasks-control/task-source';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { Select, SelectModule } from 'primeng/select';
 export interface CreateTaskSource {
   origin?: TaskOrigin;
   sourceSystemCode?: string | null;
@@ -46,6 +61,9 @@ interface FormModel {
   assigned: string;
   priority: Priority;
   due: string;
+  /** שדות מקור רשות — נשלחים לשרת רק כשהמשתמש מילא אותם (או כשהגיעו מהמערכת) */
+  sourceURL: string;
+  metricID: string;
 }
 
 const PRIORITY_LABELS: Record<Priority, string> = {
@@ -57,6 +75,11 @@ const PRIORITY_LABELS: Record<Priority, string> = {
 
 const MAX_TITLE = 150;
 const MAX_DESCRIPTION = 2000;
+
+/** נרמול טקסט להשוואה בסינון: בלי רווחים בקצוות, באותיות קטנות */
+function normalizeText(value: string): string {
+  return value.trim().toLowerCase();
+}
 function today(): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jerusalem',
@@ -80,12 +103,21 @@ const EMPTY_CREATE_FORM = (): FormModel => ({
   assigned: '',
   priority: 'MEDIUM',
   due: datePlus(3),
+  sourceURL: '',
+  metricID: '',
+});
+
+/** טופס התחלתי — שני שדות המקור ממולאים מראש כשיש מקור מהמערכת, וניתנים לעריכה */
+const INITIAL_CREATE_FORM = (src: TaskSourceView): FormModel => ({
+  ...EMPTY_CREATE_FORM(),
+  sourceURL: src.sourceURL ?? '',
+  metricID: src.metricID == null ? '' : String(src.metricID),
 });
 
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, MessageModule, ProgressSpinnerModule, ConfirmDialogModule],
+  imports: [CommonModule, FormsModule, MessageModule, ProgressSpinnerModule, ConfirmDialogModule, SelectModule],
   providers: [ConfirmationService],
   templateUrl: './create-task.component.html',
   styleUrl: './create-task.component.scss',
@@ -120,14 +152,117 @@ export class CreateTaskComponent implements OnInit {
     value: k,
     label: PRIORITY_LABELS[k],
   }));
+  private readonly metricsSignal = signal<MetricLookupItemDto[]>([]);
+  /** הטקסט שהוקלד בשדה "מזהה נתון" ומסנן את הרשימה בזמן הקלדה */
+  private readonly metricQuery = signal('');
+
+  /**
+   * אפשרויות "מזהה נתון" — כל השורות מטבלת המדדים, מסוננות בזמן אמת לפי הטקסט
+   * שהוקלד: כל שורה שאינה מכילה את הטקסט (במזהה או בשם) יורדת מהרשימה,
+   * ומחיקת תו מחזירה אותה.
+   * השוואה במזהה לפי תחילת הערך (startsWith) — כדי שהקלדת "12" תביא 12 ו-120,
+   * ולא מזהה שבאמצעו מופיע "12". בשם ההשוואה "מכיל" (אות בכל מקום בשם).
+   * בחירה מתוך הרשימה בלבד: ערך שאינו בקטלוג נדחה בשרת (TasksController.Create).
+   */
+  readonly metricIDOptions = computed(() => {
+    const term = normalizeText(this.metricQuery());
+    return this.metricsSignal()
+      .filter(
+        (m) =>
+          !term ||
+          String(m.metricID).startsWith(term) ||
+          normalizeText(m.metricName).includes(term),
+      )
+      .map((m) => ({
+        value: String(m.metricID),
+        label: `${m.metricID} · ${m.metricName}`,
+        /** השם מוצג בעמודה נפרדת בתבנית השורה (#item), לצד המזהה */
+        metricName: m.metricName,
+      }));
+  });
+
+  /** האם הרשימה של "מזהה נתון" פתוחה כרגע (לפי onShow/onHide של ה-p-select) */
+  private overlayOpen = false;
+
+  /** הפניה ל-p-select של "מזהה נתון" — כדי לפתוח את הרשימה מחדש בזמן הקלדה */
+  private readonly metricSelectRef = viewChild<Select>('metricSelect');
+
+  private metricSelect(): Select | undefined {
+    return this.metricSelectRef();
+  }
+
+  /** שורת ההקלדה של ה-p-select — להחזרת הטקסט לערך הבחירה לאחר הקלדה שלא נבחרה */
+  private metricInput(): HTMLInputElement | null {
+    const host = this.metricSelectRef()?.el.nativeElement as HTMLElement | undefined;
+    return host?.querySelector('input.p-inputtext') ?? null;
+  }
+
+  /**
+   * כל הקלדה בשדה מגיעה לכאן (p-select עם editable מדווח את הטקסט שהוקלד).
+   * הטקסט משמש כמסנן חי של הרשימה (metricIDOptions), ונשמר גם כשהשדה מאבד פוקוס.
+   * כשמתחילים להקליד כשהרשימה סגורה — פותחים אותה מחדש.
+   * רק שורה מלאה מהקטלוג (בחירה מהרשימה, או הקלדה מדויקת של המזהה/השורה
+   * המלאה) מתקבלת כבחירה; טקסט חלקי משמש לסינון בלבד והבחירה הקודמת נשמרת.
+   */
+  onMetricValueChange(value: string | null): void {
+    const query = value ?? '';
+    this.metricQuery.set(query);
+
+    if (!this.overlayOpen && query.trim() !== '') {
+      this.overlayOpen = true;
+      this.metricSelect()?.show();
+    }
+
+    if (query === '') {
+      this.markTouched('metricID');
+      this.updateForm('metricID', '');
+      return;
+    }
+
+    const option = this.metricIDOptions().find((o) => o.label === query);
+    if (option) {
+      this.markTouched('metricID');
+      this.updateForm('metricID', option.value);
+    }
+  }
+
+  onMetricOverlayShow(): void {
+    this.overlayOpen = true;
+    this.onSelectOpen('metricID');
+  }
+
+  onMetricOverlayHide(): void {
+    this.overlayOpen = false;
+    this.onSelectClosed('metricID');
+    // הוקלד טקסט שאינו שורה מלאה — השדה חוזר להצגת הבחירה התקינה (או ריק)
+    this.refreshMetricInputText();
+  }
+
+  /** מציג בשדה את הערך שנבחר באמת — במקום טקסט הקלדה שלא נבחר */
+  private refreshMetricInputText(): void {
+    const input = this.metricInput();
+    if (!input) return;
+    const selected = this.form()?.metricID ?? '';
+    const option = this.metricIDOptions().find((o) => o.value === selected);
+    input.value = option?.label ?? selected;
+  }
 
   get teams(): Team[] {
     return this.teamsSignal();
   }
 
   ngOnInit(): void {
-    this.form.set(EMPTY_CREATE_FORM());
+    this.form.set(INITIAL_CREATE_FORM(this.sourceView()));
     this.loadLookups();
+    this.loadMetrics();
+  }
+
+  /** קטלוג המדדים לרשומת "מזהה נתון" — רשות: אם הטעינה נכשלה משאירים את הרשימה ריקה */
+  private loadMetrics(): void {
+    this.api.getMetricCatalog().subscribe({
+      next: (items) => this.metricsSignal.set(items),
+      error: (err) => console.error('טעינת קטלוג המדדים נכשלה', err),
+    });
   }
 
   private loadLookups(): void {
@@ -186,7 +321,7 @@ export class CreateTaskComponent implements OnInit {
   /**
    * סימון שדה כאושר — נקרא כאשר המשתמש בוחר בו (גם אם הערך זהה לברירת המחדל).
    * <select> אינו פולט change כשנבחרת אותה אפשרות שכבר מוצגת, ולכן "בחירה"
-   * מזוהה לפי פתיחת הרשימה (pointerdown/focus).                */
+   * מזוהה לפי פתיחת הרשימה (pointerdown/focus/onShow).                */
   /** האם הרשימה נפתחה כבר (רק פעם אחת לכל פתיחה) */
   private readonly selectOpened = new Set<keyof FormModel>();
   /** האם ה-mousedown האחרון אירע ברשימה סגורה (פתיחתה הקודמת נרשמה או שהרשימה טרם נפתחה) */
@@ -223,24 +358,23 @@ export class CreateTaskComponent implements OnInit {
     this.updateForm(key, value);
   }
 
-  markTouched(key: keyof FormModel): void {
-    if (this.touched().has(key)) return;
-    this.markDirty();
-    this.touched.update((prev) => new Set([...prev, key]));
-  }
+markTouched(key: keyof FormModel): void {
+  if (this.touched().has(key)) return;
+  this.touched.update((prev) => new Set([...prev, key]));
+}
 
-  /**
-   * סימון שהמשתמש שינה משהו בטופס. קלט שמגיע לפני ה-change detection של
-   * פתיחת החלון (מיקוד אוטומטי, לחיצה על הרקע) מתעלמים ממנו.
-   */
-  private markDirty(): void {
-    if (!NgZone.isInAngularZone()) this.dirty.set(true);
-  }
+/** סימון שמשתמש שינה — קוראים לזה מכל קלט מפורש */
+private markDirty(): void {
+  this.dirty.set(true);
+}
 
   workerOptionsForTeam(team: string): { value: string; label: string }[] {
-    return this.peopleSignal()
-      .filter((p) => p.team === +team)
-      .map((p) => ({ value: p.id, label: p.name }));
+    return [
+      { value: '', label: '— ללא שיוך —' },
+      ...this.peopleSignal()
+        .filter((p) => p.team === +team)
+        .map((p) => ({ value: p.id, label: p.name })),
+    ];
   }
 
   updateForm<K extends keyof FormModel>(key: K, value: FormModel[K]): void {
@@ -354,6 +488,15 @@ export class CreateTaskComponent implements OnInit {
     const entityType = src.sourceEntityType;
     const entityId = src.sourceEntityID;
     const hasSource = !!(sys || entityType || entityId);
+
+    // שדות המקור הרשותיים — מגיעים מהטופס; ריק בטופס = אין שיוך (השדות ניתנים לניקוי)
+    const sourceURL = f.sourceURL.trim();
+    const metric = f.metricID.trim();
+    const metricID = metric ? Number(metric) : null;
+    if (metricID !== null && Number.isNaN(metricID)) {
+      this.notify.warn('מזהה הנתון שנבחר אינו תקין');
+      return;
+    }
     if (hasSource && !(sys && entityType && entityId)) {
       this.notify.warn('קישור לרשומת מקור מחייב מערכת מקור, סוג ישות ומזהה ישות');
       return;
@@ -380,8 +523,8 @@ export class CreateTaskComponent implements OnInit {
               sourceEntityID: entityId,
             }
           : {}),
-        sourceURL: src.sourceURL,
-        metricID: src.metricID,
+        sourceURL: sourceURL || null,
+        metricID,
       })
       .subscribe({
         next: (created) => {

@@ -22,8 +22,14 @@ public class DataDefinitionsController : ControllerBase
     public async Task<ActionResult<List<LookupOptionDto>>> GetCardIcons(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetCardIconsQuery(), cancellationToken));
 
+    /// <summary>תקופות החישוב לטופס הנתון — כולל "טווח תאריכים"</summary>
     [HttpGet("calculation-periods")]
     public async Task<ActionResult<List<LookupOptionDto>>> GetCalculationPeriods(CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetEditingCalculationPeriodsQuery(), cancellationToken));
+
+    /// <summary>תקופות "תקופת נתונים" של לוח הבקרה — לפי הטבלה, בלי "טווח תאריכים"</summary>
+    [HttpGet("date-range-types")]
+    public async Task<ActionResult<List<LookupOptionDto>>> GetDateRangeTypes(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetDateRangeTypesQuery(), cancellationToken));
 
     [HttpGet("calculation-types")]
@@ -39,11 +45,15 @@ public class DataDefinitionsController : ControllerBase
         int fieldId, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetFilterValueOptionsQuery(fieldId), cancellationToken));
 
+    [HttpGet("source-date-bounds/{sourceId:int}")]
+    public async Task<ActionResult<SourceDateBoundsDto>> GetSourceDateBounds(
+        int sourceId, [FromQuery] int? fieldId, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetSourceDateBoundsQuery(sourceId, fieldId), cancellationToken));
+
     [HttpGet("current-date")]
     public async Task<ActionResult<DateTime>> GetCurrentDate(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetCurrentDateQuery(), cancellationToken));
 
-    /// <summary>תצוגה מקדימה של הנתון — מחזיר את מבנה השורות, בלי לשמור דבר</summary>
     [ApiExplorerSettings(IgnoreApi = true)]
     [HttpPost("preview")]
     public async Task<ActionResult<PreviewResultDto>> Preview([FromBody] MetricDraftDto draft, CancellationToken cancellationToken)

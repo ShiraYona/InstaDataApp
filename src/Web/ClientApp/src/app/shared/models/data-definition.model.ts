@@ -6,18 +6,11 @@ export interface LookupOption {
   value: string;
   label: string;
   icon?: string;
-  /** סימון מפורש מהשרת: האם סוג החישוב הזה הוא "סכימה" */
   isSum?: boolean;
   code?: string | null;
-  /** האם סוג החישוב מחייב בחירת שדה סיכום */
   requiresSumField?: boolean;
 }
 
-/**
- * אופציה של "סוג חישוב" בלבד — value כמספר, כמו הערך שבטופס.
- * p-select משווה את הערך ל-optionValue ב-===, ובלעדי זה "2" לא יתאים ל-2
- * והשדה ייפתח ריק. שאר הרשימות ממשיכות לעבוד עם LookupOption.
- */
 export interface CalculationTypeChoice extends Omit<LookupOption, 'value'> {
   value: CalculationTypeId;
 }
@@ -111,15 +104,12 @@ export interface MetricDraft {
   sumFieldId: number | null;
   groupFieldId: number | null;
   /**
-   * תקופת החישוב: `DASHBOARD` (לפי מסנן הלוח) או מספר הימים ("30").
+   * תקופת החישוב: מזהה שורה ב-CTRL_CalculationDays (נשמר ב-DataRangingType).
+   * שורה שערכה 0 = "טווח תאריכים מהטבלה".
    * `null` = נבחר טווח תאריכים מפורש בשני השדות שלמטה.
    */
-  dateRangeType: string | null;
-  /**
-   * מפתח זר ל-CTRL_CalculationDays.Id — נכתב בשרת בזמן השמירה.
-   * `null` = "לפי מסנן הלוח", ערך היסטורי, או טווח תאריכים מפורש.
-   * נקרא מן השרת ברשומת הנתונים; אינו נשלח מהטופס.
-   */
+  calculationDayId: number | null;
+  /** מפתח זר ל-CTRL_CalculationDays.Id — נקרא מן השרת ברשומת הנתונים */
   dataRangingType?: number | null;
   /**
    * עמודת התאריך של הנתון (CTRL_Metrics.DateFieldID) — עליה נקבעת התקופה,
@@ -130,6 +120,10 @@ export interface MetricDraft {
   dateFromFieldId: number | null;
   /** שדה התאריך שבו נגמר הטווח — יחד עם dateFromFieldId */
   dateToFieldId: number | null;
+  /** תחילת הטווח בפועל (yyyy-MM-dd) — נשלח לשרת לתצוגה המקדימה ולתצוגת העריכה */
+  dateFromValue?: string | null;
+  /** סוף הטווח בפועל (yyyy-MM-dd) */
+  dateToValue?: string | null;
   /** IconCode מתוך סמלי הכרטיס */
   iconCode: string | null;
   /** שדות הפירוט לפי FieldID, בסדר התצוגה */
@@ -152,4 +146,9 @@ export interface FilterValueOption {
 export interface PreviewResult {
   rows: Array<{ key: string; label: string; value: number | null }>;
   total: number;
+}
+
+export interface SourceDateBounds {
+  minDate: string | null;
+  maxDate: string | null;
 }
