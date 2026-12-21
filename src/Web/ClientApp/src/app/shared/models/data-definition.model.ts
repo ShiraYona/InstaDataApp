@@ -152,3 +152,12 @@ export interface SourceDateBounds {
   minDate: string | null;
   maxDate: string | null;
 }
+
+export interface SourceApproval {
+  sourceName: string;
+  sourceType: string;
+  schemaName: string;
+  isApproved: boolean;
+  approvedDate: string | null;
+  approvedBy: string | null;
+}

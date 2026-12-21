@@ -1,0 +1,115 @@
+<div class="catalogPage" dir="rtl">
+  <header class="screenHeader">
+    <div class="screenHeader__titles">
+      <h1 class="screenHeader__title">קטלוג מקורות</h1>
+      <p class="screenHeader__subtitle">
+        אישור טבלאות ופרוצדורות לשימוש במקורות נתונים.
+      </p>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="panel__head">
+      <h2 class="panel__title">מקורות הנתונים</h2>
+      <span class="countPill">{{ filteredSources().length }} מקורות</span>
+    </div>
+
+    <div class="panel__filters">
+      <p-selectButton
+        [options]="typeFilterOptions"
+        [ngModel]="typeFilter()"
+        (ngModelChange)="setTypeFilter($event)"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false">
+      </p-selectButton>
+
+      <span class="searchField">
+        <i class="pi pi-search"></i>
+        <input
+          pInputText
+          type="text"
+          [value]="searchTerm()"
+          (input)="onSearch($event)"
+          placeholder="חיפוש לפי שם או סכימה" />
+      </span>
+
+      <p-button
+        icon="pi pi-refresh"
+        label="רענון"
+        styleClass="actionButton actionButton--light"
+        [loading]="loading()"
+        (onClick)="load()">
+      </p-button>
+    </div>
+
+    @if (error(); as message) {
+      <p-message severity="error" [text]="message" styleClass="errorMessage" />
+    }
+
+    <div
+      class="panel__table"
+      [class.panel__table--busy]="loading() || refreshing()"
+      [class.panel__table--firstLoad]="loading() && sources().length === 0">
+      <p-table
+        [value]="filteredSources()"
+        dataKey="sourceName"
+        styleClass="catalogTable"
+        [loading]="loading()"
+        [paginator]="filteredSources().length > 15"
+        [rows]="15"
+        [rowsPerPageOptions]="[15, 30, 50]"
+        [scrollable]="true">
+
+        <ng-template pTemplate="header">
+          <tr>
+            <th>שם המקור</th>
+            <th class="colType">סוג</th>
+            <th class="colApproval">מאושר</th>
+            <th class="colApprovedBy">אושר על ידי</th>
+            <th class="colDate">תאריך אישור</th>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="body" let-source>
+          <tr [class.isPending]="isPending(source.sourceName)">
+            <td class="cellName"><strong>{{ source.sourceName }}</strong></td>
+            <td>
+              <span class="statusPill" [class.statusPill--off]="source.sourceType === 'PROCEDURE'">
+                {{ source.sourceType === 'PROCEDURE' ? 'פרוצדורה' : 'טבלה' }}
+              </span>
+            </td>
+            <td class="colApproval">
+              <p-button
+                [icon]="isPending(source.sourceName) ? 'pi pi-spin pi-spinner' : (source.isApproved ? 'pi pi-check' : 'pi pi-times')"
+                [rounded]="true"
+                [text]="true"
+                [styleClass]="'approvalToggle' + (source.isApproved ? ' approvalToggle--on' : '')"
+                [disabled]="isPending(source.sourceName)"
+                [ariaLabel]="source.isApproved ? 'ביטול אישור' : 'אישור'"
+                [pTooltip]="source.isApproved ? 'ביטול אישור' : 'אישור'"
+                tooltipPosition="top"
+                tooltipStyleClass="sideTooltip"
+                (onClick)="toggleApproval(source)">
+              </p-button>
+            </td>
+            <td class="colApprovedBy">{{ source.approvedBy || '—' }}</td>
+            <td class="colDate">{{ source.approvedDate ? (source.approvedDate | date: 'dd/MM/yyyy') : '—' }}</td>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="5" class="emptyMessage">{{ hasNoRows() ? 'אין מקורות להצגה' : '' }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
+
+      @if (!loading()) {
+        <div class="refreshBar" [class.refreshBar--active]="refreshing()" aria-hidden="true">
+          <span class="refreshBar__track"><span class="refreshBar__fill"></span></span>
+        </div>
+      }
+    </div>
+  </section>
+</div>
