@@ -11,6 +11,7 @@ public interface IApplicationDbContext
     DbSet<CtrlDataSource> CtrlDataSources { get; }
     DbSet<CtrlDataSourceField> CtrlDataSourceFields { get; }
     DbSet<CtrlDataSourceParameter> CtrlDataSourceParameters { get; }
+    DbSet<CtrlApprovalSource> CtrlApprovalSources { get; }
     DbSet<CtrlMetricDetailField> CtrlMetricDetailFields { get; }
     DbSet<CtrlCalculationType> CtrlCalculationTypes { get; }
     DbSet<CtrlFilterOperator> FilterOperators { get; }

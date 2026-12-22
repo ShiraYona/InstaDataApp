@@ -1,0 +1,298 @@
+// מסך קטלוג מקורות — אותו עיצוב של מסך "ניהול נתונים" ושאר הטבלאות באתר.
+// עיצוב הטבלה והכפתורים עצמו מוגדר גלובלית ב-src/styles.scss (\u200E.catalogTable /
+// \u200E.actionButton); כאן רק מסגרת המסך, סרגל הסינון וסימון האישור (וי / איקס).
+:host {
+  display: block;
+  width: 100%;
+  min-height: 100vh;
+  direction: rtl;
+  font-family: Arial, 'Segoe UI', sans-serif;
+  color: #19304d;
+  background: #f3f6fb;
+  box-shadow: 0 0 0 100vmax #f3f6fb;
+  clip-path: inset(0 -100vmax);
+}
+
+.catalogPage {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 30px 36px 80px;
+  background: transparent;
+  color: #19304d;
+  box-sizing: border-box;
+}
+
+/* ---------- כותרת המסך ---------- */
+.screenHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 25px;
+  flex-wrap: wrap;
+}
+
+.screenHeader__title {
+  margin: 0 0 8px;
+  font-size: 30px;
+  font-weight: 700;
+  color: #19304d;
+}
+
+.screenHeader__subtitle {
+  margin: 6px 0;
+  color: #6e8198;
+  line-height: 1.55;
+}
+
+/* ---------- פאנל ---------- */
+.panel {
+  margin-top: 23px;
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e2eaf4;
+  border-radius: 15px;
+  box-shadow: 0 4px 16px #16334c07;
+  box-sizing: border-box;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #19304d;
+}
+
+.countPill {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 50px;
+  font-size: 12px;
+  background: #e9f2ff;
+  color: #1a66bd;
+  white-space: nowrap;
+}
+
+/* ---------- סרגל סינון ---------- */
+.panel__filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+
+.searchField {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+
+  i {
+    position: absolute;
+    inset-inline-start: 10px;
+    font-size: 13px;
+    color: #71839b;
+    pointer-events: none;
+  }
+
+  input[pInputText] {
+    width: 240px;
+    padding-inline-start: 32px;
+    font-size: 13px;
+  }
+}
+
+::ng-deep .errorMessage.p-message {
+  margin-bottom: 15px;
+  font-size: 13px;
+}
+
+/* ---------- טבלה ---------- */
+.panel__table {
+  position: relative;
+  width: 100%;
+  overflow: auto;
+}
+
+:host ::ng-deep .panel__table--busy:not(.panel__table--firstLoad) .catalogTable .p-datatable-mask {
+  display: none;
+}
+
+:host ::ng-deep .catalogTable .p-datatable-mask {
+  transition: opacity 0.15s ease;
+}
+
+.refreshBar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 2px;
+  margin-top: -2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+
+  &--active {
+    opacity: 1;
+  }
+}
+
+.refreshBar__track {
+  display: block;
+  height: 100%;
+  background: #e3edf9;
+}
+
+.refreshBar__fill {
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: #2f80d6;
+  border-radius: 2px;
+  animation: refreshBarSlide 1.1s ease-in-out infinite;
+}
+
+@keyframes refreshBarSlide {
+  0% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(-300%);
+  }
+}
+
+:host ::ng-deep .catalogTable .p-datatable-tbody > tr.isPending > td {
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+
+.colType {
+  width: 13%;
+  white-space: nowrap;
+}
+
+.colApproval {
+  width: 10%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.colApprovedBy {
+  width: 16%;
+  white-space: nowrap;
+}
+
+.colDate {
+  width: 14%;
+  white-space: nowrap;
+}
+
+.cellName {
+  color: #19304d;
+}
+
+.cellName strong {
+  font-weight: 700;
+}
+
+
+:host ::ng-deep .approvalToggle.p-button,
+:host ::ng-deep .approvalToggle.p-button.p-button-icon-only,
+:host ::ng-deep .approvalToggle.p-button.p-button-rounded {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  min-width: 28px;
+  max-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0;
+  border: 1px solid #e9eef5;
+  border-radius: 50%;
+  background: #f7f9fc;
+  color: #9aa9bc;
+  font-size: 12px;
+  line-height: 1;
+  box-sizing: border-box;
+  box-shadow: none;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+
+  .p-button-icon,
+  .pi {
+    font-size: 12px;
+    line-height: 1;
+    color: inherit;
+  }
+
+  &:not(:disabled):hover {
+    background: #f7f9fc;
+    border-color: #c3d3e6;
+    color: #2b4d77;
+  }
+
+  &.approvalToggle--on {
+    background: #e8f8ed;
+    border-color: #c6ead4;
+    color: #23864f;
+
+    &:not(:disabled):hover {
+      background: #e8f8ed;
+      border-color: #a9dcbc;
+      color: #1c6f41;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  &.p-button-loading {
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+    height: 28px;
+    padding: 0;
+  }
+
+  &.p-button-loading .p-button-loading-icon {
+    font-size: 12px;
+    line-height: 1;
+  }
+}
+
+.emptyMessage {
+  padding: 52px;
+  text-align: center;
+  color: #7186a0;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .catalogPage {
+    padding: 20px 13px;
+  }
+
+  .searchField {
+    margin-inline-start: 0;
+
+    input[pInputText] {
+      width: 100%;
+    }
+  }
+}

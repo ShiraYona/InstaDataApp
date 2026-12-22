@@ -29,6 +29,22 @@ export const routes: Routes = [
     data: { crumb: 'ניהול נתונים', title: 'קטלוג נתונים דינמי' }
   },
   {
+    path: 'catalog-of-sources',
+    loadComponent: () =>
+      import('./catalog-of-sources/catalog-of-sources.component').then(
+        m => m.CatalogOfSourcesComponent
+      ),
+    data: { crumb: 'קטלוג מקורות', title: 'אישור מקורות נתונים' }
+  },
+  {
+    path: 'management-data-sources',
+    loadComponent: () =>
+      import('./management-data-sources/management-data-sources.component').then(
+        m => m.ManagementDataSourcesComponent
+      ),
+    data: { crumb: 'ניהול מקורות נתונים', title: 'ניהול מקורות נתונים' }
+  },
+  {
     path: 'display-management',
     loadComponent: () =>
       import('./display-management/display-management.component').then(

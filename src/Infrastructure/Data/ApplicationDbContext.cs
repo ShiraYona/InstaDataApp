@@ -13,6 +13,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<CtrlDataSource> CtrlDataSources => Set<CtrlDataSource>();
     public DbSet<CtrlDataSourceField> CtrlDataSourceFields => Set<CtrlDataSourceField>();
     public DbSet<CtrlDataSourceParameter> CtrlDataSourceParameters => Set<CtrlDataSourceParameter>();
+    public DbSet<CtrlApprovalSource> CtrlApprovalSources => Set<CtrlApprovalSource>();
     public DbSet<CtrlMetricDetailField> CtrlMetricDetailFields => Set<CtrlMetricDetailField>();
     public DbSet<CtrlPayment> CtrlPayments => Set<CtrlPayment>();
     public DbSet<CtrlFine> CtrlFines => Set<CtrlFine>();
