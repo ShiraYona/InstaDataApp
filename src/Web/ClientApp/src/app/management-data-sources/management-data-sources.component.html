@@ -1,1 +1,45 @@
-<p>management-data-sources works!</p>
+<div class="mgmtPage" dir="rtl">
+  <header class="screenHeader">
+    <div class="screenHeader__titles">
+      <h1 class="screenHeader__title">ניהול מקורות נתונים</h1>
+      <p class="screenHeader__subtitle">הגדרת מקורות מידע מתוך האובייקטים המאושרים בקטלוג המקורות.</p>
+    </div>
+
+    <p-button
+      icon="pi pi-plus"
+      label="הוספת מקור מידע"
+      styleClass="addSourceButton"
+      (onClick)="openAddDialog()">
+    </p-button>
+  </header>
+</div>
+
+<p-dialog
+  [visible]="addDialogVisible()"
+  (visibleChange)="addDialogVisible.set($event)"
+  [modal]="true"
+  [draggable]="true"
+  [resizable]="false"
+  [rtl]="true"
+  [showHeader]="false"
+  [dismissableMask]="false"
+  [baseZIndex]="10000"
+  appendTo="body"
+  [styleClass]="'add-source-dialog'"
+  [maskStyleClass]="'add-source-dialog-mask'"
+  [style]="{ width: 'min(760px, calc(100vw - 32px))' }">
+
+  <div class="modalHead">
+    <strong class="modalHead__title">הוספת מקור מידע</strong>
+    <button type="button" class="modalHead__close" aria-label="סגירה" (click)="closeAddDialog()">×</button>
+  </div>
+
+  <div class="modalBody">
+    <p class="modalBody__text">שלום</p>
+  </div>
+
+  <div class="modalFoot">
+    <p-button label="שמירה" styleClass="addSourceButton" (onClick)="closeAddDialog()" />
+    <p-button label="ביטול" styleClass="addSourceButton addSourceButton--light" (onClick)="closeAddDialog()" />
+  </div>
+</p-dialog>
