@@ -23,48 +23,30 @@ export interface CardIconOption {
 export interface DataSourceField {
   fieldId: number;
   label: string;
-  /** שם השדה הטכני במסד */
   fieldName: string;
-  /** סוג הנתון במסד (int, decimal, datetime...) */
   dataType: string;
   isSummable: boolean;
   isGroupable: boolean;
-  /** האם השדה מוצג בכלל — שדה מוסתר בקטלוג אינו מוצע לפירוט, לסינון וכו' */
   isVisible?: boolean | null;
-  /** האם השדה זמין לסינון — נקבע בקטלוג */
   isFilterable: boolean;
-  /** TEXT / NUMBER / DATE / LIST — קובע את רכיב הקלט של המסנן */
   filterInputType?: string | null;
-  /** CATALOG / FIXED — מהיכן מגיעים ערכי המסנן */
   valueSource?: string | null;
-  /** האם השדה יכול להיות ריק — IS_NULL / IS_NOT_NULL מוצעים רק לו */
   isNullable?: boolean | null;
 }
 
-/** אופרטור לתנאי סינון — מ-CTRL_FilterOperators */
 export interface FilterOperator {
-  /** הקוד הקנוני (EQ / NE / GT / IN / IS_NULL …) — נשמר בעץ הסינון */
   code: string;
   label: string;
-  /** false = אין רכיב ערך לתנאי עם האופרטור הזה */
   needsValue: boolean;
-  /** true = בורר ערכים מרובה (IN / NOT_IN) */
   isMultiValue: boolean;
 }
 
 export interface DataSource {
   sourceId: number;
   label: string;
-  /** TABLE / PROCEDURE */
   sourceType: string;
-  /** ROWS / SCALAR */
   outputType: string;
-  /** השדה שנקבע כשדה תאריך בקטלוג המקור — לתצוגה בלבד */
   dateFieldId: number | null;
-  /**
-   * לפרוצדורה בלבד — האם הוגדרו בקטלוג פרמטרי תאריך התחלה וסיום.
-   * הערכים אינם נדרשים מהמשתמש: הטווח נגזר מתקופת החישוב.
-   */
   hasDateParameters?: boolean;
   fields: DataSourceField[];
 }
@@ -72,7 +54,6 @@ export interface DataSource {
 
 export type FilterLogic = 'AND' | 'OR';
 
-/** תנאי סינון אחד — fieldId מתוך שדות המקור שנבחר */
 export interface FilterCondition {
   kind: 'condition';
   id: number;
@@ -160,4 +141,18 @@ export interface SourceApproval {
   isApproved: boolean;
   approvedDate: string | null;
   approvedBy: string | null;
+}
+
+
+export interface ManagedDataSource {
+  key: string;
+  sourceId: number | null;
+  sourceName: string;
+  sourceType: string;
+  outputType: string | null;
+  activeFieldCount: number;
+  fieldCount: number;
+  approvedBy: string | null;
+  approvedDate: string | null;
+  updatedDate: string | null;
 }

@@ -47,7 +47,6 @@ export class CatalogOfSourcesComponent {
 
   readonly pendingNames = signal<ReadonlySet<string>>(new Set());
 
-  // ALL = הכול / TABLE / PROCEDURE
   readonly typeFilter = signal<'ALL' | 'TABLE' | 'PROCEDURE'>('ALL');
 
   readonly typeFilterOptions: TypeFilterOption[] = [

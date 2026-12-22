@@ -494,6 +494,61 @@ export class DataDefinitionsClient {
         return _observableOf(null as any);
     }
 
+    getManagedSources(): Observable<ManagedDataSourceDto[]> {
+        let url_ = this.baseUrl + "/api/data-definitions/managed-sources";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetManagedSources(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetManagedSources(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ManagedDataSourceDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ManagedDataSourceDto[]>;
+        }));
+    }
+
+    protected processGetManagedSources(response: HttpResponseBase): Observable<ManagedDataSourceDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(ManagedDataSourceDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getSource(sourceId: number): Observable<DataSourceDto> {
         let url_ = this.baseUrl + "/api/data-definitions/sources/{sourceId}";
         if (sourceId === undefined || sourceId === null)
@@ -3307,6 +3362,74 @@ export interface ILookupOptionDto {
     isSum?: boolean;
     code?: string | undefined;
     requiresSumField?: boolean;
+}
+
+export class ManagedDataSourceDto implements IManagedDataSourceDto {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    outputType?: string | undefined;
+    activeFieldCount?: number;
+    fieldCount?: number;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    updatedDate?: Date | undefined;
+
+    constructor(data?: IManagedDataSourceDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceId = _data["sourceId"];
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.outputType = _data["outputType"];
+            this.activeFieldCount = _data["activeFieldCount"];
+            this.fieldCount = _data["fieldCount"];
+            this.approvedBy = _data["approvedBy"];
+            this.approvedDate = _data["approvedDate"] ? new Date(_data["approvedDate"].toString()) : <any>undefined;
+            this.updatedDate = _data["updatedDate"] ? new Date(_data["updatedDate"].toString()) : <any>undefined;
+        }
+    }
+
+    static fromJS(data: any): ManagedDataSourceDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new ManagedDataSourceDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceId"] = this.sourceId;
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["outputType"] = this.outputType;
+        data["activeFieldCount"] = this.activeFieldCount;
+        data["fieldCount"] = this.fieldCount;
+        data["approvedBy"] = this.approvedBy;
+        data["approvedDate"] = this.approvedDate ? this.approvedDate.toISOString() : <any>undefined;
+        data["updatedDate"] = this.updatedDate ? this.updatedDate.toISOString() : <any>undefined;
+        return data;
+    }
+}
+
+export interface IManagedDataSourceDto {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    outputType?: string | undefined;
+    activeFieldCount?: number;
+    fieldCount?: number;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    updatedDate?: Date | undefined;
 }
 
 export class DataSourceDto implements IDataSourceDto {

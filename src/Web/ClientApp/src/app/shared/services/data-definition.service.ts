@@ -8,6 +8,7 @@ import {
   FilterOperator,
   FilterValueOption,
   LookupOption,
+  ManagedDataSource,
   MetricDraft,
   PreviewResult,
   SourceDateBounds
@@ -48,6 +49,11 @@ export class DataDefinitionService {
 
   getSourceFields(sourceId: number): Observable<DataSource> {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
+  }
+
+  /** כל המקורות המאושרים — לטבלת ניהול מקורות נתונים */
+  getManagedSources(): Observable<ManagedDataSource[]> {
+    return this.http.get<ManagedDataSource[]>(`${this.baseUrl}/managed-sources`);
   }
 
   /** תקופות החישוב לטופס הנתון — כולל "טווח תאריכים" */
