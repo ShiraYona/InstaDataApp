@@ -37,6 +37,14 @@ export const routes: Routes = [
     data: { crumb: 'קטלוג מקורות', title: 'אישור מקורות נתונים' }
   },
   {
+    path: 'management-data-sources',
+    loadComponent: () =>
+      import('./management-data-sources/management-data-sources.component').then(
+        m => m.ManagementDataSourcesComponent
+      ),
+    data: { crumb: 'ניהול מקורות נתונים', title: 'ניהול מקורות נתונים' }
+  },
+  {
     path: 'display-management',
     loadComponent: () =>
       import('./display-management/display-management.component').then(
