@@ -39,12 +39,10 @@ WHERE p.is_ms_shipped = 0 AND s.name <> 'sys'
 ORDER BY s.name, p.name";
 
     private readonly IApplicationDbContext _context;
-    private readonly IUser _user;
 
-    public GetSourceApprovalCatalogQueryHandler(IApplicationDbContext context, IUser user)
+    public GetSourceApprovalCatalogQueryHandler(IApplicationDbContext context)
     {
         _context = context;
-        _user = user;
     }
 
     public async Task<List<SourceApprovalDto>> Handle(
@@ -62,8 +60,6 @@ ORDER BY s.name, p.name";
 
         var dbObjects = new List<(string Schema, string Name, string Type)>();
 
-        // השורות של המשתמש המחובר מסומנות כמאושרות אצלו; שורות של משתמשים אחרים לא מוצגות.
-        var currentUser = _user.Id;
         if (includeTables)
         {
             dbObjects.AddRange(await ReadObjectsAsync(connection, TablesQuery, "TABLE", cancellationToken));
@@ -74,15 +70,16 @@ ORDER BY s.name, p.name";
             dbObjects.AddRange(await ReadObjectsAsync(connection, ProceduresQuery, "PROCEDURE", cancellationToken));
         }
 
+        // מצב האישור הוא כללי — נקבע לפי קיום רשומה ב-DB מכל משתמש, ולא לפי המשתמש המחובר.
+        // "אושר על ידי" מציג את המאשר הראשון (המוקדם ביותר) ואינו מתחלף עם אישורים נוספים.
         var approvals = await _context.CtrlApprovalSources.AsNoTracking()
-            .Where(a => a.UserName == null || a.UserName == currentUser)
-            .Select(a => new { a.SourceName, a.SourceType, a.CreatedDate, a.UserName })
+            .Select(a => new { a.ApprovalSourceID, a.SourceName, a.SourceType, a.CreatedDate, a.UserName })
             .ToListAsync(cancellationToken);
         var approvedByKey = approvals
             .GroupBy(a => (a.SourceName.ToUpperInvariant(), a.SourceType.ToUpperInvariant()))
             .ToDictionary(
                 g => g.Key,
-                g => g.OrderByDescending(a => a.CreatedDate).First());
+                g => g.OrderBy(a => a.CreatedDate).ThenBy(a => a.ApprovalSourceID).First());
 
         return dbObjects
             .Select(o =>

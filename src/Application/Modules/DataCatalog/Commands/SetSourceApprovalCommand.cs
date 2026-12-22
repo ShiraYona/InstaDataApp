@@ -35,8 +35,10 @@ public class SetSourceApprovalCommandHandler : IRequestHandler<SetSourceApproval
             return false;
         }
 
+        // האישור הוא כללי — נקבע לפי קיום רשומה מכל משתמש, ולא לפי המשתמש המחובר בלבד.
+        // כך כל המשתמשים רואים אותו מצב, וביטול אישור עובד גם אצל מי שלא אישר בעצמו.
         var existing = await _context.CtrlApprovalSources
-            .FirstOrDefaultAsync(a => a.SourceName == name && a.SourceType == sourceType && a.UserName == currentUser, cancellationToken);
+            .FirstOrDefaultAsync(a => a.SourceName == name && a.SourceType == sourceType, cancellationToken);
 
         if (request.IsApproved)
         {
@@ -55,12 +57,17 @@ public class SetSourceApprovalCommandHandler : IRequestHandler<SetSourceApproval
         }
         else
         {
-            if (existing is null)
+            // הביטול חל על כל הרשומות של המקור — כי האישור הוא כללי.
+            var allRows = await _context.CtrlApprovalSources
+                .Where(a => a.SourceName == name && a.SourceType == sourceType)
+                .ToListAsync(cancellationToken);
+
+            if (allRows.Count == 0)
             {
                 return true;   // לא מאושר מלכתחילה
             }
 
-            _context.CtrlApprovalSources.Remove(existing);
+            _context.CtrlApprovalSources.RemoveRange(allRows);
         }
 
         await _context.SaveChangesAsync(cancellationToken);

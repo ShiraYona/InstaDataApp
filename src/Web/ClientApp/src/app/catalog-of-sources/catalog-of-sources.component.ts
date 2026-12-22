@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, QueryList, ViewChild, ViewChildren, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { EMPTY, Subject, Subscription, catchError, finalize, map, merge, timer } from 'rxjs';
@@ -7,7 +7,8 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectButtonModule } from 'primeng/selectbutton';
-import { TableModule } from 'primeng/table';
+import { SortIcon, Table, TableModule } from 'primeng/table';
+import { SortMeta } from 'primeng/api';
 import { TooltipModule } from 'primeng/tooltip';
 import { SourceApproval } from '../shared/models/data-definition.model';
 import { DisplayLayoutService } from '../shared/services/display-layout.service';
@@ -39,15 +40,11 @@ export class CatalogOfSourcesComponent {
   private readonly displayLayout = inject(DisplayLayoutService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** כל המקורות שנטענו מהשרת; הסינון מתבצע מקומית מעליהם */
   readonly sources = signal<SourceApproval[]>([]);
-  /** טעינה ראשונה — הטבלה ריקה, ולכן מוצג סימון הטעינה שלה */
   readonly loading = signal(false);
-  /** טעינה חוזרת מעל נתונים קיימים — פס דקיק בלבד, בלי להבהב */
   readonly refreshing = signal(false);
   readonly error = signal<string | null>(null);
 
-  /** שמות האובייקטים ששינוי האישור שלהם נשלח כרגע — למניעת לחיצה כפולה */
   readonly pendingNames = signal<ReadonlySet<string>>(new Set());
 
   // ALL = הכול / TABLE / PROCEDURE
@@ -59,7 +56,6 @@ export class CatalogOfSourcesComponent {
     { label: 'פרוצדורות', value: 'PROCEDURE' }
   ];
 
-  /** חיפוש חופשי לפי שם או סכימה — מסונן בצד הלקוח */
   readonly searchTerm = signal('');
 
   readonly filteredSources = computed(() => {
@@ -80,16 +76,10 @@ export class CatalogOfSourcesComponent {
 
   readonly approvedCount = computed(() => this.sources().filter(s => s.isApproved).length);
 
-  /** האם הטבלה באמת ריקה — רק אחרי שנטענו נתונים ואין שגיאה, ולעולם לא בזמן טעינה */
   readonly hasNoRows = computed(
     () => this.filteredSources().length === 0 && !this.loading() && !this.refreshing() && !this.error()
   );
 
-  /**
-   * מפעיל טעינה. בקשה חדשה בזמן שיש בקשה בתעופה מצטרפת אליה (merge),
-   * כך שלחיצות/סינונים מהירים לא שולחים בקשות כפולות ולא מחליפים נתונים שוב.
-   * בריענון ממתינים 250ms לפני הצגת הסימון, כדי שטעינה מהירה לא תהבהב כלל.
-   */
   private readonly loadTrigger = new Subject<boolean>();
   private inFlight: Subscription | null = null;
 
@@ -98,16 +88,14 @@ export class CatalogOfSourcesComponent {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(refresh => this.startLoad(refresh));
 
-    // טעינה ראשונית בכניסה למסך
     this.load();
   }
 
   private startLoad(refresh: boolean): void {
     if (this.inFlight) {
-      return; // בקשה כבר רצה — התוצאה שלה מספיקה
+      return; 
     }
 
-    // בריענון: אל תראה כלום ב-250ms הראשונים, ואז הדלק את הפס
     const spinner$ = refresh ? timer(250) : EMPTY;
 
     this.loading.set(!refresh);
@@ -128,7 +116,6 @@ export class CatalogOfSourcesComponent {
         this.refreshing.set(false);
       })
     ).subscribe(result => {
-      // רק מערך אמיתי מהשרת מחליף את הנתונים — לא "true" שהגיע מהטיימר
       if (Array.isArray(result)) {
         this.sources.set(result as SourceApproval[]);
       }
@@ -136,17 +123,46 @@ export class CatalogOfSourcesComponent {
   }
 
   load(): void {
-    // ריענון: אם כבר יש נתונים — סימון עדין; אחרת טעינה ראשונה
     this.loadTrigger.next(this.sources().length > 0);
   }
 
-  /** סינון לפי סוג — מקומי בלבד, בלי שליפה מהשרת */
   setTypeFilter(type: 'ALL' | 'TABLE' | 'PROCEDURE'): void {
     this.typeFilter.set(type);
   }
 
   onSearch(event: Event): void {
     this.searchTerm.set((event.target as HTMLInputElement).value);
+  }
+
+  private readonly sortClicks = new Map<string, number>();
+  @ViewChildren(SortIcon) private sortIcons!: QueryList<SortIcon>;
+  @ViewChild('table') private table!: Table;
+  /** הסדר המקורי מהשרת — PrimeNG ממיין את המערך במקום, ולכן שומרים עותק */
+  private originalOrder: SourceApproval[] = [];
+  private isSorted = false;
+
+  onSortChange(event: SortMeta): void {
+    if (event.order === 0) {
+      return;
+    }
+
+    const clicks = (this.sortClicks.get(event.field) ?? 0) + 1;
+    this.sortClicks.set(event.field, clicks);
+
+    if (clicks % 3 === 0) {
+      // לחיצה שלישית: מבטלים את המיון בטבלה, ואז מחזירים את הסדר המקורי
+      this.isSorted = false;
+      this.table.sortField = null;
+      this.table.sortOrder = 0;
+      this.table.value = [...this.originalOrder];
+      this.sortIcons.forEach(icon => icon.updateSortState());
+      return;
+    }
+
+    if (!this.isSorted) {
+      this.originalOrder = [...this.sources()];
+      this.isSorted = true;
+    }
   }
 
   isPending(sourceName: string): boolean {
@@ -165,10 +181,13 @@ export class CatalogOfSourcesComponent {
 
     this.sourceCatalog.setApproval(source.sourceName, source.sourceType as 'TABLE' | 'PROCEDURE', next).subscribe({
       next: () => {
-        // מעדכנים רק את השורה הזו — אין שליפה מחדש של כל הקטלוג
         this.patchRow(source,
           next
-            ? { isApproved: true, approvedDate: new Date().toISOString(), approvedBy: this.currentUserName() }
+            ? {
+                isApproved: true,
+                approvedDate: source.isApproved ? source.approvedDate : new Date().toISOString(),
+                approvedBy: source.isApproved ? source.approvedBy : this.currentUserName()
+              }
             : { isApproved: false, approvedDate: null, approvedBy: null }
         );
         this.clearPending(source.sourceName);

@@ -52,6 +52,7 @@
       [class.panel__table--busy]="loading() || refreshing()"
       [class.panel__table--firstLoad]="loading() && sources().length === 0">
       <p-table
+        #table
         [value]="filteredSources()"
         dataKey="sourceName"
         styleClass="catalogTable"
@@ -59,15 +60,16 @@
         [paginator]="filteredSources().length > 15"
         [rows]="15"
         [rowsPerPageOptions]="[15, 30, 50]"
-        [scrollable]="true">
+        [scrollable]="true"
+        (onSort)="onSortChange($event)">
 
         <ng-template pTemplate="header">
           <tr>
-            <th>שם המקור</th>
-            <th class="colType">סוג</th>
-            <th class="colApproval">מאושר</th>
-            <th class="colApprovedBy">אושר על ידי</th>
-            <th class="colDate">תאריך אישור</th>
+            <th pSortableColumn="sourceName">שם המקור <p-sortIcon field="sourceName" /></th>
+            <th class="colType" pSortableColumn="sourceType">סוג <p-sortIcon field="sourceType" /></th>
+            <th class="colApproval" pSortableColumn="isApproved">מאושר <p-sortIcon field="isApproved" /></th>
+            <th class="colApprovedBy" pSortableColumn="approvedBy">אושר על ידי <p-sortIcon field="approvedBy" /></th>
+            <th class="colDate" pSortableColumn="approvedDate">תאריך אישור <p-sortIcon field="approvedDate" /></th>
           </tr>
         </ng-template>
 
