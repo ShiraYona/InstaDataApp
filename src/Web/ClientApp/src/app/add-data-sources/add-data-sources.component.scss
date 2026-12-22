@@ -1,0 +1,251 @@
+// תוכן דיאלוג "הוספת מקור מידע" — מוצג בתוך הדיאלוג של מסך ניהול מקורות נתונים
+:host {
+  display: block;
+  direction: rtl;
+  font-family: Arial, 'Segoe UI', sans-serif;
+  color: #19304d;
+}
+
+/* ---------- מסגרת הדיאלוג ---------- */
+/* הרקע מועבר ל-body, ולכן עיצובו גלובלי (לא תחת :host) */
+::ng-deep .add-source-dialog-mask.p-dialog-mask {
+  background: #16334c40;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+:host ::ng-deep .add-source-dialog.p-dialog {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px #16334c33;
+}
+
+:host ::ng-deep .add-source-dialog .p-dialog-content {
+  padding: 0;
+}
+
+.modalHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e2eaf4;
+  background: #f7fafd;
+}
+
+.modalHead__title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.modalHead__close {
+  border: 0;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  color: #6e8198;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.modalHead__close:hover {
+  background: #e8eff7;
+  color: #19304d;
+}
+
+.modalBody {
+  min-height: 120px;
+}
+
+.modalFoot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-start;
+  padding: 14px 20px;
+  border-top: 1px solid #e2eaf4;
+  background: #f7fafd;
+}
+
+:host ::ng-deep .modalFoot .addSourceButton.p-button {
+  height: 2.25rem;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #1f5fa8;
+  border: 1px solid #1f5fa8;
+  color: #fff;
+}
+
+:host ::ng-deep .modalFoot .addSourceButton.p-button:not(:disabled):hover {
+  background: #17497f;
+  border-color: #17497f;
+}
+
+:host ::ng-deep .modalFoot .addSourceButton--light.p-button,
+:host ::ng-deep .modalFoot .addSourceButton--light.p-button:not(:disabled):hover {
+  background: #fff;
+  border: 1px solid #cfdbe9;
+  color: #19304d;
+}
+
+.addSource {
+  padding: 18px 20px 4px;
+}
+
+.addSource__message {
+  display: block;
+  margin-bottom: 14px;
+}
+
+/* ---------- שדות עליונים ---------- */
+.addSource__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-bottom: 18px;
+}
+
+.addSource__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.addSource__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3d5673;
+}
+
+.addSource__label small {
+  font-weight: 400;
+  color: #6e8198;
+}
+
+.addSource__readonly {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 10px;
+  border: 1px solid #e2eaf4;
+  border-radius: 8px;
+  background: #f7fafd;
+  font-size: 13px;
+  color: #19304d;
+}
+
+.req {
+  color: #c0392b;
+}
+
+.radioRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.25rem;
+  font-size: 13px;
+}
+
+.radioRow label {
+  margin-inline-end: 12px;
+  cursor: pointer;
+}
+
+/* ---------- טבלת השדות ---------- */
+.fieldsBlock {
+  border: 1px solid #e2eaf4;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.fieldsBlock__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: #f7fafd;
+  border-bottom: 1px solid #e2eaf4;
+}
+
+.fieldsBlock__count {
+  font-size: 13px;
+  color: #3d5673;
+}
+
+.fieldsBlock__actions {
+  display: flex;
+  gap: 4px;
+}
+
+:host ::ng-deep .fieldsTable .p-datatable-thead > tr > th {
+  font-size: 12px;
+  font-weight: 700;
+  color: #3d5673;
+  background: #eef4fb;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .fieldsTable .p-datatable-tbody > tr > td {
+  font-size: 13px;
+  padding: 6px 8px;
+  vertical-align: middle;
+}
+
+.rowInactive {
+  background: #fbfcfe;
+  color: #8a9bb0;
+}
+
+.mono {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  direction: ltr;
+  text-align: right;
+}
+
+.na {
+  color: #b6c3d2;
+}
+
+.empty {
+  text-align: center;
+  color: #6e8198;
+  padding: 24px 0;
+}
+
+.addSource__placeholder {
+  margin: 0;
+  padding: 28px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #6e8198;
+}
+
+/* ---------- ולידציה ---------- */
+.validationList {
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #8a2f22;
+}
+
+.sourceOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sourceOption__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
