@@ -242,6 +242,30 @@
   width: 100%;
 }
 
+/* ---------- רשימת האפשרויות (Overlay) ---------- */
+/*
+  ב-PrimeNG 18 כלל בונה-הנושא `.p-select .p-select-overlay { min-width: 100% }`
+  דורס את ה-min-width inline, ולכן הרשימה נפתחת ברוחב העמוד במקום ברוחב השדה.
+  ה-overlay נשאר בתוך הרכיב (ללא appendTo="body"), ולכן ::ng-deep תופס אותו.
+*/
+:host ::ng-deep .demo-select-panel.p-select-overlay {
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1px solid #e2e7ef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 32px #06102c1f;
+  overflow: hidden;
+}
+
+:host ::ng-deep .demo-select-panel.p-select-overlay .p-select-list-container {
+  max-height: min(320px, calc(100vh - 120px));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
 .sourceOption__name {
   flex: 1;
   min-width: 0;

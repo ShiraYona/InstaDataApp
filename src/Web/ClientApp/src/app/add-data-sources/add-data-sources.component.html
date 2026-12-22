@@ -40,7 +40,7 @@
         [ngModel]="selectedKey()"
         (ngModelChange)="selectedKey.set($event); onSourceChange()"
         [showClear]="true"
-        appendTo="body"
+        panelStyleClass="demo-select-panel"
         styleClass="w-full">
         <ng-template pTemplate="item" let-item>
           <div class="sourceOption">
@@ -210,7 +210,7 @@
                 optionLabel="label"
                 optionValue="value"
                 placeholder="—"
-                appendTo="body"
+                panelStyleClass="demo-select-panel"
                 styleClass="w-full"
                 [disabled]="!row.isActive || !row.isFilterable"
                 [ngModel]="row.filterInputType"
@@ -222,7 +222,7 @@
                 optionLabel="label"
                 optionValue="value"
                 placeholder="—"
-                appendTo="body"
+                panelStyleClass="demo-select-panel"
                 styleClass="w-full"
                 [disabled]="!row.isActive || !row.isFilterable || row.filterInputType !== 'LIST'"
                 [ngModel]="row.valueSource"
