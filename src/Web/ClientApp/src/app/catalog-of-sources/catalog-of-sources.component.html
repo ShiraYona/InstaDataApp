@@ -31,7 +31,7 @@
           type="text"
           [value]="searchTerm()"
           (input)="onSearch($event)"
-          placeholder="חיפוש לפי שם או סכימה" />
+          placeholder="חיפוש בכל השדות" />
       </span>
 
       <p-button
@@ -78,7 +78,7 @@
             <td class="cellName"><strong>{{ source.sourceName }}</strong></td>
             <td>
               <span class="statusPill" [class.statusPill--off]="source.sourceType === 'PROCEDURE'">
-                {{ source.sourceType === 'PROCEDURE' ? 'פרוצדורה' : 'טבלה' }}
+                {{ sourceTypeLabel(source.sourceType) }}
               </span>
             </td>
             <td class="colApproval">

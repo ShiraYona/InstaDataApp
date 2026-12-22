@@ -68,11 +68,35 @@ export class CatalogOfSourcesComponent {
     if (!term) {
       return rows;
     }
-    return rows.filter(s =>
-      String(s.sourceName ?? '').toLocaleLowerCase().includes(term) ||
-      String(s.schemaName ?? '').toLocaleLowerCase().includes(term)
-    );
+    return rows.filter(s => this.rowSearchText(s).includes(term));
   });
+
+  /** טקסט החיפוש של שורה — כל השדות המוצגים בטבלה, כולל תוויות הסוג והתאריך בפורמט התצוגה */
+  private rowSearchText(source: SourceApproval): string {
+    const typeLabel = this.sourceTypeLabel(source.sourceType);
+    const dateLabel = source.approvedDate
+      ? new DatePipe('he-IL').transform(source.approvedDate, 'dd/MM/yyyy') ?? ''
+      : '';
+
+    return [
+      source.sourceName,
+      source.schemaName,
+      source.sourceType,
+      typeLabel,
+      source.isApproved ? 'מאושר' : 'לא מאושר',
+      source.approvedBy,
+      source.approvedDate,
+      dateLabel
+    ]
+      .filter((value): value is string => !!value)
+      .join(' ')
+      .toLocaleLowerCase();
+  }
+
+  /** תווית הסוג כפי שמוצגת בטבלה — משמשת גם לחיפוש */
+  sourceTypeLabel(sourceType: string): string {
+    return String(sourceType).toUpperCase() === 'PROCEDURE' ? 'פרוצדורה' : 'טבלה';
+  }
 
   readonly approvedCount = computed(() => this.sources().filter(s => s.isApproved).length);
 
