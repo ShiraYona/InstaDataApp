@@ -106,6 +106,7 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
                 return Fail(rows, $"שדה הסיכום '{valueColumn}' אינו קיים בטבלת המקור.");
             }
         }
+
         var periodDays = canonical.CalculationDayId is int periodId
             ? await _context.CalculationDays.AsNoTracking()
                 .Where(period => period.Id == periodId)
@@ -113,29 +114,43 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
 
-        var (dateWhere, dateParams) = await PeriodWhereAsync(
-            source, periodDays, canonical.DateFieldId, draft.DateFromValue, draft.DateToValue, cancellationToken);
+        var (fromDate, toDate) = await ResolvePreviewRangeAsync(
+            connection, source, periodDays, canonical.DateFieldId,
+            draft.DateFromValue, draft.DateToValue, cancellationToken);
 
-        var (filterWhere, filterParams) = await FilterWhereAsync(source, draft.Filters, cancellationToken);
+        var dateFieldName = await ResolveDateFieldNameAsync(
+            source, canonical.DateFieldId, cancellationToken);
 
-        var where = CombineWheres(dateWhere, filterWhere);
-        var parameters = CombineParams(dateParams, filterParams);
+        var conditionsJson = await BuildConditionsJsonAsync(source, draft.Filters, cancellationToken);
 
-        await using var command = connection.CreateCommand();
-        command.CommandText = BuildSelect(source, aggregate, where);
-        foreach (var (name, value) in parameters)
-        {
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = name;
-            parameter.Value = value ?? DBNull.Value;
-            command.Parameters.Add(parameter);
-        }
+        var schema = string.IsNullOrWhiteSpace(source.SchemaName) ? "dbo" : source.SchemaName;
 
         decimal total;
         try
         {
-            var raw = await command.ExecuteScalarAsync(cancellationToken);
-            total = raw is null or DBNull ? 0m : Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
+            await using var command = connection.CreateCommand();
+            command.CommandType = CommandType.StoredProcedure;
+            command.CommandText = "dbo.usp_Metrics_Fetch";
+            command.CommandTimeout = 60;
+
+            AddParam(command, "@SourceID", source.SourceID, DbType.Int32);
+            AddParam(command, "@SchemaName", schema, DbType.String, 128);
+            AddParam(command, "@ObjectName", source.ObjectName, DbType.String, 128);
+            AddParam(command, "@CalcType", calcCode, DbType.String, 50);
+            AddParam(command, "@ValueColumn", valueColumn, DbType.String, 128);
+            AddParam(command, "@GroupColumn", null, DbType.String, 128);
+            AddParam(command, "@DateColumn", dateFieldName, DbType.String, 128);
+            AddParam(command, "@FromDate", fromDate?.ToDateTime(TimeOnly.MinValue), DbType.Date);
+            AddParam(command, "@ToDate", toDate?.ToDateTime(TimeOnly.MinValue), DbType.Date);
+            AddParam(command, "@ConditionsJson", conditionsJson, DbType.String, -1);
+            AddParam(command, "@Top", 1, DbType.Int32);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            total = 0m;
+            if (await reader.ReadAsync(cancellationToken) && !reader.IsDBNull(2))
+            {
+                total = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
+            }
         }
         catch (DbException ex)
         {
@@ -143,6 +158,105 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         }
 
         return new PreviewResultDto { Rows = rows, Total = (long)Math.Round(total) };
+    }
+
+    private async Task<string?> BuildConditionsJsonAsync(
+        CtrlDataSource source, MetricFilterNodeDto? root, CancellationToken cancellationToken)
+    {
+        if (root is null || !IsGroup(root))
+        {
+            return null;
+        }
+
+        if (!await MetricCatalogCheck.AreFieldsOfSourceAsync(
+                _context, source.SourceID, MetricFilterTree.CollectFieldIds(root), cancellationToken))
+        {
+            return null;
+        }
+
+        var fields = await _context.CtrlDataSourceFields.AsNoTracking()
+            .Where(f => f.SourceID == source.SourceID && f.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var operators = await MetricFilterSql.LoadOperatorRulesAsync(_context, cancellationToken);
+
+        var (clause, _) = MetricFilterSql.Build(
+            root, MetricFilterSql.ActiveFieldNames(fields, source.SourceID), operators);
+
+        return clause.Length == 0 ? null : MetricFilterJson.Serialize(root);
+    }
+
+    private async Task<string?> ResolveDateFieldNameAsync(
+        CtrlDataSource source, int? dateFieldId, CancellationToken cancellationToken)
+    {
+        var resolvedFieldId = dateFieldId ?? source.DateFieldID;
+
+        if (resolvedFieldId is null)
+        {
+            return null;
+        }
+
+        var name = await _context.CtrlDataSourceFields.AsNoTracking()
+            .Where(f => f.SourceID == source.SourceID && f.FieldID == resolvedFieldId)
+            .Select(f => f.FieldName)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return name is { Length: > 0 } && Safe.IsMatch(name) ? name : null;
+    }
+
+    private async Task<(DateOnly? From, DateOnly? To)> ResolvePreviewRangeAsync(
+        DbConnection connection,
+        CtrlDataSource source,
+        int? periodDays,
+        int? dateFieldId,
+        string? dateFromValue,
+        string? dateToValue,
+        CancellationToken cancellationToken)
+    {
+        var useExplicitRange = periodDays is null;
+
+        if (!useExplicitRange && periodDays <= 0)
+        {
+            return (null, null);
+        }
+
+        var dateFieldName = await ResolveDateFieldNameAsync(source, dateFieldId, cancellationToken);
+        if (dateFieldName is null)
+        {
+            return (null, null);
+        }
+
+        var actualColumns = await ActualColumnsAsync(connection, source, cancellationToken);
+        if (!IsDateColumn(actualColumns, dateFieldName))
+        {
+            return (null, null);
+        }
+
+        if (useExplicitRange)
+        {
+            var fallsBackToBounds = string.IsNullOrWhiteSpace(dateFromValue) && string.IsNullOrWhiteSpace(dateToValue);
+
+            if (fallsBackToBounds)
+            {
+                var bounds = await ExplicitDateRangeResolver.ResolveAsync(
+                    connection, source, dateFieldName, column => IsDateColumn(actualColumns, column), cancellationToken);
+
+                return bounds is null ? (null, null) : (bounds.Value.From, bounds.Value.To);
+            }
+
+            if (!TryParseDate(dateFromValue, out var rangeFrom) || !TryParseDate(dateToValue, out var rangeTo))
+            {
+                return (null, null);
+            }
+
+            var start = DateOnly.FromDateTime(rangeFrom);
+            var end = DateOnly.FromDateTime(rangeTo);
+
+            return start > end ? (end, start) : (start, end);
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return (today.AddDays(-(periodDays.GetValueOrDefault() - 1)), today);
     }
 
     private async Task<PreviewResultDto> PreviewProcedureAsync(
@@ -233,178 +347,14 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
     private static bool ColumnExists(Dictionary<string, string> actual, string? column) =>
         column is { Length: > 0 } && actual.ContainsKey(column);
 
-    private async Task<(string Where, Dictionary<string, object?> Params)> PeriodWhereAsync(
-        CtrlDataSource source,
-        int? periodDays,
-        int? dateFieldId,
-        string? dateFromValue,
-        string? dateToValue,
-        CancellationToken cancellationToken)
+    private static void AddParam(DbCommand cmd, string name, object? value, DbType type, int? size = null)
     {
-        var parameters = new Dictionary<string, object?>();
-
-        var useExplicitRange = periodDays is null;
-
-        if (!useExplicitRange && periodDays <= 0)
-        {
-            return ("", parameters);
-        }
-
-        var resolvedFieldId = dateFieldId ?? source.DateFieldID;
-
-        var dateFieldName = resolvedFieldId is null
-            ? null
-            : await _context.CtrlDataSourceFields.AsNoTracking()
-                .Where(f => f.SourceID == source.SourceID && f.FieldID == resolvedFieldId)
-                .Select(f => f.FieldName)
-                .FirstOrDefaultAsync(cancellationToken);
-
-        if (dateFieldName is null || !Safe.IsMatch(dateFieldName))
-        {
-            return ("", parameters);
-        }
-
-        var columnsConnection = _context.Database.GetDbConnection();
-        if (columnsConnection.State != ConnectionState.Open)
-        {
-            await columnsConnection.OpenAsync(cancellationToken);
-        }
-        var actualColumns = await ActualColumnsAsync(columnsConnection, source, cancellationToken);
-        if (!IsDateColumn(actualColumns, dateFieldName))
-        {
-            return ("", parameters);
-        }
-
-        if (useExplicitRange)
-        {
-            var fallsBackToBounds = string.IsNullOrWhiteSpace(dateFromValue) && string.IsNullOrWhiteSpace(dateToValue);
-
-            if (fallsBackToBounds)
-            {
-                var bounds = await ExplicitDateRangeResolver.ResolveAsync(
-                    columnsConnection, source, dateFieldName, column => IsDateColumn(actualColumns, column), cancellationToken);
-
-                if (bounds is null)
-                {
-                    return ("", parameters);
-                }
-
-                parameters["@pFrom"] = bounds.Value.From.ToDateTime(TimeOnly.MinValue);
-                parameters["@pTo"] = bounds.Value.To.ToDateTime(TimeOnly.MinValue).AddDays(1);
-
-                return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
-            }
-
-            if (!TryParseDate(dateFromValue, out var rangeFrom) || !TryParseDate(dateToValue, out var rangeTo))
-            {
-                return ("", parameters);
-            }
-
-            if (rangeFrom > rangeTo)
-            {
-                (rangeFrom, rangeTo) = (rangeTo, rangeFrom);
-            }
-
-            parameters["@pFrom"] = rangeFrom;
-            parameters["@pTo"] = rangeTo.AddDays(1);
-
-            return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
-        }
-
-        var to = DateTime.Today.AddDays(1);
-        var from = DateTime.Today.AddDays(-(periodDays.GetValueOrDefault() - 1));
-
-        parameters["@pFrom"] = from;
-        parameters["@pTo"] = to;
-
-        return ($" WHERE [{dateFieldName}] >= @pFrom AND [{dateFieldName}] < @pTo", parameters);
-    }
-
-    private async Task<(string Where, Dictionary<string, object?> Params)> FilterWhereAsync(
-        CtrlDataSource source,
-        MetricFilterNodeDto? root,
-        CancellationToken cancellationToken)
-    {
-        var parameters = new Dictionary<string, object?>();
-
-        if (root is null || !IsGroup(root))
-        {
-            return ("", parameters);
-        }
-
-        if (!await MetricCatalogCheck.AreFieldsOfSourceAsync(
-                _context, source.SourceID, MetricFilterTree.CollectFieldIds(root), cancellationToken))
-        {
-            return ("", parameters);
-        }
-
-        var fields = await _context.CtrlDataSourceFields.AsNoTracking()
-            .Where(f => f.SourceID == source.SourceID && f.IsActive)
-            .ToListAsync(cancellationToken);
-
-        var operators = await MetricFilterSql.LoadOperatorRulesAsync(_context, cancellationToken);
-
-        var (sql, filterParams) = MetricFilterSql.Build(
-            root, MetricFilterSql.ActiveFieldNames(fields, source.SourceID), operators);
-
-        if (sql.Length == 0)
-        {
-            return ("", parameters);
-        }
-
-        foreach (var (name, value) in filterParams)
-        {
-            parameters[name] = value;
-        }
-
-        return ($" WHERE ({sql})", parameters);
-    }
-
-    private static string BuildSelect(CtrlDataSource source, string aggregate, string where)
-    {
-        var schema = string.IsNullOrWhiteSpace(source.SchemaName) ? "dbo" : source.SchemaName;
-        var target = Safe.IsMatch(schema)
-            ? $"[{schema}].[{source.ObjectName}]"
-            : $"[{source.ObjectName}]";
-
-        return $"SELECT {aggregate} FROM {target}{where}";
-    }
-
-    private static string CombineWheres(string dateWhere, string filterWhere)
-    {
-        if (dateWhere.Length == 0)
-        {
-            return filterWhere;
-        }
-
-        if (filterWhere.Length == 0)
-        {
-            return dateWhere;
-        }
-
-        return $"{dateWhere} AND{filterWhere.Substring(" WHERE ".Length)}";
-    }
-
-    private static Dictionary<string, object?> CombineParams(
-        Dictionary<string, object?> first,
-        Dictionary<string, object?> second)
-    {
-        if (second.Count == 0)
-        {
-            return first;
-        }
-
-        if (first.Count == 0)
-        {
-            return second;
-        }
-
-        var merged = new Dictionary<string, object?>(first, StringComparer.Ordinal);
-        foreach (var (name, value) in second)
-        {
-            merged[name] = value;
-        }
-        return merged;
+        var parameter = cmd.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = type;
+        if (size is int s) parameter.Size = s;
+        parameter.Value = value ?? DBNull.Value;
+        cmd.Parameters.Add(parameter);
     }
 
     private static bool IsGroup(MetricFilterNodeDto node) =>
