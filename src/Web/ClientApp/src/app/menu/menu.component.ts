@@ -23,6 +23,8 @@ export class MenuComponent implements OnDestroy {
   mainItems: NavItem[] = [
     { label: 'לוח בקרה',        icon: '▦', routerLink: '/control-panel' },
     { label: 'ניהול נתונים',    icon: '▤', routerLink: '/data-management' },
+    { label: 'קטלוג מקורות',    icon: '◫', routerLink: '/catalog-of-sources' },
+    { label: 'ניהול מקורות נתונים', icon: '⌸', routerLink: '/management-data-sources' },
     { label: 'ניהול תצוגה',     icon: '⚙', routerLink: '/display-management' },
     { label: 'משימות ובקרה',    icon: '☑', routerLink: '/tasks' }
   ];

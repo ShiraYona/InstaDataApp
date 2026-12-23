@@ -311,6 +311,294 @@ export class DataCatalogClient {
         }
         return _observableOf(null as any);
     }
+
+    getSourceCatalog(sourceType: string | null | undefined): Observable<SourceApprovalDto[]> {
+        let url_ = this.baseUrl + "/api/DataCatalog/sources?";
+        if (sourceType !== undefined && sourceType !== null)
+            url_ += "sourceType=" + encodeURIComponent("" + sourceType) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetSourceCatalog(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetSourceCatalog(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<SourceApprovalDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<SourceApprovalDto[]>;
+        }));
+    }
+
+    protected processGetSourceCatalog(response: HttpResponseBase): Observable<SourceApprovalDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(SourceApprovalDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    setSourceApproval(body: SetSourceApprovalRequest): Observable<FileResponse> {
+        let url_ = this.baseUrl + "/api/DataCatalog/sources/approval";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/octet-stream"
+            })
+        };
+
+        return this.http.request("put", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processSetSourceApproval(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processSetSourceApproval(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<FileResponse>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<FileResponse>;
+        }));
+    }
+
+    protected processSetSourceApproval(response: HttpResponseBase): Observable<FileResponse> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return _observableOf({ fileName: fileName, data: responseBlob as any, status: status, headers: _headers });
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    getApprovedSources(): Observable<ApprovedSourceDto[]> {
+        let url_ = this.baseUrl + "/api/DataCatalog/approved-sources";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetApprovedSources(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetApprovedSources(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ApprovedSourceDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ApprovedSourceDto[]>;
+        }));
+    }
+
+    protected processGetApprovedSources(response: HttpResponseBase): Observable<ApprovedSourceDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(ApprovedSourceDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    getApprovedSourceFields(schemaName: string | undefined, objectName: string | undefined, sourceType: string | undefined): Observable<DataSourceFieldDto[]> {
+        let url_ = this.baseUrl + "/api/DataCatalog/approved-sources/fields?";
+        if (schemaName === null)
+            throw new Error("The parameter 'schemaName' cannot be null.");
+        else if (schemaName !== undefined)
+            url_ += "schemaName=" + encodeURIComponent("" + schemaName) + "&";
+        if (objectName === null)
+            throw new Error("The parameter 'objectName' cannot be null.");
+        else if (objectName !== undefined)
+            url_ += "objectName=" + encodeURIComponent("" + objectName) + "&";
+        if (sourceType === null)
+            throw new Error("The parameter 'sourceType' cannot be null.");
+        else if (sourceType !== undefined)
+            url_ += "sourceType=" + encodeURIComponent("" + sourceType) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetApprovedSourceFields(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetApprovedSourceFields(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<DataSourceFieldDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<DataSourceFieldDto[]>;
+        }));
+    }
+
+    protected processGetApprovedSourceFields(response: HttpResponseBase): Observable<DataSourceFieldDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(DataSourceFieldDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    saveDataSource(body: SaveDataSourceCommand): Observable<number> {
+        let url_ = this.baseUrl + "/api/DataCatalog/data-sources";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processSaveDataSource(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processSaveDataSource(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<number>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<number>;
+        }));
+    }
+
+    protected processSaveDataSource(response: HttpResponseBase): Observable<number> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : <any>null;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
 }
 
 @Injectable({
@@ -367,6 +655,61 @@ export class DataDefinitionsClient {
                 result200 = [] as any;
                 for (let item of resultData200)
                     result200!.push(LookupOptionDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    getManagedSources(): Observable<ManagedDataSourceDto[]> {
+        let url_ = this.baseUrl + "/api/data-definitions/managed-sources";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetManagedSources(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetManagedSources(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ManagedDataSourceDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ManagedDataSourceDto[]>;
+        }));
+    }
+
+    protected processGetManagedSources(response: HttpResponseBase): Observable<ManagedDataSourceDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(ManagedDataSourceDto.fromJS(item));
             }
             else {
                 result200 = <any>null;
@@ -1904,6 +2247,61 @@ export class TasksClient {
         return _observableOf(null as any);
     }
 
+    getMetricLookups(): Observable<MetricLookupDto[]> {
+        let url_ = this.baseUrl + "/api/Tasks/lookups/metrics";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetMetricLookups(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetMetricLookups(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<MetricLookupDto[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<MetricLookupDto[]>;
+        }));
+    }
+
+    protected processGetMetricLookups(response: HttpResponseBase): Observable<MetricLookupDto[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(MetricLookupDto.fromJS(item));
+            }
+            else {
+                result200 = <any>null;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
     getComments(id: number): Observable<CommentDto[]> {
         let url_ = this.baseUrl + "/api/Tasks/{id}/comments";
         if (id === undefined || id === null)
@@ -2985,72 +3383,15 @@ export interface ICalculationDayDto {
     value?: number;
 }
 
-export class LookupOptionDto implements ILookupOptionDto {
-    value?: string;
-    label?: string;
-    icon?: string | undefined;
-    isSum?: boolean;
-    code?: string | undefined;
-    requiresSumField?: boolean;
-
-    constructor(data?: ILookupOptionDto) {
-        if (data) {
-            for (var property in data) {
-                if (data.hasOwnProperty(property))
-                    (<any>this)[property] = (<any>data)[property];
-            }
-        }
-    }
-
-    init(_data?: any) {
-        if (_data) {
-            this.value = _data["value"];
-            this.label = _data["label"];
-            this.icon = _data["icon"];
-            this.isSum = _data["isSum"];
-            this.code = _data["code"];
-            this.requiresSumField = _data["requiresSumField"];
-        }
-    }
-
-    static fromJS(data: any): LookupOptionDto {
-        data = typeof data === 'object' ? data : {};
-        let result = new LookupOptionDto();
-        result.init(data);
-        return result;
-    }
-
-    toJSON(data?: any) {
-        data = typeof data === 'object' ? data : {};
-        data["value"] = this.value;
-        data["label"] = this.label;
-        data["icon"] = this.icon;
-        data["isSum"] = this.isSum;
-        data["code"] = this.code;
-        data["requiresSumField"] = this.requiresSumField;
-        return data;
-    }
-}
-
-export interface ILookupOptionDto {
-    value?: string;
-    label?: string;
-    icon?: string | undefined;
-    isSum?: boolean;
-    code?: string | undefined;
-    requiresSumField?: boolean;
-}
-
-export class DataSourceDto implements IDataSourceDto {
-    sourceId?: number;
-    label?: string;
+export class SourceApprovalDto implements ISourceApprovalDto {
+    sourceName?: string;
     sourceType?: string;
-    outputType?: string;
-    dateFieldId?: number | undefined;
-    hasDateParameters?: boolean;
-    fields?: DataSourceFieldDto[];
+    schemaName?: string;
+    isApproved?: boolean;
+    approvedDate?: Date | undefined;
+    approvedBy?: string | undefined;
 
-    constructor(data?: IDataSourceDto) {
+    constructor(data?: ISourceApprovalDto) {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
@@ -3061,52 +3402,141 @@ export class DataSourceDto implements IDataSourceDto {
 
     init(_data?: any) {
         if (_data) {
-            this.sourceId = _data["sourceId"];
-            this.label = _data["label"];
+            this.sourceName = _data["sourceName"];
             this.sourceType = _data["sourceType"];
-            this.outputType = _data["outputType"];
-            this.dateFieldId = _data["dateFieldId"];
-            this.hasDateParameters = _data["hasDateParameters"];
-            if (Array.isArray(_data["fields"])) {
-                this.fields = [] as any;
-                for (let item of _data["fields"])
-                    this.fields!.push(DataSourceFieldDto.fromJS(item));
-            }
+            this.schemaName = _data["schemaName"];
+            this.isApproved = _data["isApproved"];
+            this.approvedDate = _data["approvedDate"] ? new Date(_data["approvedDate"].toString()) : <any>undefined;
+            this.approvedBy = _data["approvedBy"];
         }
     }
 
-    static fromJS(data: any): DataSourceDto {
+    static fromJS(data: any): SourceApprovalDto {
         data = typeof data === 'object' ? data : {};
-        let result = new DataSourceDto();
+        let result = new SourceApprovalDto();
         result.init(data);
         return result;
     }
 
     toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
-        data["sourceId"] = this.sourceId;
-        data["label"] = this.label;
+        data["sourceName"] = this.sourceName;
         data["sourceType"] = this.sourceType;
-        data["outputType"] = this.outputType;
-        data["dateFieldId"] = this.dateFieldId;
-        data["hasDateParameters"] = this.hasDateParameters;
-        if (Array.isArray(this.fields)) {
-            data["fields"] = [];
-            for (let item of this.fields)
-                data["fields"].push(item.toJSON());
-        }
+        data["schemaName"] = this.schemaName;
+        data["isApproved"] = this.isApproved;
+        data["approvedDate"] = this.approvedDate ? this.approvedDate.toISOString() : <any>undefined;
+        data["approvedBy"] = this.approvedBy;
         return data;
     }
 }
 
-export interface IDataSourceDto {
-    sourceId?: number;
-    label?: string;
+export interface ISourceApprovalDto {
+    sourceName?: string;
     sourceType?: string;
-    outputType?: string;
-    dateFieldId?: number | undefined;
-    hasDateParameters?: boolean;
-    fields?: DataSourceFieldDto[];
+    schemaName?: string;
+    isApproved?: boolean;
+    approvedDate?: Date | undefined;
+    approvedBy?: string | undefined;
+}
+
+export class SetSourceApprovalRequest implements ISetSourceApprovalRequest {
+    sourceName?: string;
+    sourceType?: string;
+    isApproved?: boolean;
+
+    constructor(data?: ISetSourceApprovalRequest) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.isApproved = _data["isApproved"];
+        }
+    }
+
+    static fromJS(data: any): SetSourceApprovalRequest {
+        data = typeof data === 'object' ? data : {};
+        let result = new SetSourceApprovalRequest();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["isApproved"] = this.isApproved;
+        return data;
+    }
+}
+
+export interface ISetSourceApprovalRequest {
+    sourceName?: string;
+    sourceType?: string;
+    isApproved?: boolean;
+}
+
+export class ApprovedSourceDto implements IApprovedSourceDto {
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    isConfigured?: boolean;
+    configuredCount?: number;
+    sourceId?: number | undefined;
+
+    constructor(data?: IApprovedSourceDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.schemaName = _data["schemaName"];
+            this.isConfigured = _data["isConfigured"];
+            this.configuredCount = _data["configuredCount"];
+            this.sourceId = _data["sourceId"];
+        }
+    }
+
+    static fromJS(data: any): ApprovedSourceDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new ApprovedSourceDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["schemaName"] = this.schemaName;
+        data["isConfigured"] = this.isConfigured;
+        data["configuredCount"] = this.configuredCount;
+        data["sourceId"] = this.sourceId;
+        return data;
+    }
+}
+
+export interface IApprovedSourceDto {
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    isConfigured?: boolean;
+    configuredCount?: number;
+    sourceId?: number | undefined;
 }
 
 export class DataSourceFieldDto implements IDataSourceFieldDto {
@@ -3183,6 +3613,410 @@ export interface IDataSourceFieldDto {
     filterInputType?: string | undefined;
     valueSource?: string | undefined;
     isNullable?: boolean | undefined;
+}
+
+export class SaveDataSourceCommand implements ISaveDataSourceCommand {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    objectName?: string;
+    outputType?: string;
+    fields?: DataSourceFieldInput[];
+    parameters?: DataSourceParameterInput[];
+
+    constructor(data?: ISaveDataSourceCommand) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceId = _data["sourceId"];
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.schemaName = _data["schemaName"];
+            this.objectName = _data["objectName"];
+            this.outputType = _data["outputType"];
+            if (Array.isArray(_data["fields"])) {
+                this.fields = [] as any;
+                for (let item of _data["fields"])
+                    this.fields!.push(DataSourceFieldInput.fromJS(item));
+            }
+            if (Array.isArray(_data["parameters"])) {
+                this.parameters = [] as any;
+                for (let item of _data["parameters"])
+                    this.parameters!.push(DataSourceParameterInput.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): SaveDataSourceCommand {
+        data = typeof data === 'object' ? data : {};
+        let result = new SaveDataSourceCommand();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceId"] = this.sourceId;
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["schemaName"] = this.schemaName;
+        data["objectName"] = this.objectName;
+        data["outputType"] = this.outputType;
+        if (Array.isArray(this.fields)) {
+            data["fields"] = [];
+            for (let item of this.fields)
+                data["fields"].push(item.toJSON());
+        }
+        if (Array.isArray(this.parameters)) {
+            data["parameters"] = [];
+            for (let item of this.parameters)
+                data["parameters"].push(item.toJSON());
+        }
+        return data;
+    }
+}
+
+export interface ISaveDataSourceCommand {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    objectName?: string;
+    outputType?: string;
+    fields?: DataSourceFieldInput[];
+    parameters?: DataSourceParameterInput[];
+}
+
+export class DataSourceFieldInput implements IDataSourceFieldInput {
+    fieldName?: string;
+    displayName?: string;
+    dataType?: string;
+    isActive?: boolean;
+    isVisible?: boolean;
+    isFilterable?: boolean;
+    isGroupable?: boolean;
+    isSummable?: boolean;
+    isNullable?: boolean | undefined;
+    filterInputType?: string | undefined;
+    valueSource?: string | undefined;
+    displayOrder?: number;
+
+    constructor(data?: IDataSourceFieldInput) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.fieldName = _data["fieldName"];
+            this.displayName = _data["displayName"];
+            this.dataType = _data["dataType"];
+            this.isActive = _data["isActive"];
+            this.isVisible = _data["isVisible"];
+            this.isFilterable = _data["isFilterable"];
+            this.isGroupable = _data["isGroupable"];
+            this.isSummable = _data["isSummable"];
+            this.isNullable = _data["isNullable"];
+            this.filterInputType = _data["filterInputType"];
+            this.valueSource = _data["valueSource"];
+            this.displayOrder = _data["displayOrder"];
+        }
+    }
+
+    static fromJS(data: any): DataSourceFieldInput {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceFieldInput();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["fieldName"] = this.fieldName;
+        data["displayName"] = this.displayName;
+        data["dataType"] = this.dataType;
+        data["isActive"] = this.isActive;
+        data["isVisible"] = this.isVisible;
+        data["isFilterable"] = this.isFilterable;
+        data["isGroupable"] = this.isGroupable;
+        data["isSummable"] = this.isSummable;
+        data["isNullable"] = this.isNullable;
+        data["filterInputType"] = this.filterInputType;
+        data["valueSource"] = this.valueSource;
+        data["displayOrder"] = this.displayOrder;
+        return data;
+    }
+}
+
+export interface IDataSourceFieldInput {
+    fieldName?: string;
+    displayName?: string;
+    dataType?: string;
+    isActive?: boolean;
+    isVisible?: boolean;
+    isFilterable?: boolean;
+    isGroupable?: boolean;
+    isSummable?: boolean;
+    isNullable?: boolean | undefined;
+    filterInputType?: string | undefined;
+    valueSource?: string | undefined;
+    displayOrder?: number;
+}
+
+export class DataSourceParameterInput implements IDataSourceParameterInput {
+    parameterName?: string;
+    parameterType?: string;
+    isRequired?: boolean;
+    parameterValue?: string | undefined;
+    displayOrder?: number;
+
+    constructor(data?: IDataSourceParameterInput) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.parameterName = _data["parameterName"];
+            this.parameterType = _data["parameterType"];
+            this.isRequired = _data["isRequired"];
+            this.parameterValue = _data["parameterValue"];
+            this.displayOrder = _data["displayOrder"];
+        }
+    }
+
+    static fromJS(data: any): DataSourceParameterInput {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceParameterInput();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["parameterName"] = this.parameterName;
+        data["parameterType"] = this.parameterType;
+        data["isRequired"] = this.isRequired;
+        data["parameterValue"] = this.parameterValue;
+        data["displayOrder"] = this.displayOrder;
+        return data;
+    }
+}
+
+export interface IDataSourceParameterInput {
+    parameterName?: string;
+    parameterType?: string;
+    isRequired?: boolean;
+    parameterValue?: string | undefined;
+    displayOrder?: number;
+}
+
+export class LookupOptionDto implements ILookupOptionDto {
+    value?: string;
+    label?: string;
+    icon?: string | undefined;
+    isSum?: boolean;
+    code?: string | undefined;
+    requiresSumField?: boolean;
+
+    constructor(data?: ILookupOptionDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.value = _data["value"];
+            this.label = _data["label"];
+            this.icon = _data["icon"];
+            this.isSum = _data["isSum"];
+            this.code = _data["code"];
+            this.requiresSumField = _data["requiresSumField"];
+        }
+    }
+
+    static fromJS(data: any): LookupOptionDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new LookupOptionDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["value"] = this.value;
+        data["label"] = this.label;
+        data["icon"] = this.icon;
+        data["isSum"] = this.isSum;
+        data["code"] = this.code;
+        data["requiresSumField"] = this.requiresSumField;
+        return data;
+    }
+}
+
+export interface ILookupOptionDto {
+    value?: string;
+    label?: string;
+    icon?: string | undefined;
+    isSum?: boolean;
+    code?: string | undefined;
+    requiresSumField?: boolean;
+}
+
+export class ManagedDataSourceDto implements IManagedDataSourceDto {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    outputType?: string | undefined;
+    activeFieldCount?: number;
+    fieldCount?: number;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    updatedDate?: Date | undefined;
+
+    constructor(data?: IManagedDataSourceDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceId = _data["sourceId"];
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.outputType = _data["outputType"];
+            this.activeFieldCount = _data["activeFieldCount"];
+            this.fieldCount = _data["fieldCount"];
+            this.approvedBy = _data["approvedBy"];
+            this.approvedDate = _data["approvedDate"] ? new Date(_data["approvedDate"].toString()) : <any>undefined;
+            this.updatedDate = _data["updatedDate"] ? new Date(_data["updatedDate"].toString()) : <any>undefined;
+        }
+    }
+
+    static fromJS(data: any): ManagedDataSourceDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new ManagedDataSourceDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceId"] = this.sourceId;
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["outputType"] = this.outputType;
+        data["activeFieldCount"] = this.activeFieldCount;
+        data["fieldCount"] = this.fieldCount;
+        data["approvedBy"] = this.approvedBy;
+        data["approvedDate"] = this.approvedDate ? this.approvedDate.toISOString() : <any>undefined;
+        data["updatedDate"] = this.updatedDate ? this.updatedDate.toISOString() : <any>undefined;
+        return data;
+    }
+}
+
+export interface IManagedDataSourceDto {
+    sourceId?: number | undefined;
+    sourceName?: string;
+    sourceType?: string;
+    outputType?: string | undefined;
+    activeFieldCount?: number;
+    fieldCount?: number;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    updatedDate?: Date | undefined;
+}
+
+export class DataSourceDto implements IDataSourceDto {
+    sourceId?: number;
+    label?: string;
+    sourceType?: string;
+    outputType?: string;
+    dateFieldId?: number | undefined;
+    hasDateParameters?: boolean;
+    fields?: DataSourceFieldDto[];
+
+    constructor(data?: IDataSourceDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceId = _data["sourceId"];
+            this.label = _data["label"];
+            this.sourceType = _data["sourceType"];
+            this.outputType = _data["outputType"];
+            this.dateFieldId = _data["dateFieldId"];
+            this.hasDateParameters = _data["hasDateParameters"];
+            if (Array.isArray(_data["fields"])) {
+                this.fields = [] as any;
+                for (let item of _data["fields"])
+                    this.fields!.push(DataSourceFieldDto.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): DataSourceDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceId"] = this.sourceId;
+        data["label"] = this.label;
+        data["sourceType"] = this.sourceType;
+        data["outputType"] = this.outputType;
+        data["dateFieldId"] = this.dateFieldId;
+        data["hasDateParameters"] = this.hasDateParameters;
+        if (Array.isArray(this.fields)) {
+            data["fields"] = [];
+            for (let item of this.fields)
+                data["fields"].push(item.toJSON());
+        }
+        return data;
+    }
+}
+
+export interface IDataSourceDto {
+    sourceId?: number;
+    label?: string;
+    sourceType?: string;
+    outputType?: string;
+    dateFieldId?: number | undefined;
+    hasDateParameters?: boolean;
+    fields?: DataSourceFieldDto[];
 }
 
 export class FilterOperatorDto implements IFilterOperatorDto {
@@ -4295,6 +5129,46 @@ export interface ILookupItemDto {
     value?: string;
     label?: string;
     teamID?: number | undefined;
+}
+
+export class MetricLookupDto implements IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
+
+    constructor(data?: IMetricLookupDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.metricID = _data["metricID"];
+            this.metricName = _data["metricName"];
+        }
+    }
+
+    static fromJS(data: any): MetricLookupDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new MetricLookupDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["metricID"] = this.metricID;
+        data["metricName"] = this.metricName;
+        return data;
+    }
+}
+
+export interface IMetricLookupDto {
+    metricID?: number;
+    metricName?: string;
 }
 
 export class CommentDto implements ICommentDto {

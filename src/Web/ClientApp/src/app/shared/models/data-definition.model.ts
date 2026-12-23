@@ -108,3 +108,26 @@ export interface SourceDateBounds {
   minDate: string | null;
   maxDate: string | null;
 }
+
+export interface SourceApproval {
+  sourceName: string;
+  sourceType: string;
+  schemaName: string;
+  isApproved: boolean;
+  approvedDate: string | null;
+  approvedBy: string | null;
+}
+
+
+export interface ManagedDataSource {
+  key: string;
+  sourceId: number | null;
+  sourceName: string;
+  sourceType: string;
+  outputType: string | null;
+  activeFieldCount: number;
+  fieldCount: number;
+  approvedBy: string | null;
+  approvedDate: string | null;
+  updatedDate: string | null;
+}

@@ -1,0 +1,298 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+  [modal]="true"
+  [draggable]="true"
+  [resizable]="false"
+  [rtl]="true"
+  [showHeader]="false"
+  [closable]="false"
+  [dismissableMask]="false"
+  [baseZIndex]="10000"
+  appendTo="body"
+  styleClass="add-source-dialog"
+  maskStyleClass="add-source-dialog-mask"
+  [style]="{ width: 'min(1180px, calc(100vw - 32px))' }">
+
+  <div class="modalHead">
+    <div class="modalHead__titles">
+      <strong class="modalHead__title">הוספת מקור מידע</strong>
+      <span class="modalHead__subtitle">בחירת מקור מאושר והגדרת פרטי המידע שלו.</span>
+    </div>
+    <button type="button" class="modalHead__close" aria-label="סגירה" (click)="close()">×</button>
+  </div>
+
+  <div class="modalBody">
+<div class="addSource" dir="rtl">
+  @if (error()) {
+    <p-message severity="error" [text]="error()!" styleClass="addSource__message" />
+  }
+
+  <section class="formPanel">
+  <!-- ---------- בחירת המקור ---------- -->
+  <div class="formSection">
+    <div class="formSection__head">
+      <h2 class="formSection__title">הגדרת המקור</h2>
+    </div>
+  <div class="addSource__grid">
+    <div class="addSource__field">
+      <label class="addSource__label" for="approvedSource">מקור מאושר <span class="req">*</span></label>
+      <p-select
+        inputId="approvedSource"
+        [options]="sources()"
+        optionLabel="label"
+        optionValue="value"
+        [filter]="true"
+        filterBy="label"
+        placeholder="בחר טבלה או שאילתה מחושבת"
+        [ngModel]="selectedKey()"
+        (ngModelChange)="selectedKey.set($event); onSourceChange()"
+        [showClear]="true"
+        panelStyleClass="demo-select-panel"
+        styleClass="w-full">
+        <ng-template pTemplate="item" let-item>
+          <div class="sourceOption">
+            <span class="sourceOption__name">{{ item.label }}</span>
+            <p-tag
+              [value]="sourceTypeLabels[item.sourceType] || item.sourceType"
+              [severity]="item.sourceType === 'TABLE' ? 'info' : 'warn'" />
+          </div>
+        </ng-template>
+      </p-select>
+    </div>
+
+    <div class="addSource__field">
+      <label class="addSource__label" for="sourceName">שם לתצוגה <span class="req">*</span></label>
+      <input
+        id="sourceName"
+        pInputText
+        class="w-full"
+        maxlength="150"
+        placeholder="הכנס שם לתצוגה"
+        [ngModel]="sourceName()"
+        (ngModelChange)="sourceName.set($event)" />
+    </div>
+
+    <div class="addSource__field">
+      <label class="addSource__label">סוג מקור</label>
+      <span class="addSource__readonly">{{ sourceTypeLabels[sourceType()] || sourceType() }}</span>
+    </div>
+
+    <div class="addSource__field">
+      <label class="addSource__label">סוג פלט</label>
+      @if (isProcedure()) {
+        <div class="radioRow">
+          <p-radiobutton
+            name="outputType"
+            value="ROWS"
+            inputId="outRows"
+            [ngModel]="outputType()"
+            (ngModelChange)="outputType.set($event)" />
+          <label for="outRows">רשימת נתונים</label>
+
+          <p-radiobutton
+            name="outputType"
+            value="SCALAR"
+            inputId="outScalar"
+            [ngModel]="outputType()"
+            (ngModelChange)="outputType.set($event)" />
+          <label for="outScalar">ערך מחושב</label>
+        </div>
+      } @else {
+        <span class="addSource__readonly">רשימת נתונים</span>
+      }
+    </div>
+  </div>
+  </div>
+
+  <!-- ---------- טבלת השדות ---------- -->
+  @if (selected()) {
+    <div class="formSection formSection--table">
+      <div class="formSection__head">
+        <h2 class="formSection__title">פרטי המידע</h2>
+        <span class="countPill">{{ fields().length }} שדות</span>
+      </div>
+      <div class="fieldsBlock">
+      <div class="fieldsBlock__toolbar">
+        <span class="fieldsBlock__count">
+          נבחרו <strong>{{ activeCount() }}</strong> מתוך {{ fields().length }} פרטי מידע
+        </span>
+        <div class="fieldsBlock__actions">
+          <p-button
+            label="בחר הכל"
+            icon="pi pi-check-square"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            [disabled]="fields().length === 0 || allActive()"
+            (onClick)="setAllActive(true)" />
+          <p-button
+            label="נקה הכל"
+            icon="pi pi-times"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            [disabled]="activeCount() === 0"
+            (onClick)="setAllActive(false)" />
+        </div>
+      </div>
+
+      <p-table
+        [value]="fields()"
+        [loading]="loading()"
+        dataKey="fieldName"
+        [scrollable]="true"
+        scrollHeight="380px"
+        styleClass="catalogTable fieldsTable"
+        [tableStyle]="{ 'min-width': '1080px' }">
+        <ng-template pTemplate="header">
+          <tr>
+            <th class="colCheck">שימוש</th>
+            <th class="colName">שם השדה</th>
+            <th class="colType">סוג</th>
+            <th class="colDisplay">שם לתצוגה</th>
+            <th class="colCheck" pTooltip="רק שדות מספריים">סכימה</th>
+            <th class="colCheck">קיבוץ</th>
+            <th class="colCheck">סינון</th>
+            <th class="colCheck" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
+            <th class="colCheck" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
+            <th class="colInput">סוג קלט</th>
+            <th class="colInput" pTooltip=" קובע מאיפה יבואו האפשרויות בתפריט הסינון: מרשימה שהמנהל מקליד (FIXED) או מטבלה קיימת במסד (CATALOG).">מקור ערכים</th>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="body" let-row>
+          <tr [class.rowInactive]="!row.isActive">
+            <td>
+              <p-checkbox
+                [binary]="true"
+                [ngModel]="row.isActive"
+                (ngModelChange)="row.isActive = $event; onActiveChange(row)" />
+            </td>
+            <td class="mono">{{ row.fieldName }}</td>
+            <td><span class="typeTag">{{ row.dataType }}</span></td>
+            <td>
+              <input
+                pInputText
+                class="w-full"
+                maxlength="150"
+                placeholder="הכנס שם לתצוגה"
+                [disabled]="!row.isActive"
+                [(ngModel)]="row.displayName" />
+            </td>
+            <td>
+              <!-- סכימה מוצגת רק לשדות מספריים -->
+              @if (isNumeric(row.dataType)) {
+                <p-checkbox
+                  [binary]="true"
+                  [disabled]="!row.isActive"
+                  [ngModel]="row.isSummable"
+                  (ngModelChange)="row.isSummable = $event" />
+              } @else {
+                <span class="na">—</span>
+              }
+            </td>
+            <td>
+              <p-checkbox
+                [binary]="true"
+                [disabled]="!row.isActive"
+                [ngModel]="row.isGroupable"
+                (ngModelChange)="row.isGroupable = $event" />
+            </td>
+            <td>
+              <p-checkbox
+                [binary]="true"
+                [disabled]="!row.isActive"
+                [ngModel]="row.isFilterable"
+                (ngModelChange)="row.isFilterable = $event; onFilterableChange(row)" />
+            </td>
+            <td>
+              <p-checkbox
+                [binary]="true"
+                [disabled]="!row.isActive"
+                [ngModel]="row.isVisible"
+                (ngModelChange)="row.isVisible = $event" />
+            </td>
+            <td>
+              <p-checkbox
+                [binary]="true"
+                [disabled]="!row.isActive"
+                [ngModel]="row.isNullable"
+                (ngModelChange)="row.isNullable = $event" />
+            </td>
+            <td>
+              <p-select
+                [options]="filterInputTypes"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="—"
+                panelStyleClass="demo-select-panel"
+                styleClass="w-full"
+                [disabled]="!row.isActive || !row.isFilterable"
+                [ngModel]="row.filterInputType"
+                (ngModelChange)="row.filterInputType = $event; onFilterInputTypeChange(row)" />
+            </td>
+            <td>
+              <p-select
+                [options]="valueSources"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="—"
+                panelStyleClass="demo-select-panel"
+                styleClass="w-full"
+                [disabled]="!row.isActive || !row.isFilterable || row.filterInputType !== 'LIST'"
+                [ngModel]="row.valueSource"
+                (ngModelChange)="row.valueSource = $event" />
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="11" class="empty">לא נמצאו שדות עבור המקור שנבחר.</td>
+          </tr>
+        </ng-template>
+      </p-table>
+      </div>
+    </div>
+  } @else if (!loading() && sources().length === 0) {
+    <p class="addSource__placeholder">כל המקורות המאושרים כבר הוגדרו. לעריכת הגדרה קיימת יש לעבור למסך ניהול מקורות נתונים.</p>
+  } @else {
+    <p class="addSource__placeholder">יש לבחור מקור מאושר כדי לטעון את פרטי המידע שלו.</p>
+  }
+  </section>
+</div>
+  </div>
+
+  <div class="modalFoot">
+    <p-button
+      label="שמירה"
+      icon="pi pi-save"
+      styleClass="actionButton actionButton--primary"
+      [loading]="saving()"
+      (onClick)="save()" />
+    <p-button
+      label="ביטול"
+      styleClass="actionButton actionButton--light"
+      (onClick)="close()" />
+  </div>
+</p-dialog>
+
+<!-- ---------- הודעות ולידציה ---------- -->
+<p-dialog
+  header="לא ניתן לשמור"
+  [(visible)]="validationOpen"
+  [modal]="true"
+  [style]="{ width: '32rem' }"
+  [draggable]="false"
+  [resizable]="false"
+  appendTo="body">
+  <ul class="validationList">
+    @for (message of validationMessages(); track $index) {
+      <li>{{ message }}</li>
+    }
+  </ul>
+  <ng-template pTemplate="footer">
+    <p-button label="סגירה" (onClick)="validationOpen.set(false)" />
+  </ng-template>
+</p-dialog>

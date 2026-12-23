@@ -1,0 +1,502 @@
+// תוכן דיאלוג "הוספת מקור מידע" — מוצג בתוך הדיאלוג של מסך ניהול מקורות נתונים
+// עיצוב הטבלה והכפתורים (.catalogTable / .actionButton) מגיע גלובלית מ-styles.scss,
+// כדי שהדיאלוג ייראה כמו מסך "קטלוג מקורות". כאן רק המסגרת והתאמות מקומיות.
+:host {
+  display: block;
+  direction: rtl;
+  font-family: Arial, 'Segoe UI', sans-serif;
+  color: #19304d;
+}
+
+/* ---------- מסגרת הדיאלוג ---------- */
+/* הרקע מועבר ל-body, ולכן עיצובו גלובלי (לא תחת :host) */
+::ng-deep .add-source-dialog-mask.p-dialog-mask {
+  background: #16334c40;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+:host ::ng-deep .add-source-dialog.p-dialog {
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1px solid #e2eaf4;
+  box-shadow: 0 18px 50px #16334c1f;
+}
+
+:host ::ng-deep .add-source-dialog .p-dialog-content {
+  padding: 0;
+  background: #f3f6fb;
+}
+
+/* ---------- כותרת הדיאלוג ---------- */
+.modalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e9eef5;
+}
+
+.modalHead__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.modalHead__title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #19304d;
+}
+
+.modalHead__subtitle {
+  font-size: 13px;
+  color: #6e8198;
+  line-height: 1.5;
+}
+
+.modalHead__close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e9eef5;
+  border-radius: 50%;
+  background: #f7f9fc;
+  font-size: 18px;
+  line-height: 1;
+  color: #9aa9bc;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.modalHead__close:hover {
+  background: #f7f9fc;
+  border-color: #c3d3e6;
+  color: #2b4d77;
+}
+
+.modalBody {
+  min-height: 120px;
+}
+
+/* ---------- תחתית הדיאלוג ---------- */
+.modalFoot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-start;
+  padding: 14px 24px;
+  background: #fff;
+  border-top: 1px solid #e9eef5;
+}
+
+:host ::ng-deep .modalFoot .actionButton.p-button {
+  height: 2rem;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* כפתור השמירה — הכחול היחיד בדיאלוג */
+:host ::ng-deep .modalFoot .actionButton--primary.p-button,
+:host ::ng-deep .modalFoot .actionButton--primary.p-button:not(:disabled):hover,
+:host ::ng-deep .modalFoot .actionButton--primary.p-button:not(:disabled):active,
+:host ::ng-deep .modalFoot .actionButton--primary.p-button:not(:disabled):focus {
+  background: #1f5fa8;
+  border: 1px solid #1f5fa8;
+  color: #fff;
+}
+
+:host ::ng-deep .modalFoot .actionButton--primary.p-button .p-button-label,
+:host ::ng-deep .modalFoot .actionButton--primary.p-button .p-button-icon {
+  color: #fff;
+}
+
+:host ::ng-deep .modalFoot .actionButton--primary.p-button:not(:disabled):hover {
+  background: #17497f;
+  border-color: #17497f;
+}
+
+.addSource {
+  padding: 18px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.addSource__message {
+  display: block;
+  margin: 0;
+}
+
+/* ---------- פאנל אחד לכל התוכן (כמו .panel בקטלוג) ---------- */
+.formPanel {
+  padding: 20px 22px;
+  background: #ffffff;
+  border: 1px solid #e2eaf4;
+  border-radius: 15px;
+  box-shadow: 0 4px 16px #16334c07;
+  box-sizing: border-box;
+}
+
+/* מפריד דק בין "הגדרת המקור" ל"פרטי המידע" — בתוך אותו פאנל */
+.formSection + .formSection {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #eef2f7;
+}
+
+.formSection__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.formSection__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #19304d;
+}
+
+/* גלולת מונה — כמו .countPill בקטלוג */
+.countPill {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 50px;
+  font-size: 12px;
+  background: #e9f2ff;
+  color: #1a66bd;
+  white-space: nowrap;
+}
+
+/* ---------- שדות עליונים ---------- */
+.addSource__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+
+.addSource__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.addSource__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3d5673;
+}
+
+.addSource__label small {
+  font-weight: 400;
+  color: #6e8198;
+}
+
+.addSource__readonly {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 10px;
+  border: 1px solid #e2eaf4;
+  border-radius: 9px;
+  background: #f7f9fc;
+  font-size: 13px;
+  color: #19304d;
+}
+
+.req {
+  color: #c0392b;
+}
+
+.radioRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.25rem;
+  font-size: 13px;
+}
+
+.radioRow label {
+  margin-inline-end: 12px;
+  cursor: pointer;
+}
+
+/* שדות ההזנה העליונים — אותו גוון גבול של הכפתורים בטבלה */
+:host ::ng-deep .addSource__grid .p-inputtext,
+:host ::ng-deep .addSource__grid .p-select {
+  border: 1px solid #d7e1ee;
+  border-radius: 9px;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+:host ::ng-deep .addSource__grid .p-inputtext:enabled:focus,
+:host ::ng-deep .addSource__grid .p-select:not(.p-disabled).p-focus {
+  border-color: #a9c3e0;
+  box-shadow: 0 0 0 2px #1f5fa81a;
+}
+
+/* ---------- טבלת השדות ---------- */
+.fieldsBlock {
+  overflow: visible;
+}
+
+.fieldsBlock__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 12px;
+}
+
+.fieldsBlock__count {
+  font-size: 13px;
+  color: #71839b;
+}
+
+.fieldsBlock__count strong {
+  font-weight: 700;
+  color: #19304d;
+}
+
+.fieldsBlock__actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* כפתורי "בחר הכל" / "נקה הכל" — באותו סגנון .actionButton של הקטלוג */
+:host ::ng-deep .fieldsBlock__actions .p-button.p-button-text {
+  height: 1.75rem;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2b4d77;
+  border: 1px solid #d7e1ee;
+  border-radius: 9px;
+  background: #fff;
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button.p-button-text:not(:disabled):hover {
+  background: #f7f9fc;
+  color: #2b4d77;
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button .p-button-icon {
+  font-size: 0.75rem;
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button:disabled {
+  opacity: 0.5;
+}
+
+/* עמודות */
+:host ::ng-deep .fieldsTable .colCheck {
+  width: 4.5rem;
+  text-align: center;
+}
+
+:host ::ng-deep .fieldsTable .colName {
+  width: 11rem;
+}
+
+:host ::ng-deep .fieldsTable .colType {
+  width: 7rem;
+}
+
+:host ::ng-deep .fieldsTable .colDisplay {
+  min-width: 12rem;
+}
+
+:host ::ng-deep .fieldsTable .colInput {
+  width: 9rem;
+}
+
+/* צ'קבוקסים — בגוון הכחול של האתר */
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #d7e1ee;
+  border-radius: 4px;
+  background: #fff;
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box.p-highlight {
+  background: #1f5fa8;
+  border-color: #1f5fa8;
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box.p-highlight:hover {
+  background: #17497f;
+  border-color: #17497f;
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box .p-checkbox-icon {
+  font-size: 10px;
+}
+
+/* שדות ההזנה בתוך הטבלה — גבול דקיק כמו הכפתורים */
+:host ::ng-deep .fieldsTable .p-inputtext,
+:host ::ng-deep .fieldsTable .p-select {
+  font-size: 13px;
+  border: 1px solid #e3eaf3;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: none;
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext {
+  padding: 5px 9px;
+}
+
+:host ::ng-deep .fieldsTable .p-select .p-select-label {
+  padding: 5px 9px;
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext::placeholder,
+:host ::ng-deep .fieldsTable .p-select .p-select-label.p-placeholder {
+  color: #b6c3d2;
+  opacity: 1;
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext:hover,
+:host ::ng-deep .fieldsTable .p-select:hover {
+  border-color: #c3d3e6;
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext:enabled:focus,
+:host ::ng-deep .fieldsTable .p-select:not(.p-disabled).p-focus {
+  border-color: #a9c3e0;
+  box-shadow: 0 0 0 2px #1f5fa81a;
+}
+
+:host ::ng-deep .fieldsTable .p-select .p-select-dropdown {
+  width: 1.75rem;
+  color: #9aa9bc;
+}
+
+/* שדות מנוטרלים — רקע בהיר בלבד, בלי אפור כהה של PrimeNG */
+:host ::ng-deep .fieldsTable .p-select.p-disabled,
+:host ::ng-deep .fieldsTable .p-inputtext:disabled {
+  background: #f7f9fc;
+  border-color: #eef2f7;
+  opacity: 1;
+}
+
+:host ::ng-deep .fieldsTable .p-select.p-disabled .p-select-dropdown {
+  color: #d3dce6;
+}
+
+/* תג סוג השדה — כמו .statusPill--off */
+.typeTag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 50px;
+  background: #f0f3f7;
+  color: #687c95;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.rowInactive {
+  background: #fbfcfe;
+}
+
+.rowInactive .typeTag {
+  opacity: 0.6;
+}
+
+:host ::ng-deep .fieldsTable .rowInactive .p-inputtext,
+:host ::ng-deep .fieldsTable .rowInactive .p-select .p-select-label {
+  color: #9aa9bc;
+}
+
+.mono {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  color: #19304d;
+  direction: ltr;
+  text-align: right;
+}
+
+.rowInactive .mono {
+  color: #9aa9bc;
+}
+
+.na {
+  color: #b6c3d2;
+}
+
+.empty {
+  text-align: center;
+  color: #7186a0;
+  padding: 40px 0;
+  font-size: 13px;
+}
+
+.addSource__placeholder {
+  margin: 0;
+  padding: 28px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #6e8198;
+}
+
+/* ---------- ולידציה ---------- */
+.validationList {
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #8a2f22;
+}
+
+.sourceOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ---------- רשימת האפשרויות (Overlay) ---------- */
+/*
+  ב-PrimeNG 18 כלל בונה-הנושא `.p-select .p-select-overlay { min-width: 100% }`
+  דורס את ה-min-width inline, ולכן הרשימה נפתחת ברוחב העמוד במקום ברוחב השדה.
+  ה-overlay נשאר בתוך הרכיב (ללא appendTo="body"), ולכן ::ng-deep תופס אותו.
+*/
+:host ::ng-deep .demo-select-panel.p-select-overlay {
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 5px;
+  border: 1px solid #e2e7ef;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 32px #06102c1f;
+  overflow: hidden;
+}
+
+:host ::ng-deep .demo-select-panel.p-select-overlay .p-select-list-container {
+  max-height: min(320px, calc(100vh - 120px));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sourceOption__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

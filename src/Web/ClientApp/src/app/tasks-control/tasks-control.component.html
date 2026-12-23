@@ -19,7 +19,7 @@
         [options]="roleSelectOptions()"
         optionLabel="label"
         optionValue="value"
-        fluid>
+        [fluid]="false">
         <ng-template let-item pTemplate="item">
           <span class="dd-label">{{ item.label }}</span>
         </ng-template>
@@ -47,7 +47,7 @@
       [options]="periodOptions"
       optionLabel="label"
       optionValue="value"
-      fluid>
+      [fluid]="false">
       <ng-template let-item pTemplate="item">
         <span class="dd-label">{{ item.label }}</span>
       </ng-template>
@@ -483,8 +483,16 @@
   </section>
 </div>
 
+@if (showCreateTask()) {
+  <app-create-task (created)="onTaskCreated($event)" (closed)="showCreateTask.set(false)" />
+}
+
 <p-confirmdialog
+  appendTo="body"
+  [autoZIndex]="false"
+  [baseZIndex]="3000"
   styleClass="dm-confirm-dialog"
+  maskStyleClass="dm-confirm-mask"
   [closeOnEscape]="true"
   [focusTrap]="true">
 </p-confirmdialog>
@@ -761,6 +769,19 @@
               <div class="detailbox">
                 <small>מועד עדכון</small><strong>{{ dateTimeTextOrDash(t.UpdatedDate) }}</strong>
               </div>
+              <!-- שדות "קישור ישיר" ו"מזהה נתון" שהוזנו בטופס היצירה -->
+              <div class="detailbox">
+                <small>קישור ישיר</small>
+                <strong>
+                  <ng-container *ngIf="sourceUrlOf(t) as srcUrl">
+                    <a [href]="srcUrl" target="_blank" rel="noopener noreferrer" class="detail-link" [title]="srcUrl">פתיחת הקישור ↗</a>
+                  </ng-container>
+                  <ng-container *ngIf="!sourceUrlOf(t)">—</ng-container>
+                </strong>
+              </div>
+              <div class="detailbox">
+                <small>מזהה נתון</small><strong>{{ metricLabel(t.MetricID) || '—' }}</strong>
+              </div>
             </div>
 
             <div class="divider"></div>
@@ -848,6 +869,4 @@
   </div>
 </div>
 
-@if (showCreateTask()) {
-  <app-create-task (created)="onTaskCreated($event)" (closed)="showCreateTask.set(false)" />
-}
+

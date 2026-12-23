@@ -14,6 +14,10 @@ public class DataDefinitionsController : ControllerBase
     public async Task<ActionResult<List<LookupOptionDto>>> GetSources(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetDataSourcesQuery(), cancellationToken));
 
+    [HttpGet("managed-sources")]
+    public async Task<ActionResult<List<ManagedDataSourceDto>>> GetManagedSources(CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetManagedDataSourcesQuery(), cancellationToken));
+
     [HttpGet("sources/{sourceId:int}")]
     public async Task<ActionResult<DataSourceDto>> GetSource(int sourceId, CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetDataSourceByIdQuery(sourceId), cancellationToken));
@@ -22,12 +26,10 @@ public class DataDefinitionsController : ControllerBase
     public async Task<ActionResult<List<LookupOptionDto>>> GetCardIcons(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetCardIconsQuery(), cancellationToken));
 
-    /// <summary>תקופות החישוב לטופס הנתון — כולל "טווח תאריכים"</summary>
     [HttpGet("calculation-periods")]
     public async Task<ActionResult<List<LookupOptionDto>>> GetCalculationPeriods(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetEditingCalculationPeriodsQuery(), cancellationToken));
 
-    /// <summary>תקופות "תקופת נתונים" של לוח הבקרה — לפי הטבלה, בלי "טווח תאריכים"</summary>
     [HttpGet("date-range-types")]
     public async Task<ActionResult<List<LookupOptionDto>>> GetDateRangeTypes(CancellationToken cancellationToken)
         => Ok(await _sender.Send(new GetDateRangeTypesQuery(), cancellationToken));

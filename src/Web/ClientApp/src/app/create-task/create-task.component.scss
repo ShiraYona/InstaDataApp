@@ -140,6 +140,68 @@ textarea.invalid:focus {
   display: block;
   margin-top: 2px;
 }
+
+/* ---------- "מזהה נתון" (p-select עם editable) ----------
+   במצב editable ה-p-select מכיל שדה קלט פנימי, והסגנון הגלובלי של input
+   (מסגרת, רדיוס ורקע) שלו היה יוצר מלבן בתוך מלבן. הקלט הפנימי מתמזג עם
+   המסגרת של תיבת הבחירה, ונשארת מסגרת אחת בלבד — זו של ה-p-select. */
+.field p-select .p-select {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #cdd9e8;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: none;
+  color: #243b58;
+  font-size: 14px;
+  direction: rtl;
+}
+
+.field p-select .p-select.p-focus {
+  border-color: #1765cb;
+  box-shadow: 0 0 0 2px #2676d822;
+}
+
+/* במצב editable הקלט הפנימי (#editableInput) הוא ילד ישיר של .p-select ולא נושא
+   את המחלקה p-select-label — ולכן הסגנון הגלובלי של input יוצר לו מסגרת שנייה. */
+.field p-select .p-select > input.p-inputtext {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: #243b58;
+  font: inherit;
+}
+
+.field p-select .p-select .p-select-label {
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #243b58;
+  font: inherit;
+  width: auto;
+  flex: 1 1 auto;
+}
+
+.field p-select.filled .p-select {
+  border: 2px solid #1c314d;
+  padding: 0 11px;
+}
+
+.field p-select.invalid .p-select {
+  border-color: #d64545;
+  background: #fff7f7;
+}
 .modalback {
   position: fixed;
   inset: 0;
