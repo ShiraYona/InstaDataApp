@@ -12,6 +12,137 @@
       (onClick)="openAddDialog()">
     </p-button>
   </header>
+
+  <section class="panel">
+    <div class="panel__head">
+      <h2 class="panel__title">מקורות המידע</h2>
+      <span class="countPill">{{ filteredSources().length }} מקורות</span>
+    </div>
+
+    <div class="panel__filters">
+      <p-selectButton
+        [options]="typeFilterOptions"
+        [ngModel]="typeFilter()"
+        (ngModelChange)="setTypeFilter($event)"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false">
+      </p-selectButton>
+
+      <span class="searchField">
+        <i class="pi pi-search"></i>
+        <input
+          pInputText
+          type="text"
+          [value]="searchTerm()"
+          (input)="onSearch($event)"
+          placeholder="חיפוש בכל השדות" />
+      </span>
+
+      <p-button
+        icon="pi pi-file-excel"
+        label="ייצוא לאקסל"
+        styleClass="exportButton"
+        [loading]="exporting()"
+        [disabled]="loading() || filteredSources().length === 0"
+        (onClick)="exportToExcel()">
+      </p-button>
+
+      <p-button
+        icon="pi pi-refresh"
+        label="רענון הנתונים"
+        styleClass="refreshButton"
+        [loading]="loading()"
+        (onClick)="load()">
+      </p-button>
+    </div>
+
+    @if (error(); as message) {
+      <p-message severity="error" [text]="message" styleClass="errorMessage" />
+    }
+
+    <div
+      class="panel__table"
+      [class.panel__table--busy]="loading() || refreshing()"
+      [class.panel__table--firstLoad]="loading() && sources().length === 0">
+      <p-table
+        #table
+        [value]="filteredSources()"
+        dataKey="key"
+        styleClass="catalogTable"
+        [loading]="loading()"
+        [paginator]="filteredSources().length > 15"
+        [rows]="15"
+        [rowsPerPageOptions]="[15, 30, 50]"
+        [scrollable]="true"
+        (onSort)="onSortChange($event)">
+
+        <ng-template pTemplate="header">
+          <tr>
+            <th class="colName" pSortableColumn="sourceName">שם לתצוגה <p-sortIcon field="sourceName" /></th>
+            <th class="colType" pSortableColumn="sourceType">סוג המקור <p-sortIcon field="sourceType" /></th>
+            <th class="colOutput" pSortableColumn="outputType">סוג פלט <p-sortIcon field="outputType" /></th>
+            <th class="colFields" pSortableColumn="activeFieldCount">שדות זמינים <p-sortIcon field="activeFieldCount" /></th>
+            <th class="colApprovedBy" pSortableColumn="approvedBy">אושר ע"י <p-sortIcon field="approvedBy" /></th>
+            <th class="colDate" pSortableColumn="updatedDate">עודכן לאחרונה <p-sortIcon field="updatedDate" /></th>
+            <th class="colActions">פעולות</th>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="body" let-source>
+          <tr>
+            <td class="cellName"><strong>{{ source.sourceName }}</strong></td>
+            <td>
+              <span class="typeChip">{{ sourceTypeLabel(source.sourceType) }}</span>
+            </td>
+            <td>
+              @if (source.outputType) {
+                <span class="typeChip">{{ outputTypeLabel(source.outputType) }}</span>
+              } @else {
+                <span class="muted">—</span>
+              }
+            </td>
+            <td class="colFields">{{ fieldsLabel(source) }}</td>
+            <td class="colApprovedBy">{{ source.approvedBy || '—' }}</td>
+            <td class="colDate">{{ source.updatedDate ? (source.updatedDate | date: 'dd/MM/yyyy') : '—' }}</td>
+            <td class="colActions">
+              <div class="actions">
+                <p-button
+                  label="צפייה"
+                  styleClass="actionButton actionButton--light"
+                  (onClick)="onViewSource(source)">
+                </p-button>
+
+                <p-button
+                  label="עריכה"
+                  styleClass="actionButton actionButton--light"
+                  (onClick)="onEditSource(source)">
+                </p-button>
+
+                <p-button
+                  label="השבתה"
+                  styleClass="actionButton actionButton--light"
+                  (onClick)="onToggleSourceActive(source)">
+                </p-button>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template pTemplate="emptymessage">
+          <tr>
+            <td colspan="7" class="emptyMessage">{{ hasNoRows() ? 'לא הוגדרו מקורות מידע' : '' }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
+
+      @if (!loading()) {
+        <div class="refreshBar" [class.refreshBar--active]="refreshing()" aria-hidden="true">
+          <span class="refreshBar__track"><span class="refreshBar__fill"></span></span>
+        </div>
+      }
+    </div>
+  </section>
 </div>
 
 <app-add-data-sources
