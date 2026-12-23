@@ -28,10 +28,11 @@
     <p-message severity="error" [text]="error()!" styleClass="addSource__message" />
   }
 
-  <!-- ---------- בחירת המקור ---------- -->
   <section class="formPanel">
-    <div class="formPanel__head">
-      <h2 class="formPanel__title">הגדרת המקור</h2>
+  <!-- ---------- בחירת המקור ---------- -->
+  <div class="formSection">
+    <div class="formSection__head">
+      <h2 class="formSection__title">הגדרת המקור</h2>
     </div>
   <div class="addSource__grid">
     <div class="addSource__field">
@@ -102,13 +103,13 @@
       }
     </div>
   </div>
-  </section>
+  </div>
 
   <!-- ---------- טבלת השדות ---------- -->
   @if (selected()) {
-    <section class="formPanel formPanel--table">
-      <div class="formPanel__head">
-        <h2 class="formPanel__title">פרטי המידע</h2>
+    <div class="formSection formSection--table">
+      <div class="formSection__head">
+        <h2 class="formSection__title">פרטי המידע</h2>
         <span class="countPill">{{ fields().length }} שדות</span>
       </div>
       <div class="fieldsBlock">
@@ -156,7 +157,7 @@
             <th class="colCheck" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
             <th class="colCheck" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
             <th class="colInput">סוג קלט</th>
-            <th class="colInput">מקור ערכים</th>
+            <th class="colInput" pTooltip=" קובע מאיפה יבואו האפשרויות בתפריט הסינון: מרשימה שהמנהל מקליד (FIXED) או מטבלה קיימת במסד (CATALOG).">מקור ערכים</th>
           </tr>
         </ng-template>
 
@@ -253,12 +254,13 @@
         </ng-template>
       </p-table>
       </div>
-    </section>
+    </div>
   } @else if (!loading() && sources().length === 0) {
     <p class="addSource__placeholder">כל המקורות המאושרים כבר הוגדרו. לעריכת הגדרה קיימת יש לעבור למסך ניהול מקורות נתונים.</p>
   } @else {
     <p class="addSource__placeholder">יש לבחור מקור מאושר כדי לטעון את פרטי המידע שלו.</p>
   }
+  </section>
 </div>
   </div>
 
