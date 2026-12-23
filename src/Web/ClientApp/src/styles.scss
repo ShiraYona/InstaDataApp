@@ -264,7 +264,7 @@ body {
   box-shadow: none;
 }
 .catalogTable .p-datatable-thead > tr > th .p-datatable-column-header-content,
-.catalogTable .p-datatable-thead > tr > th .p-datatable-sortable-column-icon {
+.catalogTable .p-datatable-thead > tr > th .p-sortable-column-icon {
   padding: 0;
   margin: 0;
   font-family: inherit;
@@ -273,6 +273,22 @@ body {
   line-height: inherit;
   color: inherit;
   text-align: inherit;
+}
+
+.catalogTable .p-datatable-thead > tr > th .p-sortable-column-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-inline-start: 0.55rem;
+  vertical-align: middle;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.catalogTable .p-datatable-thead > tr > th:hover .p-sortable-column-icon,
+.catalogTable .p-datatable-thead > tr > th.p-datatable-column-sorted .p-sortable-column-icon {
+  opacity: 0.9;
 }
 .catalogTable .p-datatable-tbody > tr > td {
   height: 52px;
