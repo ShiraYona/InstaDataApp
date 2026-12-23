@@ -48,13 +48,12 @@
   .p-dialog-content {
     padding: 0;
     background: #fff;
-    overflow: hidden;      
+    overflow: hidden;
     border-radius: 14px;
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow-x: hidden;
   }
 
   .p-dialog-close-button {
@@ -114,7 +113,7 @@
   padding: 22px 24px 26px;
   width: 100%;
   box-sizing: border-box;
-  overflow-y: auto;          
+  overflow-y: auto;
   min-height: 0;
   flex: 1 1 auto;
   scrollbar-gutter: stable;

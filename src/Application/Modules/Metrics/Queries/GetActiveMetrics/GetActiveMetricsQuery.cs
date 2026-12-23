@@ -24,22 +24,25 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
     public async Task<List<MetricCardDto>> Handle(GetActiveMetricsQuery request, CancellationToken ct)
     {
         Dictionary<int, int?>? userOrder = null;
-        List<int>? visibleMetricIds = null;
+        HashSet<int>? hiddenMetricIds = null;
         if (!string.IsNullOrWhiteSpace(request.UserId))
         {
             var settings = await context.UserMetricSettings
                 .AsNoTracking()
-                .Where(x => x.UserId == request.UserId && x.IsVisible)
-                .Select(x => new { x.MetricId, x.DisplayOrder })
+                .Where(x => x.UserId == request.UserId)
+                .Select(x => new { x.MetricId, x.DisplayOrder, x.IsVisible })
                 .ToListAsync(ct);
 
             userOrder = settings.ToDictionary(x => x.MetricId, x => x.DisplayOrder);
-            visibleMetricIds = settings.Select(x => x.MetricId).ToList();
+            hiddenMetricIds = settings
+                .Where(x => !x.IsVisible)
+                .Select(x => x.MetricId)
+                .ToHashSet();
         }
 
         var query = context.CtrlMetrics.AsNoTracking().Where(m => m.IsActive);
-        if (visibleMetricIds is not null)
-            query = query.Where(m => visibleMetricIds.Contains(m.MetricID));
+        if (hiddenMetricIds is not null && hiddenMetricIds.Count > 0)
+            query = query.Where(m => !hiddenMetricIds.Contains(m.MetricID));
 
         var metrics = await query.ToListAsync(ct);
 
@@ -65,8 +68,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var fromDate = request.FromDate;
         var toDate = request.ToDate;
 
-        // בחירת "תקופת נתונים" בלוח היא סינון: היא גוברת על התקופה שהוגדרה לכל כרטיס.
-        // רק כשאין בחירה (ריענון) כל כרטיס נופל לברירת המחדל שלו.
         var dashboardTo = toDate ?? today;
         var hasDashboardRange = fromDate is not null || toDate is not null;
 
@@ -86,7 +87,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             rangeByMetric[metric.MetricID] = ResolveMetricDefaultRange(periodDays, today);
         }
 
-        // "טווח תאריכים" מפורש של נתון נטען בטווח הפרטי שלו רק כשאין סינון מהלוח
         var explicitRangeByMetric = hasDashboardRange
             ? new Dictionary<int, (DateOnly From, DateOnly To)>()
             : await LoadExplicitRangesAsync(metrics, sources, ct);
@@ -211,13 +211,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var connection = context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
 
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandType = CommandType.StoredProcedure;
-        cmd.CommandText = "dbo.usp_Metrics_GetActiveMetricsGrouped";
-        cmd.CommandTimeout = 60;
-        AddParam(cmd, "@FromDate", fromDate?.ToDateTime(TimeOnly.MinValue), DbType.Date);
-        AddParam(cmd, "@ToDate",   toDate?.ToDateTime(TimeOnly.MinValue),   DbType.Date);
-
         var needle = string.IsNullOrWhiteSpace(metricName) ? null : metricName.Trim();
         var matchingIds = needle is null
             ? null
@@ -226,39 +219,252 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
                 .Select(m => m.MetricID)
                 .ToListAsync(ct);
 
+        var metrics = await context.CtrlMetrics.AsNoTracking()
+            .Where(m => m.IsActive && m.SourceID != null)
+            .ToListAsync(ct);
+
+        var sources = await context.CtrlDataSources.AsNoTracking()
+            .ToDictionaryAsync(s => s.SourceID, ct);
+        var calcTypes = await context.CtrlCalculationTypes.AsNoTracking()
+            .ToDictionaryAsync(c => c.ID, ct);
+        var fields = await context.CtrlDataSourceFields.AsNoTracking().ToListAsync(ct);
+
         var result = new Dictionary<int, List<MetricGroupDto>>();
 
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        foreach (var metric in metrics)
         {
-            var metricId = reader.GetInt32(0);
-            var value   = reader.IsDBNull(1) ? string.Empty : Convert.ToString(reader.GetValue(1)) ?? string.Empty;
-            var records = reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2));
-            var total   = reader.IsDBNull(3) ? (decimal?)null : Convert.ToDecimal(reader.GetValue(3));
+            if (metric.SourceID is not { } sourceId || !sources.TryGetValue(sourceId, out var source))
+            {
+                continue;
+            }
 
-            var isError = value.StartsWith("[", StringComparison.Ordinal) && value.Contains("שגיאה");
+            List<MetricGroupDto> groups;
+
+            try
+            {
+                groups = await LoadMetricGroupsAsync(
+                    connection, source, metric, calcTypes.GetValueOrDefault(metric.CalculationTypeID),
+                    fields, fromDate, toDate, ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "חישוב הקבוצות לנתון {MetricId} נכשל", metric.MetricID);
+                groups = [new MetricGroupDto { Value = ErrorValue(ex), IsError = true }];
+            }
 
             if (needle is not null)
             {
-                var byName  = matchingIds!.Contains(metricId);
-                var byValue = value.Contains(needle, StringComparison.OrdinalIgnoreCase);
-                if (!byName && !byValue) continue;
+                var byName  = matchingIds!.Contains(metric.MetricID);
+                groups = groups
+                    .Where(group => byName || group.Value.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (groups.Count == 0)
+                {
+                    continue;
+                }
             }
 
-            if (!result.TryGetValue(metricId, out var list))
-                result[metricId] = list = new List<MetricGroupDto>();
-
-            list.Add(new MetricGroupDto
-            {
-                Value      = value,
-                Records    = records,
-                TotalValue = total,
-                IsError    = isError
-            });
+            result[metric.MetricID] = groups;
         }
 
         return result;
     }
+
+    private async Task<List<MetricGroupDto>> LoadMetricGroupsAsync(
+        DbConnection connection, CtrlDataSource source, CtrlMetric metric,
+        CtrlCalculationType? calcType, List<CtrlDataSourceField> fields,
+        DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
+    {
+        var groups = new List<MetricGroupDto>();
+
+        if (!MetricFilterSql.IsSafeIdentifier(source.ObjectName))
+        {
+            return groups;
+        }
+
+        if (ProcedureSource.IsProcedure(source))
+        {
+            return await LoadProcedureGroupsAsync(
+                connection, source, metric, fromDate, toDate, ct);
+        }
+
+        var calc = (calcType?.Value ?? string.Empty).Trim().ToUpperInvariant();
+        if (calc.Length == 0)
+        {
+            calc = CalculationTypeMap.ToCode(calcType);
+        }
+
+        var sumField = fields.FirstOrDefault(f => f.FieldID == metric.SumFieldID && f.SourceID == source.SourceID);
+        var groupField = fields.FirstOrDefault(f => f.FieldID == metric.GroupFieldID && f.SourceID == source.SourceID);
+
+        var valueColumn = MetricFilterSql.IsSafeIdentifier(sumField?.FieldName) ? sumField!.FieldName
+                        : MetricFilterSql.IsSafeIdentifier(groupField?.FieldName) ? groupField!.FieldName
+                        : null;
+
+        if (calc is not (MetricConstants.CalculationCount or MetricConstants.CalculationSum
+                         or "AVG" or "MIN" or "MAX" or MetricConstants.CalculationDirect or "COUNT_DISTINCT"))
+        {
+            return groups;
+        }
+
+        if (calc == "COUNT_DISTINCT" && valueColumn is null)
+        {
+            calc = MetricConstants.CalculationCount;
+        }
+
+        if (calc != MetricConstants.CalculationCount && valueColumn is null)
+        {
+            return groups;
+        }
+
+        var schema = string.IsNullOrWhiteSpace(source.SchemaName) ? "dbo" : source.SchemaName;
+        if (!MetricFilterSql.IsSafeIdentifier(schema))
+        {
+            schema = "dbo";
+        }
+
+        var dateField = fields.FirstOrDefault(f =>
+            f.SourceID == source.SourceID && f.FieldID == (metric.DateFieldID ?? source.DateFieldID));
+
+        var dateName = MetricFilterSql.IsSafeIdentifier(dateField?.FieldName)
+            ? dateField!.FieldName
+            : "at_date";
+
+        var hasDate = MetricFilterSql.IsSafeIdentifier(dateName)
+            && (await SourceColumns.OfAsync(connection, source, ct)).ContainsKey(dateName);
+
+        var conditionsJson = await LoadConditionsJsonAsync(metric.MetricID, ct);
+
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandType = CommandType.StoredProcedure;
+        cmd.CommandText = "dbo.usp_Metrics_Fetch";
+        cmd.CommandTimeout = 60;
+
+        AddParam(cmd, "@SourceID", source.SourceID, DbType.Int32);
+        AddParam(cmd, "@SchemaName", schema, DbType.String, 128);
+        AddParam(cmd, "@ObjectName", source.ObjectName, DbType.String, 128);
+        AddParam(cmd, "@CalcType", calc, DbType.String, 50);
+        AddParam(cmd, "@ValueColumn", valueColumn, DbType.String, 128);
+        AddParam(cmd, "@GroupColumn", groupField?.FieldName, DbType.String, 128);
+        AddParam(cmd, "@DateColumn", hasDate ? dateName : null, DbType.String, 128);
+        AddParam(cmd, "@FromDate", hasDate && fromDate is not null ? fromDate.Value.ToDateTime(TimeOnly.MinValue) : null, DbType.Date);
+        AddParam(cmd, "@ToDate", hasDate && toDate is not null ? toDate.Value.ToDateTime(TimeOnly.MinValue) : null, DbType.Date);
+        AddParam(cmd, "@ConditionsJson", conditionsJson, DbType.String, -1);
+        AddParam(cmd, "@Top", int.MaxValue, DbType.Int32);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var value = reader.IsDBNull(0) ? string.Empty : Convert.ToString(reader.GetValue(0)) ?? string.Empty;
+            var records = reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1));
+            var total = reader.IsDBNull(2) ? (decimal?)null : Convert.ToDecimal(reader.GetValue(2));
+
+            groups.Add(new MetricGroupDto
+            {
+                Value = value,
+                Records = records,
+                TotalValue = total ?? 0,
+                IsError = false
+            });
+        }
+
+        return groups;
+    }
+
+    private async Task<string?> LoadConditionsJsonAsync(int metricId, CancellationToken ct)
+    {
+        var tree = await MetricFilterSql.LoadStoredTreeAsync(context, metricId, ct);
+        return tree is null ? null : MetricFilterJson.Serialize(tree);
+    }
+
+    private async Task<List<MetricGroupDto>> LoadProcedureGroupsAsync(
+        DbConnection connection, CtrlDataSource source, CtrlMetric metric,
+        DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
+    {
+        var fields = await context.CtrlDataSourceFields.AsNoTracking()
+            .Where(field => field.SourceID == source.SourceID && field.IsActive)
+            .ToListAsync(ct);
+
+        var sumField = fields.FirstOrDefault(field => field.FieldID == metric.SumFieldID);
+        var groupField = fields.FirstOrDefault(field => field.FieldID == metric.GroupFieldID);
+
+        var valueColumn = MetricFilterSql.IsSafeIdentifier(sumField?.FieldName)
+            ? sumField!.FieldName
+            : fields.FirstOrDefault(field => IsNumericType(field.DataType))?.FieldName;
+
+        var hasGroup = groupField is not null && MetricFilterSql.IsSafeIdentifier(groupField.FieldName);
+
+        var groupSelect = hasGroup
+            ? $"CAST([{groupField!.FieldName}] AS nvarchar(400))"
+            : "CAST(N'' AS nvarchar(400))";
+        var groupBy = hasGroup ? $" GROUP BY [{groupField!.FieldName}]" : string.Empty;
+
+        var aggregate = valueColumn is null
+            ? "CAST(COUNT_BIG(*) AS decimal(38,4))"
+            : $"ISNULL(SUM(TRY_CAST([{valueColumn}] AS decimal(38,4))),0)";
+
+        var select = $"SELECT TOP ({int.MaxValue}) {groupSelect} AS Value, COUNT_BIG(*) AS Records, " +
+                     $"{aggregate} AS TotalValue FROM {{src}}{groupBy};";
+
+        if (ProcedureSource.IsScalar(source))
+        {
+            var scalarAggregate = valueColumn is null
+                ? "CAST(COUNT_BIG(*) AS decimal(38,4))"
+                : $"ISNULL(MAX(TRY_CAST([{valueColumn}] AS decimal(38,4))),0)";
+
+            select = $"SELECT TOP (1) CAST(N'' AS nvarchar(400)) AS Value, 1 AS Records, " +
+                     $"{scalarAggregate} AS TotalValue FROM {{src}};";
+        }
+
+        var groups = new List<MetricGroupDto>();
+
+        try
+        {
+            await using var command = await ProcedureSource.CreateCommandAsync(
+                connection, source, context, fromDate, toDate, select, ct);
+
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var value = reader.IsDBNull(0) ? string.Empty : Convert.ToString(reader.GetValue(0)) ?? string.Empty;
+                var records = reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1));
+                var total = reader.IsDBNull(2) ? (decimal?)null : Convert.ToDecimal(reader.GetValue(2));
+
+                groups.Add(new MetricGroupDto
+                {
+                    Value = value,
+                    Records = records,
+                    TotalValue = total,
+                    IsError = false
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "הרצת הפרוצדורה {Object} עבור נתון {MetricId} נכשלה",
+                source.ObjectName, metric.MetricID);
+            groups.Add(new MetricGroupDto { Value = ErrorValue(ex), IsError = true });
+        }
+
+        return groups;
+    }
+
+
+    private static bool IsNumericType(string? dataType)
+    {
+        var normalized = (dataType ?? string.Empty).Trim().ToLowerInvariant();
+        return normalized.Contains("decimal", StringComparison.Ordinal)
+            || normalized.Contains("numeric", StringComparison.Ordinal)
+            || normalized.Contains("int", StringComparison.Ordinal)
+            || normalized.Contains("money", StringComparison.Ordinal)
+            || normalized.Contains("float", StringComparison.Ordinal)
+            || normalized.Contains("real", StringComparison.Ordinal);
+    }
+
+    private static string ErrorValue(Exception ex) =>
+        $"[שגיאה: {ex.Message}]";
+
     private async Task<Dictionary<int, (DateOnly From, DateOnly To)>> LoadExplicitRangesAsync(
         List<CtrlMetric> metrics, Dictionary<int, CtrlDataSource> sources, CancellationToken ct)
     {
@@ -275,7 +481,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
         var connection = context.Database.GetDbConnection();
         if (connection.State != ConnectionState.Open) await connection.OpenAsync(ct);
 
-        // עמודת התאריך של כל נתון (או ברירת המחדל של המקור) — לפי המזהה, לא לפי טקסט שנשמר
         var wanted = explicitMetrics
             .Select(m => new
             {
@@ -293,7 +498,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             .Select(f => new { f.SourceID, f.FieldID, f.FieldName })
             .ToListAsync(ct);
 
-        // מפתח: מקור + שדה — לשני נתונים באותו מקור יכולים להיות שדות תאריך שונים
         string? FieldNameFor(CtrlMetric metric) => dateFields.FirstOrDefault(f =>
             f.SourceID == metric.SourceID
             && f.FieldID == (metric.DateFieldID
@@ -321,7 +525,6 @@ public class GetActiveMetricsQueryHandler(IApplicationDbContext context, ILogger
             }
             catch (Exception ex)
             {
-                // טבלה לא נגישה / אין הרשאה — הנתון ימשיך להיות מחושב על הטווח המשותף
                 logger.LogWarning(ex, "חישוב טווח התאריכים לנתון {MetricId} נכשל", metric.MetricID);
             }
         }

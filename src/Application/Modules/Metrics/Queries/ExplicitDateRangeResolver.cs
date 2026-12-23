@@ -38,6 +38,11 @@ public static class ExplicitDateRangeResolver
         Func<string?, bool> isDateColumn,
         CancellationToken ct)
     {
+        if (ProcedureSource.IsProcedure(source))
+        {
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(dateFieldName) || !Safe.IsMatch(dateFieldName))
         {
             return null;
