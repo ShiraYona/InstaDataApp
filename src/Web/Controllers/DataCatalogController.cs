@@ -87,6 +87,23 @@ public class DataCatalogController : ControllerBase
 
         return updated ? NoContent() : BadRequest();
     }
+
+    //ניהול מקורות מידע
+
+    [HttpGet("approved-sources")]
+    public async Task<ActionResult<List<ApprovedSourceDto>>> GetApprovedSources(CancellationToken ct) =>
+        Ok(await _sender.Send(new GetApprovedSourcesQuery(), ct));
+
+    [HttpGet("approved-sources/fields")]
+    public async Task<ActionResult<List<DataSourceFieldDto>>> GetApprovedSourceFields(
+        [FromQuery] string schemaName, [FromQuery] string objectName, [FromQuery] string sourceType,
+        CancellationToken ct) =>
+        Ok(await _sender.Send(new GetSourceFieldsByNameQuery(schemaName, objectName, sourceType), ct));
+
+    [HttpPost("data-sources")]
+    public async Task<ActionResult<int>> SaveDataSource(
+        [FromBody] SaveDataSourceCommand body, CancellationToken ct) =>
+        Ok(await _sender.Send(body, ct));
 }
 
 public record SetMetricActiveRequest(bool IsActive);
