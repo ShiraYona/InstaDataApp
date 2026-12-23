@@ -41,39 +41,46 @@
           </div>
           <div class="field">
             <label class="field__label" for="ctTeam">צוות מטפל <span class="req">*</span></label>
-            <select id="ctTeam"
-                    [class.invalid]="formErrors().team"
-                    [class.filled]="isFilled('team')"
-                    [attr.aria-invalid]="formErrors().team ? 'true' : null"
-                    [ngModel]="f.team"
-                    (pointerdown)="onSelectPointerDown('team')"
-                    (focus)="onSelectOpen('team')"
-                    (blur)="onSelectClosed('team')"
-                    (ngModelChange)="onSelectChange('team', $event)">
-              @for (team of teams; track team.id) {
-                <option [value]="team.id">{{ team.name }}</option>
-              }
-            </select>
+            <p-select #ctTeamSelect inputId="ctTeam"
+                      fluid
+                      [baseZIndex]="3000"
+                      scrollHeight="280px"
+                      panelStyleClass="tasks-dd"
+                      overlayStyleClass="tasks-dd-overlay"
+                      ariaLabel="צוות מטפל"
+                      [class.invalid]="formErrors().team"
+                      [class.filled]="isFilled('team')"
+                      [attr.aria-invalid]="formErrors().team ? 'true' : null"
+                      [options]="teamSelectOptions()"
+                      optionValue="value"
+                      optionLabel="label"
+                      [ngModel]="f.team"
+                      (onShow)="onSelectOpen('team'); pinOverlay(ctTeamSelect)"
+                      (onHide)="onSelectClosed('team')"
+                      (ngModelChange)="onSelectChange('team', $event)" />
             @if (formErrors().team) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().team" />
             }
           </div>
           <div class="field">
             <label class="field__label" for="ctWorker">עובד אחראי</label>
-            <select id="ctWorker"
-                    [class.invalid]="formErrors().assigned"
-                    [class.filled]="isFilled('assigned')"
-                    [attr.aria-invalid]="formErrors().assigned ? 'true' : null"
-                    [ngModel]="f.assigned"
-                    (pointerdown)="onSelectPointerDown('assigned')"
-                    (focus)="onSelectOpen('assigned')"
-                    (blur)="onSelectClosed('assigned')"
-                    (ngModelChange)="onSelectChange('assigned', $event)">
-              <option value="">— ללא שיוך —</option>
-              @for (worker of workerOptionsForTeam(f.team); track worker.value) {
-                <option [value]="worker.value">{{ worker.label }}</option>
-              }
-            </select>
+            <p-select #ctWorkerSelect inputId="ctWorker"
+                      fluid
+                      [baseZIndex]="3000"
+                      scrollHeight="280px"
+                      panelStyleClass="tasks-dd"
+                      overlayStyleClass="tasks-dd-overlay"
+                      ariaLabel="עובד אחראי"
+                      [class.invalid]="formErrors().assigned"
+                      [class.filled]="isFilled('assigned')"
+                      [attr.aria-invalid]="formErrors().assigned ? 'true' : null"
+                      [options]="workerSelectOptions(f.team)"
+                      optionValue="value"
+                      optionLabel="label"
+                      [ngModel]="f.assigned"
+                      (onShow)="onSelectOpen('assigned'); pinOverlay(ctWorkerSelect)"
+                      (onHide)="onSelectClosed('assigned')"
+                      (ngModelChange)="onSelectChange('assigned', $event)" />
             @if (formErrors().assigned) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().assigned" />
             }
@@ -81,34 +88,48 @@
           
           <div class="field">
             <label class="field__label" for="ctPriority">עדיפות <span class="req">*</span></label>
-            <select id="ctPriority"
-                    [class.invalid]="formErrors().priority"
-                    [class.filled]="isFilled('priority')"
-                    [attr.aria-invalid]="formErrors().priority ? 'true' : null"
-                    [ngModel]="f.priority"
-                    (pointerdown)="onSelectPointerDown('priority')"
-                    (focus)="onSelectOpen('priority')"
-                    (blur)="onSelectClosed('priority')"
-                    (ngModelChange)="onSelectChange('priority', $event)">
-              @for (option of priorityOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
-              }
-            </select>
+            <p-select #ctPrioritySelect inputId="ctPriority"
+                      fluid
+                      [baseZIndex]="3000"
+                      scrollHeight="280px"
+                      panelStyleClass="tasks-dd"
+                      overlayStyleClass="tasks-dd-overlay"
+                      ariaLabel="עדיפות"
+                      [class.invalid]="formErrors().priority"
+                      [class.filled]="isFilled('priority')"
+                      [attr.aria-invalid]="formErrors().priority ? 'true' : null"
+                      [options]="priorityOptions"
+                      optionValue="value"
+                      optionLabel="label"
+                      [ngModel]="f.priority"
+                      (onShow)="onSelectOpen('priority'); pinOverlay(ctPrioritySelect)"
+                      (onHide)="onSelectClosed('priority')"
+                      (ngModelChange)="onSelectChange('priority', $event)" />
             @if (formErrors().priority) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().priority" />
             }
           </div>
           <div class="field">
             <label class="field__label" for="ctDue">תאריך יעד <span class="req">*</span></label>
-            <input id="ctDue" type="date"
-                   [class.invalid]="formErrors().due"
-                   [class.filled]="isFilled('due')"
-                   [attr.aria-invalid]="formErrors().due ? 'true' : null"
-                   [ngModel]="f.due"
-                   (pointerdown)="onSelectPointerDown('due')"
-                   (focus)="onSelectOpen('due')"
-                   (blur)="onSelectClosed('due')"
-                   (ngModelChange)="onSelectChange('due', $event)">
+            <p-datepicker #ctDuePicker inputId="ctDue"
+                          appendTo="body"
+                          [baseZIndex]="3000"
+                          styleClass="ct-due"
+                          panelStyleClass="due-date-panel"
+                          dateFormat="dd.mm.yy"
+                          [showIcon]="true"
+                          iconDisplay="input"
+                          [showClear]="false"
+                          [showButtonBar]="true"
+                          [readonlyInput]="true"
+                          [minDate]="dueMinDate()"
+                          [class.invalid]="formErrors().due"
+                          [class.filled]="isFilled('due')"
+                          [attr.aria-invalid]="formErrors().due ? 'true' : null"
+                          [ngModel]="dueDate()"
+                          (onShow)="onSelectOpen('due'); pinOverlay(ctDuePicker)"
+                          (onHide)="onSelectClosed('due')"
+                          (ngModelChange)="onSelectChange('due', toIsoDate($event))" />
             @if (formErrors().due) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().due" />
             }
@@ -132,18 +153,25 @@
             <label class="field__label" for="ctMetric">מזהה נתון</label>
             <!-- שדה הקלדה במקום הרשימה: ההקלדה מסננת את הרשימה שנפתחת, והבחירה היא מהרשימה בלבד -->
             <p-select #metricSelect inputId="ctMetric"
+                      fluid
+                      [baseZIndex]="3000"
                       [class.invalid]="formErrors().metricID"
                       [class.filled]="isFilled('metricID')"
+                      [class.metric-chosen]="!!metricChip()"
                       [attr.aria-invalid]="formErrors().metricID ? 'true' : null"
                       editable
                       [options]="metricIDOptions()"
                       optionValue="value"
                       optionLabel="label"
-                      [showClear]="true"
+                      [showClear]="false"
                       [scrollHeight]="'240px'"
                       [ngModel]="f.metricID"
                       (ngModelChange)="onMetricValueChange($event)"
-                      (onShow)="onMetricOverlayShow()"
+                      (onInputClick)="onMetricInputClick(metricSelect)"
+                      (onFocus)="onMetricFocusIn()"
+                      (onBlur)="onMetricBlur()"
+                      (keydown)="onMetricKeydown($event, metricSelect)"
+                      (onShow)="onMetricOverlayShow(); pinOverlay(metricSelect)"
                       (onHide)="onMetricOverlayHide()"
                       panelStyleClass="tasks-dd"
                       overlayStyleClass="tasks-dd-overlay"
@@ -151,12 +179,27 @@
                       emptyFilterMessage="לא נמצא נתון תואם"
                       >
               <ng-template #item let-option>
-                <span class="metric-option">
+                <span class="metric-option"
+                      (mousedown)="$event.preventDefault()"
+                      (click)="pickMetricOption(option.value)">
                   <span class="metric-option__id">{{ option.value }}</span>
                   <span class="metric-option__name">{{ option.metricName }}</span>
                 </span>
               </ng-template>
             </p-select>
+            @if (metricChip(); as chip) {
+              <!-- overlays על השדה הקיים: שדה ה-editable נשאר במקומו (המיקום ב-DOM וריכוז הפוקוס לא זזים) -->
+              <span class="metric-chip"
+                    role="button"
+                    tabindex="0"
+                    aria-label="מזהה נתון שנבחר — Delete למחיקה"
+                    (keydown)="onMetricChipKeydown($event, metricSelect)">
+                <button type="button"
+                        class="metric-chip__x"
+                        aria-label="מחיקת מזהה הנתון"
+                        (click)="clearMetric(metricSelect); $event.stopPropagation()">×</button>
+              </span>
+            }
             @if (formErrors().metricID) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().metricID" />
             }

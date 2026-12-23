@@ -584,7 +584,7 @@ export class DataDefinitionsClient {
                     result200!.push(LookupOptionDto.fromJS(item));
             }
             else {
-                result200 = <any>null;
+                result200 = null as any;
             }
             return _observableOf(result200);
             }));
@@ -767,7 +767,7 @@ export class DataDefinitionsClient {
     getSourceDateBounds(sourceId: number, fieldId: number | null | undefined): Observable<SourceDateBoundsDto> {
         let url_ = this.baseUrl + "/api/data-definitions/source-date-bounds/{sourceId}?";
         if (sourceId === undefined || sourceId === null)
-            throw new Error("The parameter 'sourceId' must be defined.");
+            throw new globalThis.Error("The parameter 'sourceId' must be defined.");
         url_ = url_.replace("{sourceId}", encodeURIComponent("" + sourceId));
         if (fieldId !== undefined && fieldId !== null)
             url_ += "fieldId=" + encodeURIComponent("" + fieldId) + "&";
@@ -1946,7 +1946,7 @@ export class TasksClient {
                     result200!.push(MetricLookupDto.fromJS(item));
             }
             else {
-                result200 = <any>null;
+                result200 = null as any;
             }
             return _observableOf(result200);
             }));
@@ -2714,7 +2714,12 @@ export class MetricListItemDto implements IMetricListItemDto {
             this.rowVersion = _data["rowVersion"];
             this.dataRangingType = _data["dataRangingType"];
             this.dateFieldId = _data["dateFieldId"];
-            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : <any>undefined;
+            this.dateFromFieldId = _data["dateFromFieldId"];
+            this.dateToFieldId = _data["dateToFieldId"];
+            this.dateFromValue = _data["dateFromValue"];
+            this.dateToValue = _data["dateToValue"];
+            this.calculationPeriodName = _data["calculationPeriodName"];
+            this.filters = _data["filters"] ? MetricFilterNodeDto.fromJS(_data["filters"]) : undefined as any;
         }
     }
 
@@ -2745,7 +2750,12 @@ export class MetricListItemDto implements IMetricListItemDto {
         data["rowVersion"] = this.rowVersion;
         data["dataRangingType"] = this.dataRangingType;
         data["dateFieldId"] = this.dateFieldId;
-        data["filters"] = this.filters ? this.filters.toJSON() : <any>undefined;
+        data["dateFromFieldId"] = this.dateFromFieldId;
+        data["dateToFieldId"] = this.dateToFieldId;
+        data["dateFromValue"] = this.dateFromValue;
+        data["dateToValue"] = this.dateToValue;
+        data["calculationPeriodName"] = this.calculationPeriodName;
+        data["filters"] = this.filters ? this.filters.toJSON() : undefined as any;
         return data;
     }
 }
@@ -3325,7 +3335,7 @@ export class SourceDateBoundsDto implements ISourceDateBoundsDto {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
-                    (<any>this)[property] = (<any>data)[property];
+                    (this as any)[property] = (data as any)[property];
             }
         }
     }
@@ -4337,7 +4347,7 @@ export class MetricLookupDto implements IMetricLookupDto {
         if (data) {
             for (var property in data) {
                 if (data.hasOwnProperty(property))
-                    (<any>this)[property] = (<any>data)[property];
+                    (this as any)[property] = (data as any)[property];
             }
         }
     }

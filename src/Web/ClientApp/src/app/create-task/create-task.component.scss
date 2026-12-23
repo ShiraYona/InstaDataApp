@@ -3,6 +3,159 @@
   display: contents;
 }
 
+/* ---------- p-select / p-datepicker ----------
+   עיצוב זהה ל-control-panel-filters.component.scss: גובה 43px,
+   מסגרת #d4dfeb, רדיוס 8px, ריחוף #b9cbe7, פוקוס #3684e7.
+   ::ng-deep נדרש כי ה-DOM הפנימי של PrimeNG נוצר מחוץ לקומפוננטה
+   ואינו נושא את ה-attribute של Emulated encapsulation. */
+.field ::ng-deep .p-select,
+.field ::ng-deep .p-datepicker {
+  width: 100%;
+  height: 43px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #223b5a;
+  background: #ffffff;
+  border: 1px solid #d4dfeb;
+  border-radius: 8px;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.field ::ng-deep .p-select:not(.p-disabled):hover,
+.field ::ng-deep .p-datepicker:not(.p-disabled):hover {
+  border-color: #b9cbe7;
+}
+
+.field ::ng-deep .p-select:not(.p-disabled).p-focus,
+.field ::ng-deep .p-datepicker:not(.p-disabled).p-focus {
+  border-color: #3684e7;
+  box-shadow: 0 0 0 2px #3684e733;
+}
+
+.field ::ng-deep .p-select .p-select-label {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: inherit;
+  line-height: 1.4;
+}
+
+.field ::ng-deep .p-select .p-select-dropdown {
+  width: 2.25rem;
+  color: #7c8fa6;
+}
+
+/* ה-datepicker מציג את אייקון לוח השנה בתוך השדה (iconDisplay="input"),
+   ולכן הקלט הפנימי מקבל את הריפוד והגופן של שדה רגיל. */
+.field ::ng-deep .p-datepicker .p-datepicker-input {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #223b5a;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.field ::ng-deep .p-datepicker .p-datepicker-input::placeholder {
+  color: #8c9db1;
+}
+
+/* מצב "מלא" — מסגרת כהה כפולה, כמו בשאר השדות בטופס */
+.field ::ng-deep .p-select.filled,
+.field ::ng-deep .p-datepicker.filled {
+  border: 2px solid #1c314d;
+}
+
+/* מצב שגיאה */
+.field ::ng-deep .p-select.invalid,
+.field ::ng-deep .p-datepicker.invalid {
+  border-color: #d64545;
+  background: #fff7f7;
+}
+
+/* במצב editable הקלט הפנימי הוא ילד ישיר של .p-select ולא נושא את המחלקה
+   p-select-label — ולכן הסגנון הגלובלי של input היה יוצר לו מסגרת שנייה. */
+.field ::ng-deep .p-select > input.p-inputtext {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* ---------- "מזהה נתון" — גוש נעול אחרי בחירה ----------
+   כשנבחר מזהה קיים, התיבה מציגה "גוש" במקום טקסט שניתן לערוך: אי אפשר למחוק
+   ממנו חלק, ורק X / Backspace מוחקים אותו כולו (ומחזירים את שדה החיפוש). */
+.field {
+  position: relative;
+}
+
+.field ::ng-deep .p-select.metric-chosen > input.p-inputtext {
+  color: #0b1b2e;
+  font-weight: 700;
+  caret-color: transparent;
+}
+
+.field ::ng-deep .p-select.metric-chosen > input.p-inputtext::placeholder {
+  color: transparent;
+}
+
+.field ::ng-deep .p-select.metric-chosen {
+  cursor: pointer;
+}
+
+/* "גוש" המזהה — תג קטן וצמוד לטקסט שבתוך השדה (לא עיגול צף מעל השדה) */
+.metric-chip {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-inline-end: 34px;
+  top: 0;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  max-width: calc(100% - 52px);
+  z-index: 1;
+  pointer-events: none; /* הלחיצה עוברת לשדה עצמו; ה-X נשאר לחיץ */
+}
+
+.metric-chip:focus-visible {
+  outline: none;
+}
+
+.metric-chip__x {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  line-height: 1;
+  font-size: 12px;
+  background: transparent;
+  color: #8497ae;
+}
+
+.metric-chip__x:hover {
+  background: #e4ecf6;
+  color: #315375;
+}
+
 *,
 *::before,
 *::after {

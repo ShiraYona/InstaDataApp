@@ -2,7 +2,9 @@ import { CommonModule } from '@angular/common';
 import {
   Component,
   computed,
+  effect,
   inject,
+  Injector,
   input,
   OnInit,
   output,
@@ -29,6 +31,7 @@ import {
 } from '../tasks-control/task-source';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Select, SelectModule } from 'primeng/select';
+import { DatePicker, DatePickerModule } from 'primeng/datepicker';
 export interface CreateTaskSource {
   origin?: TaskOrigin;
   sourceSystemCode?: string | null;
@@ -117,7 +120,7 @@ const INITIAL_CREATE_FORM = (src: TaskSourceView): FormModel => ({
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [CommonModule, FormsModule, MessageModule, ProgressSpinnerModule, ConfirmDialogModule, SelectModule],
+  imports: [CommonModule, FormsModule, MessageModule, ProgressSpinnerModule, ConfirmDialogModule, SelectModule, DatePickerModule],
   providers: [ConfirmationService],
   templateUrl: './create-task.component.html',
   styleUrl: './create-task.component.scss',
@@ -184,46 +187,210 @@ export class CreateTaskComponent implements OnInit {
   /** האם הרשימה של "מזהה נתון" פתוחה כרגע (לפי onShow/onHide של ה-p-select) */
   private overlayOpen = false;
 
-  /** הפניה ל-p-select של "מזהה נתון" — כדי לפתוח את הרשימה מחדש בזמן הקלדה */
+  /** הפניה ל-p-select של "מזהה נתון" — לפתיחת הרשימה ולמציאת שדה הקלט הפנימי */
   private readonly metricSelectRef = viewChild<Select>('metricSelect');
 
   private metricSelect(): Select | undefined {
     return this.metricSelectRef();
   }
 
-  /** שורת ההקלדה של ה-p-select — להחזרת הטקסט לערך הבחירה לאחר הקלדה שלא נבחרה */
-  private metricInput(): HTMLInputElement | null {
-    const host = this.metricSelectRef()?.el.nativeElement as HTMLElement | undefined;
-    return host?.querySelector('input.p-inputtext') ?? null;
+  /**
+   * בחירה מתוך הרשימה מוצגת כ"גוש" נעול. כדי לא להחליף את שדה הקלט בזמן
+   * שהדפדפן עצמו מעבד אירוע (ואז מאבד ממנו את הפוקוס), דגל ההמתנה נדלק בכל
+   * אירוע של השדה, ומוסר רק כאשר מתחיל אירוע חדש (פוקוס/קלט/לחיצה) —
+   * וארועי האירוע הקודם כבר אינם בתור.
+   */
+  private metricChipPending = signal(false);
+  private readonly metricInputEvents = signal(0);
+
+  private beginMetricEvent(): void {
+    this.metricChipPending.set(true);
   }
 
+  /** אחרי כל אירוע חדש: ההמתנה נגמרת ברנדור הבא (אירועי האירוע הקודם כבר הסתיימו) */
+  private readonly metricChipEffect = effect(
+    () => {
+      if (this.metricInputEvents() > 0 && this.metricChipPending()) {
+        setTimeout(() => this.metricChipPending.set(false));
+      }
+    },
+    { injector: inject(Injector) },
+  );
+
   /**
-   * כל הקלדה בשדה מגיעה לכאן (p-select עם editable מדווח את הטקסט שהוקלד).
-   * הטקסט משמש כמסנן חי של הרשימה (metricIDOptions), ונשמר גם כשהשדה מאבד פוקוס.
-   * כשמתחילים להקליד כשהרשימה סגורה — פותחים אותה מחדש.
-   * רק שורה מלאה מהקטלוג (בחירה מהרשימה, או הקלדה מדויקת של המזהה/השורה
-   * המלאה) מתקבלת כבחירה; טקסט חלקי משמש לסינון בלבד והבחירה הקודמת נשמרת.
+   * האם הבחירה נעשתה מהרשימה (או "הודבקה" כמזהה מלא), ולא בהקלדה שהגיעה
+   * במקרה למזהה שלם: הקלדת "2" הייתה הופכת מיד לגוש ושוברת את "28" באמצע.
+   * הקלדה תיצור גוש רק עם Enter/Tab/יציאה מהשדה או Enter על שורה מסומנת.
+   */
+  private readonly metricCommitOnClose = signal(false);
+
+  /**
+   * בחירה שהוקלדה ולא נבחרה מהרשימה. הטקסט הגולמי שהוקלד נשמר כאן בנפרד,
+   * כי ה-p-select עצמו ממיר אותו לערך הבחירה ("2" → "2") — וכך "2" ו-"28"
+   * נראים בו זהה. ברגע שהמשתמש ממשיך להקליד, החיפוש מושך את הטקסט המקורי.
+   */
+  private metricTypedText = '';
+
+  /** מזהה הנתון שנבחר (מהטופס) — או null כשאין בחירה */
+  private readonly metricOption = computed(() => {
+    const id = this.form()?.metricID ?? '';
+    return id ? this.metricIDOptions().find((o) => o.value === id) ?? null : null;
+  });
+
+  /** בחירה תקפה = המזהה קיים בקטלוג, כלומר הוגדר ID — ולא טקסט חיפוש */
+  readonly metricChip = computed(() => {
+    const option = this.metricOption();
+    if (!option || this.metricChipPending()) return null;
+    // הקלדה מדויקת אינה "נעולה" עד אישור מפורש, כדי שאפשר יהיה להמשיך להקליד
+    return this.metricCommitOnClose() ? option : null;
+  });
+
+  /**
+   * שינוי הערך של השדה (p-select עם editable מדווח גם הקלדות וגם בחירה מהרשימה,
+   * וכולם מגיעים כאן — הקלדה קודם, ולאחריה הערך שנבחר).
+   *  • טקסט ידני = חיפוש בלבד: הבחירה מתבטלת, והרשימה מסוננת.
+   *  • ערך שמתאים לשורה בקטלוג = בחירה אמיתית (מהרשימה או הקלדת מזהה מדויק).
    */
   onMetricValueChange(value: string | null): void {
-    const query = value ?? '';
-    this.metricQuery.set(query);
+    this.metricInputEvents.update((n) => n + 1);
+    const text = value ?? '';
+    const picked = this.metricIDOptions().find((o) => o.value === text);
 
-    if (!this.overlayOpen && query.trim() !== '') {
-      this.overlayOpen = true;
-      this.metricSelect()?.show();
-    }
-
-    if (query === '') {
+    if (text === '') {
+      this.metricTypedText = '';
+      this.metricCommitOnClose.set(false);
+      this.metricQuery.set('');
       this.markTouched('metricID');
       this.updateForm('metricID', '');
       return;
     }
 
-    const option = this.metricIDOptions().find((o) => o.label === query);
-    if (option) {
-      this.markTouched('metricID');
-      this.updateForm('metricID', option.value);
+    if (picked) {
+      // הקלדה שהגיעה בדיוק למזהה קיים — עדיין לא נעילה: המשתמש ממשיך להקליד
+      // (למשל "2" ואז "8" כדי להגיע ל-28). הגוש ייווצר רק באישור מפורש.
+      this.metricTypedText = text;
+      this.metricQuery.set(text);
+      this.updateForm('metricID', picked.value);
+      this.ensureMetricOverlayOpen();
+      return;
     }
+
+    // טקסט חלקי — חיפוש בלבד; הבחירה מתבטלת
+    this.metricTypedText = text;
+    this.metricCommitOnClose.set(false);
+    this.metricQuery.set(text);
+    this.updateForm('metricID', '');
+    this.ensureMetricOverlayOpen();
+  }
+
+  private ensureMetricOverlayOpen(): void {
+    if (!this.overlayOpen) this.openMetricOverlay();
+  }
+
+  /**
+   * בחירת שורה מהרשימה (pTemplate="item") — בחירה מפורשת: מתקבלת מיד כגוש.
+   * קודם נסגרת הרשימה כדי ש-onHide לא ידרוס את הבחירה.
+   */
+  pickMetricOption(value: string): void {
+    this.metricCommitOnClose.set(true);
+    this.metricTypedText = '';
+    this.metricQuery.set('');
+    this.markTouched('metricID');
+    this.updateForm('metricID', value);
+    this.metricSelect()?.hide();
+  }
+
+  /**
+   * Enter בשדה: מריצים קודם את אישור ההקלדה (כדי ש"2"+"8" יהפוך ל-28),
+   * ואם אין מזהה שלם — נותנים ל-p-select לבחור את השורה המסומנת.
+   */
+  onMetricKeydown(event: KeyboardEvent, select: Select): void {
+    if (event.key !== 'Enter' && event.key !== 'Tab') return;
+    event.preventDefault();
+
+    const typed = this.metricTypedText;
+    this.metricTypedText = '';
+    this.metricCommitOnClose.set(true);
+
+    if (event.key === 'Tab') return;
+
+    if (this.form()?.metricID) return;
+    // אין מזהה שלם — Enter על שורה מסומנת בוחר אותה
+    const highlighted = select.el.nativeElement
+      .ownerDocument
+      .querySelector('.tasks-dd .p-select-option.p-focus') as HTMLElement | null;
+    if (highlighted) {
+      highlighted.click();
+      return;
+    }
+    // אין בחירה כלל: משאירים את השדה פתוח עם החיפוש הנוכחי
+    if (typed) this.metricQuery.set(typed);
+  }
+
+  /** יציאה מהשדה: הקלדה שהגיעה למזהה שלם מתקבלת כבחירה (אם לא — נשארת כחיפוש) */
+  onMetricBlur(): void {
+    if (this.form()?.metricID) this.metricCommitOnClose.set(true);
+    this.metricTypedText = '';
+    this.metricInputEvents.update((n) => n + 1);
+  }
+
+  onMetricFocusIn(): void {
+    this.beginMetricEvent();
+    this.metricInputEvents.update((n) => n + 1);
+  }
+
+  onMetricInputClick(select: Select): void {
+    this.beginMetricEvent();
+    this.metricInputEvents.update((n) => n + 1);
+    if (this.metricQuery().trim() === '' && !this.overlayOpen) select.show(true);
+  }
+
+  /** פתיחת הרשימה — כדי שהקלדה תמיד תראה תוצאות מסוננות */
+  openMetricOverlay(): void {
+    const select = this.metricSelect();
+    if (!select) return;
+    this.overlayOpen = true;
+    select.show();
+  }
+
+  /** מחיקת הבחירה בכפתור ה-X או ב-Backspace — חזרה לשדה חיפוש ריק */
+  clearMetric(select: Select | null): void {
+    this.beginMetricEvent();
+    this.metricQuery.set('');
+    this.markTouched('metricID');
+    this.updateForm('metricID', '');
+    if (select) setTimeout(() => select.show(true));
+  }
+
+  /**
+   * מקבע את הפאנל שנפתח (רשימה / יומן) מעל כל השכבות: הקומפוננטה הוסרה
+   * לקצה ה-body כדי שלא ייחתך בגבול הדיאלוג, וכאן מחשבים לו מיקום מוחלט
+   * ביחס לשדה עצמו — גם אם הדיאלוג גולל בין הפתיחה למיקום.
+   */
+  pinOverlay(component: Select | DatePicker): void {
+    const place = (attempt: number): void => {
+      const panel = document.querySelector<HTMLElement>('.tasks-dd-overlay, .p-datepicker-panel.p-overlay');
+      if (!panel) {
+        if (attempt < 20) setTimeout(() => place(attempt + 1), 16);
+        return;
+      }
+      if (!panel.isConnected) return;
+      const anchor = component.el.nativeElement as HTMLElement;
+      const rect = anchor.getBoundingClientRect();
+      const panelHeight = panel.offsetHeight;
+      const panelWidth = panel.offsetWidth;
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      panel.style.position = 'fixed';
+      panel.style.margin = '0';
+      panel.style.top =
+        panelHeight <= spaceBelow || spaceBelow >= spaceAbove
+          ? `${rect.bottom + 4}px`
+          : `${Math.max(8, rect.top - panelHeight - 4)}px`;
+      panel.style.insetInlineStart = 'auto';
+      panel.style.left = `${Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 8)}px`;
+    };
+    place(0);
   }
 
   onMetricOverlayShow(): void {
@@ -234,17 +401,65 @@ export class CreateTaskComponent implements OnInit {
   onMetricOverlayHide(): void {
     this.overlayOpen = false;
     this.onSelectClosed('metricID');
-    // הוקלד טקסט שאינו שורה מלאה — השדה חוזר להצגת הבחירה התקינה (או ריק)
-    this.refreshMetricInputText();
   }
 
-  /** מציג בשדה את הערך שנבחר באמת — במקום טקסט הקלדה שלא נבחר */
-  private refreshMetricInputText(): void {
-    const input = this.metricInput();
-    if (!input) return;
-    const selected = this.form()?.metricID ?? '';
-    const option = this.metricIDOptions().find((o) => o.value === selected);
-    input.value = option?.label ?? selected;
+  /** מחזיר את הפוקוס לשדה החיפוש הפנימי, עם הסמן בסוף הטקסט */
+  private focusMetricInput(select: Select): void {
+    setTimeout(() => {
+      const input = select.el.nativeElement.querySelector(
+        'input.p-inputtext',
+      ) as HTMLInputElement | null;
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+
+  /**
+   * מקלדת בגוש: Backspace/Delete מוחקים את כל הבחירה ופותחים חיפוש חדש;
+   * הקלדת תו מתחילה חיפוש חדש מהתו שהוקלד.
+   */
+  onMetricChipKeydown(event: KeyboardEvent, select: Select): void {
+    if (event.key === 'Backspace' || event.key === 'Delete') {
+      event.preventDefault();
+      this.clearMetric(select);
+      return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      this.clearMetric(select);
+      this.metricQuery.set(event.key);
+      this.focusMetricInput(select);
+    }
+  }
+
+  /** אפשרויות "צוות מטפל" ל-p-select — הערכים כמחרוזת, כמו בטופס */
+  readonly teamSelectOptions = computed(() =>
+    this.teamsSignal().map((t) => ({ value: String(t.id), label: t.name })),
+  );
+
+  /** אפשרויות "עובד אחראי" ל-p-select — לפי הצוות שנבחר */
+  workerSelectOptions(team: string): { value: string; label: string }[] {
+    return this.workerOptionsForTeam(team);
+  }
+
+  /** התאריך בפורמט ISO (YYYY-MM-DD) שמגיע מהטופס — כאובייקט Date ל-p-datepicker */
+  readonly dueDate = computed<Date | null>(() => {
+    const value = this.form()?.due ?? '';
+    if (!value) return null;
+    const d = new Date(`${value}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  });
+
+  /** תאריך עבר חסום בלוח השנה — כמו הבדיקה בטופס */
+  readonly dueMinDate = computed<Date>(() => new Date(`${today()}T12:00:00`));
+
+  /** המרת התאריך שנבחר בלוח השנה למחרוזת ISO — כמו שהטופס שומר */
+  toIsoDate(value: Date | null): string {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) return '';
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
   get teams(): Team[] {
