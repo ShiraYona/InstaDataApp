@@ -3190,6 +3190,7 @@ export class FilterOperatorDto implements IFilterOperatorDto {
     label?: string;
     needsValue?: boolean;
     isMultiValue?: boolean;
+    inputTypes?: string[];
 
     constructor(data?: IFilterOperatorDto) {
         if (data) {
@@ -3206,6 +3207,11 @@ export class FilterOperatorDto implements IFilterOperatorDto {
             this.label = _data["label"];
             this.needsValue = _data["needsValue"];
             this.isMultiValue = _data["isMultiValue"];
+            if (Array.isArray(_data["inputTypes"])) {
+                this.inputTypes = [] as any;
+                for (let item of _data["inputTypes"])
+                    this.inputTypes!.push(item);
+            }
         }
     }
 
@@ -3222,6 +3228,11 @@ export class FilterOperatorDto implements IFilterOperatorDto {
         data["label"] = this.label;
         data["needsValue"] = this.needsValue;
         data["isMultiValue"] = this.isMultiValue;
+        if (Array.isArray(this.inputTypes)) {
+            data["inputTypes"] = [];
+            for (let item of this.inputTypes)
+                data["inputTypes"].push(item);
+        }
         return data;
     }
 }
@@ -3231,6 +3242,7 @@ export interface IFilterOperatorDto {
     label?: string;
     needsValue?: boolean;
     isMultiValue?: boolean;
+    inputTypes?: string[];
 }
 
 export class FilterValueOptionDto implements IFilterValueOptionDto {

@@ -14,5 +14,6 @@ public class CtrlDataSourceParameterConfiguration : IEntityTypeConfiguration<Ctr
         b.Property(x => x.ParameterName).HasMaxLength(128).IsRequired();
         b.Property(x => x.ParameterType).HasMaxLength(30).IsRequired();
         b.Property(x => x.ParameterValue).HasMaxLength(1000);
+        b.Property(x => x.ValueSource).HasMaxLength(30);
     }
 }

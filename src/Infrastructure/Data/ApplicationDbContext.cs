@@ -13,6 +13,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<CtrlDataSource> CtrlDataSources => Set<CtrlDataSource>();
     public DbSet<CtrlDataSourceField> CtrlDataSourceFields => Set<CtrlDataSourceField>();
     public DbSet<CtrlDataSourceParameter> CtrlDataSourceParameters => Set<CtrlDataSourceParameter>();
+    public DbSet<CtrlScalarDetailField> CtrlScalarDetailFields => Set<CtrlScalarDetailField>();
     public DbSet<CtrlMetricDetailField> CtrlMetricDetailFields => Set<CtrlMetricDetailField>();
     public DbSet<CtrlPayment> CtrlPayments => Set<CtrlPayment>();
     public DbSet<CtrlFine> CtrlFines => Set<CtrlFine>();
@@ -24,6 +25,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<CtrlTaskView> CtrlTaskViews => Set<CtrlTaskView>();
 
     public DbSet<CtrlFilterOperator> FilterOperators => Set<CtrlFilterOperator>();
+    public DbSet<CtrlFilterOperatorInputType> FilterOperatorInputTypes => Set<CtrlFilterOperatorInputType>();
     public DbSet<CtrlMetricFilterGroup> CtrlMetricFilterGroups => Set<CtrlMetricFilterGroup>();
     public DbSet<CtrlMetricFilter> CtrlMetricFilters => Set<CtrlMetricFilter>();
     public DbSet<CtrlMetricFilterValue> CtrlMetricFilterValues => Set<CtrlMetricFilterValue>();
@@ -40,7 +42,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     {
         base.OnModelCreating(builder);
 
-        // טבלאות הקטלוג (CTRL_*) קיימות מראש — המיפוי שלהן נמצא ב-Configurations,
         builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
     }
 }

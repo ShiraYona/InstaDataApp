@@ -40,6 +40,7 @@ const INCOMPLETE_FORM_MESSAGE = 'יש למלא את כל שדות החובה ה�
 const DETAIL_FIELDS_REQUIRED_MESSAGE = 'יש לבחור לפחות שדה אחד להצגה בפירוט';
 
 const DATE_RANGE_REQUIRED_MESSAGE = 'בטווח תאריכים יש לבחור שדה תאריך, תאריך התחלה ותאריך סיום';
+const FILTER_INCOMPLETE_MESSAGE = 'יש להשלים את תנאי הסינון — תנאי בלי שדה, אופרטור או ערך לא יישמר';
 
  
 function atLeastOneItemValidator(control: AbstractControl): ValidationErrors | null {
@@ -59,6 +60,8 @@ const SOURCE_TYPE_PROCEDURE = 'PROCEDURE';
 
 const OUTPUT_TYPE_ROWS = 'ROWS';
 
+const OUTPUT_TYPE_SCALAR = 'SCALAR';
+
 function isSumCalculationType(calculationTypeId: CalculationTypeId | null, options: LookupOption[]): boolean {
   if (calculationTypeId === null) {
     return false;
@@ -74,19 +77,11 @@ const LEGACY_LOOKUP_LABELS: Record<string, string> = {};
 
 const MAX_FILTER_DEPTH = 3;
 const MULTI_VALUE_OPERATORS = ['IN', 'NOT_IN'];
-const NULL_OPERATORS = ['IS_NULL', 'IS_NOT_NULL'];
 const FILTER_INPUT_LIST = 'LIST';
 
 const FILTER_INPUT_TEXT = 'TEXT';
 const FILTER_INPUT_NUMBER = 'NUMBER';
 const FILTER_INPUT_DATE = 'DATE';
-
-const OPERATORS_BY_INPUT_TYPE: Record<string, string[]> = {
-  [FILTER_INPUT_TEXT]: ['EQ', 'NE', 'CONTAINS'],
-  [FILTER_INPUT_NUMBER]: ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE'],
-  [FILTER_INPUT_DATE]: ['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE'],
-  [FILTER_INPUT_LIST]: ['EQ', 'NE', 'IN', 'NOT_IN']
-};
 
 type FormFieldName =
   | 'name'
@@ -270,6 +265,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       this.form.controls.dateFromFieldId.markAsTouched();
       this.form.controls.dateToFieldId.markAsTouched();
       this.notifications.error(DATE_RANGE_REQUIRED_MESSAGE);
+      return;
+    }
+
+    if (this.hasIncompleteFilterCondition) {
+      this.notifications.error(FILTER_INCOMPLETE_MESSAGE);
       return;
     }
 
@@ -825,6 +825,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   get previewCard(): MetricCard {
     const icon = this.cardIcons.find(o => o.value === this.form.controls.cardSourceId.value)?.icon ?? '';
     const typeId = this.form.controls.calculationTypeId.value;
+    const isSum = isSumCalculationType(typeId, this.calculationTypeOptions);
 
     return {
       key: 'preview',
@@ -832,11 +833,13 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       icon,
       value: String(this.previewResult?.total ?? 0),
       source: this.selectedSource?.label ?? '',
-      calcType: isSumCalculationType(typeId, this.calculationTypeOptions) ? 'SUM' : 'COUNT',
-      signType: isSumCalculationType(typeId, this.calculationTypeOptions) ? '₪' : '',
+      calcType: isSum ? CALCULATION_SUM : this.calculationTypeCode(typeId) ?? CALCULATION_COUNT,
+      signType: isSum ? '₪' : '',
       hasComparison: false,
       status: 'ok',
-      updated: true
+      updated: true,
+      isError: this.previewResult?.isError === true,
+      targetText: this.previewResult?.isError ? this.previewResult.message ?? undefined : undefined
     };
   }
 
@@ -1408,17 +1411,13 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       groupControl.setValue(NO_GROUPING, { emitEvent: false });
     }
 
+    if (this.isScalarSource) {
+      this.filterRoot = null;
+    }
+
     this.applyDetailFieldRequirement();
     this.applyControlLockState();
     this.form.controls.calculationTypeId.updateValueAndValidity({ emitEvent: false });
-  }
-
-  private applyFixedCalculationType(): void {
-    const direct = this.calculationTypeOptions.find(option => option.code === CALCULATION_DIRECT);
-    const typeId = direct ? Number(direct.value) : null;
-    if (this.form.controls.calculationTypeId.value !== typeId) {
-      this.form.controls.calculationTypeId.setValue(typeId, { emitEvent: false });
-    }
   }
 
   private applyControlLockState(): void {
@@ -1552,6 +1551,10 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
 
+    this.filterValueOptions.clear();
+    this.filterValueLoads.clear();
+    this.filterValueErrors.clear();
+
     this.form.patchValue({
       name: edit.metricName ?? '',
       calculationTypeId: this.toCalculationTypeId(edit.calculationTypeId),
@@ -1570,8 +1573,6 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       displayInDashboard: edit.isActive ?? true
     }, { emitEvent: false });
 
-    this.ensureFilterValueOptions();
-
     const storedTypeId = this.toCalculationTypeId(edit.calculationTypeId);
     this.applyCalculationType(storedTypeId);
 
@@ -1580,6 +1581,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.restoreStoredRangeFields(edit);
     this.restoreStoredCalculationDay(edit);
     this.restoreStoredFilter(edit);
+    this.ensureFilterValueOptions();
     this.restoreStoredPeriod(edit);
     this.applyPeriodRequirement();
 
@@ -1668,6 +1670,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
   private restoreStoredFilter(edit: MetricListItemDto): void {
     this.filterRoot = toFilterRoot(edit.filters ?? null);
+    this.ensureFilterValueOptions();
   }
 
   isFieldInvalid(controlName: keyof typeof this.form.controls): boolean {
@@ -1681,7 +1684,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   get isScalarSource(): boolean {
-    return this.selectedSource !== null && !this.isRowsSource;
+    return (this.selectedSource?.outputType ?? '').trim().toUpperCase() === OUTPUT_TYPE_SCALAR;
   }
 
 
@@ -1721,9 +1724,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   ];
 
   get filterFields(): DataSourceField[] {
-    const fields = this.selectedSource?.fields ?? [];
-    const visible = fields.filter(field => field.isVisible !== false);
-    return [...visible.filter(field => field.isFilterable), ...visible.filter(field => !field.isFilterable)];
+    return (this.selectedSource?.fields ?? []).filter(field => field.isFilterable === true);
   }
 
   addFirstFilterCondition(): void {
@@ -1812,9 +1813,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private isFilterOperatorAllowed(operator: FilterOperator, field: DataSourceField | null): boolean {
-    const code = (operator.code ?? '').toUpperCase();
-
-    if (NULL_OPERATORS.includes(code)) {
+    if (!operator.needsValue) {
       return field?.isNullable === true;
     }
 
@@ -1822,8 +1821,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     if (inputType === null) {
       return true;
     }
-    const declared: string[] | undefined = OPERATORS_BY_INPUT_TYPE[inputType];
-    return declared === undefined || declared.includes(code);
+
+    const declared = operator.inputTypes;
+    return declared === undefined || declared.includes(inputType);
   }
 
   setFilterOperator(group: FilterGroup, condition: FilterCondition, code: string | null): void {
@@ -1833,7 +1833,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       if (!operator?.needsValue) {
         updated.value = null;
         updated.values = [];
-      } else if (filterIsMultiValue(updated)) {
+      } else if (this.filterIsMultiValue(updated)) {
         updated.value = null;
       } else {
         updated.values = [];
@@ -1873,7 +1873,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   isFilterMultiValue(condition: FilterCondition): boolean {
-    return filterIsMultiValue(condition);
+    return this.filterIsMultiValue(condition);
+  }
+
+  private filterIsMultiValue(condition: FilterCondition): boolean {
+    return this.filterOperatorOf(condition)?.isMultiValue === true;
   }
 
   isFilterDateField(condition: FilterCondition): boolean {
@@ -1995,7 +1999,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       if (!this.filterNeedsValue(condition)) {
         return false;
       }
-      if (filterIsMultiValue(condition)) {
+      if (this.filterIsMultiValue(condition)) {
         return !Array.isArray(condition.values) || condition.values.length === 0;
       }
       return condition.value === null || String(condition.value).trim() === '';
@@ -2115,6 +2119,11 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       } else {
         this.reportIncompleteForm();
       }
+      return;
+    }
+
+    if (this.hasIncompleteFilterCondition) {
+      this.notifications.error(FILTER_INCOMPLETE_MESSAGE);
       return;
     }
 
@@ -2256,11 +2265,6 @@ function cloneFilterNode(node: FilterNode | null): FilterNode | null {
     return { ...node, values: [...node.values] };
   }
   return { ...node, children: node.children.map(child => cloneFilterNode(child) as FilterNode) };
-}
-
-function filterIsMultiValue(condition: FilterCondition): boolean {
-  const code = (condition.operator ?? '').toUpperCase();
-  return MULTI_VALUE_OPERATORS.includes(code);
 }
 
 function filterInputTypeOf(field: DataSourceField | null): string | null {

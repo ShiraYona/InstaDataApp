@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -10,8 +10,6 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 
 
 public record GetMetricPreviewQuery(MetricDraftDto Draft) : IRequest<PreviewResultDto>;
-
-public sealed record PreviewOperator(string Code, bool NeedsValue, bool IsMultiValue);
 
 public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuery, PreviewResultDto>
 {
@@ -51,7 +49,7 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
 
         if (source is null || !Safe.IsMatch(source.ObjectName))
         {
-            return new PreviewResultDto { Rows = rows, Total = 0 };
+            return Fail(rows, "מקור הנתונים אינו נמצא או ששם האובייקט שלו אינו תקין.");
         }
 
         var calculationType = await _context.CtrlCalculationTypes.AsNoTracking()
@@ -63,16 +61,50 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
             calcCode = CalculationTypeMap.ToCode(calculationType);
         }
 
+        var valueColumn = await ValueColumnAsync(draft, cancellationToken);
+
+        if (ProcedureSource.IsProcedure(source))
+        {
+            var procedureConnection = _context.Database.GetDbConnection();
+            if (procedureConnection.State != ConnectionState.Open)
+            {
+                await procedureConnection.OpenAsync(cancellationToken);
+            }
+
+            return await PreviewProcedureAsync(
+                procedureConnection, source, rows, valueColumn, canonical, cancellationToken);
+        }
+
         var aggregate = calcCode switch
         {
             MetricConstants.CalculationCount => "CAST(COUNT_BIG(*) AS decimal(38,4))",
-            MetricConstants.CalculationSum => await SumAggregateAsync(draft, cancellationToken),
+            MetricConstants.CalculationSum => valueColumn is null
+                ? null
+                : $"ISNULL(SUM(TRY_CAST([{valueColumn}] AS decimal(38,4))),0)",
+            MetricConstants.CalculationDirect => valueColumn is null
+                ? null
+                : $"ISNULL(MAX(TRY_CAST([{valueColumn}] AS decimal(38,4))),0)",
             _ => null
         };
 
         if (aggregate is null)
         {
-            return new PreviewResultDto { Rows = rows, Total = 0 };
+            return Fail(rows, "יש לבחור שדה לסיכום כדי לחשב את הערך.");
+        }
+
+        var connection = _context.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        if (!string.Equals(calcCode, MetricConstants.CalculationCount, StringComparison.OrdinalIgnoreCase))
+        {
+            var actualColumns = await ActualColumnsAsync(connection, source, cancellationToken);
+            if (!ColumnExists(actualColumns, valueColumn))
+            {
+                return Fail(rows, $"שדה הסיכום '{valueColumn}' אינו קיים בטבלת המקור.");
+            }
         }
         var periodDays = canonical.CalculationDayId is int periodId
             ? await _context.CalculationDays.AsNoTracking()
@@ -89,37 +121,93 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         var where = CombineWheres(dateWhere, filterWhere);
         var parameters = CombineParams(dateParams, filterParams);
 
-        var connection = _context.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
         await using var command = connection.CreateCommand();
         command.CommandText = BuildSelect(source, aggregate, where);
         foreach (var (name, value) in parameters)
         {
             var parameter = command.CreateParameter();
             parameter.ParameterName = name;
-            parameter.Value = value;
+            parameter.Value = value ?? DBNull.Value;
             command.Parameters.Add(parameter);
         }
 
-                decimal total;
+        decimal total;
         try
         {
             var raw = await command.ExecuteScalarAsync(cancellationToken);
             total = raw is null or DBNull ? 0m : Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
         }
-        catch (Exception ex)
+        catch (DbException ex)
         {
-            _ = ex;
-            return new PreviewResultDto { Rows = rows, Total = 0 };
+            return Fail(rows, $"חישוב התצוגה המקדימה נכשל: {ex.Message}");
         }
-
 
         return new PreviewResultDto { Rows = rows, Total = (long)Math.Round(total) };
     }
+
+    private async Task<PreviewResultDto> PreviewProcedureAsync(
+        DbConnection connection,
+        CtrlDataSource source,
+        List<PreviewRowDto> rows,
+        string? valueColumn,
+        MetricCanonicalValues canonical,
+        CancellationToken cancellationToken)
+    {
+        var periodDays = canonical.CalculationDayId is int periodId
+            ? await _context.CalculationDays.AsNoTracking()
+                .Where(period => period.Id == periodId)
+                .Select(period => (int?)period.Value)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+
+        var (fromDate, toDate) = ResolveProcedureRange(periodDays, canonical);
+
+        if (fromDate is null || toDate is null)
+        {
+            return Fail(rows, "יש לבחור תקופת חישוב או טווח תאריכים כדי לחשב את הערך.");
+        }
+
+        var select = valueColumn is null
+            ? "SELECT CAST(COUNT_BIG(*) AS decimal(38,4)) FROM {src}"
+            : $"SELECT ISNULL(MAX(TRY_CAST([{valueColumn}] AS decimal(38,4))),0) FROM {{src}}";
+
+        decimal total;
+        try
+        {
+            var raw = await ProcedureSource.ScalarAsync(
+                connection, source, _context, fromDate, toDate, select, cancellationToken);
+
+            total = raw is null or DBNull ? 0m : Convert.ToDecimal(raw, CultureInfo.InvariantCulture);
+        }
+        catch (DbException ex)
+        {
+            return Fail(rows, $"חישוב התצוגה המקדימה נכשל: {ex.Message}");
+        }
+
+        return new PreviewResultDto { Rows = rows, Total = (long)Math.Round(total) };
+    }
+
+    private static (DateOnly? From, DateOnly? To) ResolveProcedureRange(
+        int? periodDays, MetricCanonicalValues canonical)
+    {
+        if (periodDays is int days && days > 0)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            return (today.AddDays(-(days - 1)), today);
+        }
+
+        if (canonical.DateFromValue is { } storedFrom && canonical.DateToValue is { } storedTo)
+        {
+            var start = DateOnly.FromDateTime(storedFrom);
+            var end = DateOnly.FromDateTime(storedTo);
+            return start > end ? (end, start) : (start, end);
+        }
+
+        return (null, null);
+    }
+
+    private static PreviewResultDto Fail(List<PreviewRowDto> rows, string message) =>
+        new() { Rows = rows, Total = 0, IsError = true, Message = message };
     private static async Task<Dictionary<string, string>> ActualColumnsAsync(
         DbConnection conn, CtrlDataSource source, CancellationToken cancellationToken)
         => await SourceColumns.OfAsync(conn, source, cancellationToken);
@@ -127,30 +215,23 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
     private static bool IsDateColumn(Dictionary<string, string> actual, string? column)
         => SourceColumns.IsDateColumn(actual, column);
 
-    private async Task<string?> SumAggregateAsync(MetricDraftDto draft, CancellationToken cancellationToken)
+    private async Task<string?> ValueColumnAsync(MetricDraftDto draft, CancellationToken cancellationToken)
     {
-        var candidates = new[] { draft.SumFieldId, draft.GroupFieldId }
-            .OfType<int>()
-            .Distinct()
-            .ToList();
-
-        if (candidates.Count == 0)
+        if (draft.SumFieldId is not { } sumFieldId)
         {
             return null;
         }
 
-        var names = await _context.CtrlDataSourceFields
-            .Where(f => f.SourceID == draft.SourceId && candidates.Contains(f.FieldID))
-            .ToDictionaryAsync(f => f.FieldID, f => f.FieldName, cancellationToken);
+        var fieldName = await _context.CtrlDataSourceFields.AsNoTracking()
+            .Where(f => f.SourceID == draft.SourceId && f.FieldID == sumFieldId)
+            .Select(f => f.FieldName)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        var column = candidates
-            .Select(id => names.TryGetValue(id, out var name) ? name : null)
-            .FirstOrDefault(name => name is not null && !string.IsNullOrWhiteSpace(name) && Safe.IsMatch(name));
-
-        return column is null
-            ? null
-            : $"ISNULL(SUM(TRY_CAST([{column}] AS decimal(38,4))),0)";
+        return fieldName is { Length: > 0 } && Safe.IsMatch(fieldName) ? fieldName : null;
     }
+
+    private static bool ColumnExists(Dictionary<string, string> actual, string? column) =>
+        column is { Length: > 0 } && actual.ContainsKey(column);
 
     private async Task<(string Where, Dictionary<string, object?> Params)> PeriodWhereAsync(
         CtrlDataSource source,
@@ -231,7 +312,7 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
         }
 
         var to = DateTime.Today.AddDays(1);
-        var from = DateTime.Today.AddDays(-periodDays.GetValueOrDefault());
+        var from = DateTime.Today.AddDays(-(periodDays.GetValueOrDefault() - 1));
 
         parameters["@pFrom"] = from;
         parameters["@pTo"] = to;
@@ -259,156 +340,24 @@ public class GetMetricPreviewQueryHandler : IRequestHandler<GetMetricPreviewQuer
 
         var fields = await _context.CtrlDataSourceFields.AsNoTracking()
             .Where(f => f.SourceID == source.SourceID && f.IsActive)
-            .ToDictionaryAsync(f => f.FieldID, f => f.FieldName, cancellationToken);
-
-        var operators = await _context.FilterOperators.AsNoTracking()
-            .Where(op => op.IsActive)
-            .Select(op => new PreviewOperator(op.Nome, op.NeedsValue, op.IsMultiValue))
             .ToListAsync(cancellationToken);
 
-        var parameterCounter = 0;
-        var sql = BuildFilterWhere(root, fields, operators, parameters, ref parameterCounter, depth: 1);
+        var operators = await MetricFilterSql.LoadOperatorRulesAsync(_context, cancellationToken);
 
-        return sql.Length == 0 ? ("", parameters) : ($" WHERE ({sql})", parameters);
-    }
+        var (sql, filterParams) = MetricFilterSql.Build(
+            root, MetricFilterSql.ActiveFieldNames(fields, source.SourceID), operators);
 
-    private static string BuildFilterWhere(
-        MetricFilterNodeDto group,
-        Dictionary<int, string> fields,
-        List<PreviewOperator> operators,
-        Dictionary<string, object?> parameters,
-        ref int parameterCounter,
-        int depth)
-    {
-        if (depth > MetricFilterTree.MaxDepth)
+        if (sql.Length == 0)
         {
-            return string.Empty;
+            return ("", parameters);
         }
 
-        var parts = new List<string>();
-
-        foreach (var child in group.Children.Where(child => child is not null))
+        foreach (var (name, value) in filterParams)
         {
-            var part = IsGroup(child)
-                ? BuildNestedGroup(child, fields, operators, parameters, ref parameterCounter, depth + 1)
-                : BuildCondition(child, fields, operators, parameters, ref parameterCounter);
-
-            if (part.Length > 0)
-            {
-                parts.Add(part);
-            }
+            parameters[name] = value;
         }
 
-        if (parts.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        if (parts.Count == 1)
-        {
-            return parts[0];
-        }
-
-        var logic = string.Equals(group.Logic, "OR", StringComparison.OrdinalIgnoreCase) ? " OR " : " AND ";
-        return $"({string.Join(logic, parts)})";
-    }
-
-    private static string BuildNestedGroup(
-        MetricFilterNodeDto group,
-        Dictionary<int, string> fields,
-        List<PreviewOperator> operators,
-        Dictionary<string, object?> parameters,
-        ref int parameterCounter,
-        int depth)
-    {
-        var inner = BuildFilterWhere(group, fields, operators, parameters, ref parameterCounter, depth);
-        return inner.Length == 0 ? string.Empty : $"({inner})";
-    }
-
-    private static string BuildCondition(
-        MetricFilterNodeDto condition,
-        Dictionary<int, string> fields,
-        List<PreviewOperator> operators,
-        Dictionary<string, object?> parameters,
-        ref int parameterCounter)
-    {
-        var fieldId = condition.FieldId ?? 0;
-        var code = (condition.OperatorCode ?? string.Empty).Trim();
-
-        if (fieldId <= 0 || code.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        if (!fields.TryGetValue(fieldId, out var fieldName) || !Safe.IsMatch(fieldName))
-        {
-            return string.Empty;
-        }
-
-        var op = operators.FirstOrDefault(item =>
-            string.Equals(item.Code, code, StringComparison.OrdinalIgnoreCase));
-
-        if (op is null)
-        {
-            return string.Empty;
-        }
-
-        var column = $"[{fieldName}]";
-
-        if (!op.NeedsValue)
-        {
-            return code.ToUpperInvariant() switch
-            {
-                "IS_NOT_NULL" => $"{column} IS NOT NULL",
-                _ => $"{column} IS NULL"
-            };
-        }
-
-        if (op.IsMultiValue)
-        {
-            var values = (condition.Values ?? [])
-                .Select(value => (value ?? string.Empty).Trim())
-                .Where(value => value.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-
-            if (values.Count == 0)
-            {
-                return string.Empty;
-            }
-
-            var names = new List<string>(values.Count);
-            foreach (var value in values)
-            {
-                var name = $"@f{++parameterCounter}";
-                parameters[name] = value;
-                names.Add(name);
-            }
-
-            var keyword = code.ToUpperInvariant() == "NOT_IN" ? "NOT IN" : "IN";
-            return $"{column} {keyword} ({string.Join(", ", names)})";
-        }
-
-        var single = (condition.Value ?? string.Empty).Trim();
-        if (single.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        var singleName = $"@f{++parameterCounter}";
-        parameters[singleName] = single;
-
-        return code.ToUpperInvariant() switch
-        {
-            "EQ" => $"{column} = {singleName}",
-            "NE" => $"{column} <> {singleName}",
-            "GT" => $"{column} > {singleName}",
-            "GTE" => $"{column} >= {singleName}",
-            "LT" => $"{column} < {singleName}",
-            "LTE" => $"{column} <= {singleName}",
-            "CONTAINS" => $"{column} LIKE '%' + {singleName} + '%'",
-            _ => string.Empty
-        };
+        return ($" WHERE ({sql})", parameters);
     }
 
     private static string BuildSelect(CtrlDataSource source, string aggregate, string where)

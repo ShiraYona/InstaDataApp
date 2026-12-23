@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.RegularExpressions;
 using InstaDataApp.Application.Common.Interfaces;
+using InstaDataApp.Application.Modules.Metrics.Queries;
 using InstaDataApp.Domain.Entities;
 
 namespace InstaDataApp.Application.Modules.DataDefinitions;
@@ -51,7 +52,7 @@ public class GetFilterValueOptionsQueryHandler
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.SourceID == list.CatalogSourceID, cancellationToken);
 
-        if (source is null)
+        if (source is null || ProcedureSource.IsProcedure(source))
         {
             return [];
         }
@@ -70,7 +71,6 @@ public class GetFilterValueOptionsQueryHandler
         var valueColumn = fieldNames.GetValueOrDefault(list.ValueFieldID ?? 0);
         var labelColumn = fieldNames.GetValueOrDefault(list.LabelFieldID ?? 0);
 
-        // סכימה או עמודה שאינן מזהים חוקיים אינן נכנסות לשאילתה
         if (!IsSafeName(valueColumn) || !IsSafeName(labelColumn)
             || (source.SchemaName is { Length: > 0 } schema && !Safe.IsMatch(schema))
             || !Safe.IsMatch(source.ObjectName))

@@ -7,7 +7,6 @@ describe('PreviewCubeComponent', () => {
   let fixture: ComponentFixture<PreviewCubeComponent>;
   let host: HTMLElement;
 
-  /** כרטיס בסיסי — כל בדיקה דורסת רק את השדות הרלוונטיים לה */
   function baseCard(overrides: Partial<MetricCard> = {}): MetricCard {
     return {
       key: 'preview',
@@ -18,13 +17,12 @@ describe('PreviewCubeComponent', () => {
     };
   }
 
-  /** יוצרת את הקומפוננטה עם כרטיס נתון ומחזירה את הטקסט שהוצג */
   function render(card: MetricCard | null): string {
     fixture = TestBed.createComponent(PreviewCubeComponent);
     fixture.componentInstance.card = card;
     fixture.detectChanges();
     host = fixture.nativeElement as HTMLElement;
-    return (host.querySelector('.preview-panel p')?.textContent ?? '').trim();
+    return (host.querySelector('article.metric')?.textContent ?? '').trim();
   }
 
   beforeEach(async () => {

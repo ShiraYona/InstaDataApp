@@ -122,31 +122,13 @@
                             [ngModel]="periodDateFieldId"
                             (ngModelChange)="onPeriodDateFieldChange($event)"
                             [ngModelOptions]="{ standalone: true }"
-                            [placeholder]="'טוען…'"
+                            [placeholder]="selectedSource ? 'אין שדות תאריך במקור' : 'טוען…'"
                             [showClear]="false"
                             panelStyleClass="demo-select-panel" />
+                        @if (selectedSource && periodDateFieldOptions.length === 0) {
+                            <span class="hint">לא הוגדר למקור זה שדה תאריך</span>
+                        }
                     </div>
-
-                    @if (showPeriodField) {
-                        <div class="field" [class.empty]="!isFieldFilled('calculationDayId')">
-                            <label for="eRange">תקופת חישוב</label>
-                            <p-select
-                                inputId="eRange"
-                                size="small"
-                                [options]="periodOptions"
-                                [filter]="true"
-                                [showClear]="false"
-                                optionLabel="label"
-                                optionValue="value"
-                                [ngModel]="form.controls.calculationDayId.value"
-                                (ngModelChange)="onCalculationDayChange($event)"
-                                [ngModelOptions]="{ standalone: true }"
-                                panelStyleClass="demo-select-panel" />
-                            @if (isFieldInvalid('calculationDayId')) {
-                                <span class="error">יש לבחור תקופת חישוב</span>
-                            }
-                        </div>
-                    }
 
                     @if (showRangeModeField) {
                         <div class="field">
@@ -161,6 +143,26 @@
                                 (ngModelChange)="onRangeModeChange($event)"
                                 [ngModelOptions]="{ standalone: true }"
                                 panelStyleClass="demo-select-panel" />
+                        </div>
+                    }
+
+                    @if (showPeriodField) {
+                        <div class="field" [class.empty]="!isFieldFilled('calculationDayId')">
+                            <label for="eRange">תקופת חישוב</label>
+                            <p-select
+                                inputId="eRange"
+                                size="small"
+                                [options]="periodOptions"
+                                [showClear]="false"
+                                optionLabel="label"
+                                optionValue="value"
+                                [ngModel]="form.controls.calculationDayId.value"
+                                (ngModelChange)="onCalculationDayChange($event)"
+                                [ngModelOptions]="{ standalone: true }"
+                                panelStyleClass="demo-select-panel" />
+                            @if (isFieldInvalid('calculationDayId')) {
+                                <span class="error">יש לבחור תקופת חישוב</span>
+                            }
                         </div>
                     }
 
@@ -468,14 +470,9 @@
                             *ngTemplateOutlet="filterNodeTpl; context: { $implicit: filterRoot, group: null }" />
 
                         @if (hasIncompleteFilterCondition) {
-                            <span class="hint">תנאים שלא מולאו במלואם לא יישמרו</span>
+                            <span class="hint">יש להשלים את תנאי הסינון — אי אפשר לשמור או להציג תצוגה מקדימה עד שכל התנאים מלאים</span>
                         }
                     }
-                </div>
-            } @else if (isScalarSource) {
-                <div class="fieldset">
-                    <div class="fieldset__title">שדות להצגה בפירוט</div>
-                    <span class="hint">הפירוט נקבע מראש עבור מקור זה ואינו ניתן לשינוי בחלון היצירה</span>
                 </div>
             }
 

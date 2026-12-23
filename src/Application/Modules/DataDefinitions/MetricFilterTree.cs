@@ -7,6 +7,13 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 
 internal sealed record FilterOperatorCode(string Code, bool NeedsValue, bool IsMultiValue);
 
+internal sealed record FilterFieldInfo(
+    int FieldId,
+    string? DataType,
+    bool IsFilterable,
+    bool? IsNullable,
+    string? FilterInputType);
+
 
 public static class MetricFilterTree
 {
@@ -16,9 +23,6 @@ public static class MetricFilterTree
 
     private const int RootOrder = 1;
 
-    /// <exception cref="ValidationException">
-    /// המבנה, השדה, האופרטור או הערך אינם חוקיים
-    /// </exception>
     public static async Task<MetricFilterNodeDto?> NormalizeAsync(
         IApplicationDbContext context,
         MetricFilterNodeDto? root,
@@ -31,24 +35,30 @@ public static class MetricFilterTree
             return null;
         }
 
-        // סינון קיים רק למקור שמחזיר שורות; מקור ערך יחיד מציג חישוב ישיר
         if (!isRows)
         {
             throw Fail("תנאי סינון אינם רלוונטיים למקור שמחזיר ערך יחיד.");
         }
 
-        // השדה של כל תנאי — פעיל ושייך למקור של הנתון
         if (!await MetricCatalogCheck.AreFieldsOfSourceAsync(
                 context, sourceId, CollectFieldIds(root), cancellationToken))
         {
             throw Fail("אחד משדות הסינון אינו שייך למקור שנבחר.");
         }
 
-        // האופרטורים הפעילים בלבד — הקוד הקנוני (CTRL_FilterOperators.Nome) הוא המפתח
         var operators = await LoadOperatorsAsync(context, cancellationToken);
 
+        var fieldTypes = await context.CtrlDataSourceFields.AsNoTracking()
+            .Where(field => field.SourceID == sourceId)
+            .Select(field => new FilterFieldInfo(
+                field.FieldID, field.DataType, field.IsFilterable, field.IsNullable, field.FilterInputType))
+            .ToDictionaryAsync(field => field.FieldId);
+
+        var inputTypesByCode = await FilterOperatorInputTypes.LoadAsync(context, cancellationToken);
+
         var failures = new List<FluentValidation.Results.ValidationFailure>();
-        var normalized = NormalizeNode(root, depth: 1, operators, failures);
+        var normalized = NormalizeNode(
+            root, depth: 1, operators, fieldTypes, inputTypesByCode, failures);
 
         if (failures.Count > 0)
         {
@@ -81,14 +91,15 @@ public static class MetricFilterTree
         MetricFilterNodeDto node,
         int depth,
         List<FilterOperatorCode> operators,
+        IReadOnlyDictionary<int, FilterFieldInfo> fieldTypes,
+        IReadOnlyDictionary<string, List<string>> inputTypesByCode,
         List<FluentValidation.Results.ValidationFailure> failures)
     {
         if (IsCondition(node))
         {
-            return NormalizeCondition(node, operators, failures);
+            return NormalizeCondition(node, operators, fieldTypes, inputTypesByCode, failures);
         }
 
-        // עומק: השורש ברמה 1, וכל קבוצה מקוננת מוסיפה רמה
         if (depth > MaxDepth)
         {
             failures.Add(new(nameof(MetricDraftDto.Filters), "עומק תנאי הסינון חורג מהמותר (עד שלוש רמות)."));
@@ -99,9 +110,9 @@ public static class MetricFilterTree
 
         foreach (var child in node.Children.Where(child => child is not null))
         {
-            var normalized = NormalizeNode(child, depth + 1, operators, failures);
+            var normalized = NormalizeNode(
+                child, depth + 1, operators, fieldTypes, inputTypesByCode, failures);
 
-            // קבוצה שנשארה בלי ילדים אינה נשמרת; ילד לא תקין כבר נרשם בשגיאות
             if (normalized is not null && (IsCondition(normalized) || normalized.Children.Count > 0))
             {
                 children.Add(normalized);
@@ -124,12 +135,13 @@ public static class MetricFilterTree
     private static MetricFilterNodeDto? NormalizeCondition(
         MetricFilterNodeDto node,
         List<FilterOperatorCode> operators,
+        IReadOnlyDictionary<int, FilterFieldInfo> fieldTypes,
+        IReadOnlyDictionary<string, List<string>> inputTypesByCode,
         List<FluentValidation.Results.ValidationFailure> failures)
     {
         var fieldId = node.FieldId ?? 0;
         var code = (node.OperatorCode ?? string.Empty).Trim();
 
-        // תנאי שלא מולא — מצב ביניים רגיל בטופס, מושלך בשקט
         if (fieldId <= 0 || code.Length == 0)
         {
             return null;
@@ -143,7 +155,31 @@ public static class MetricFilterTree
             return null;
         }
 
-        // ללא ערך (IS_NULL / IS_NOT_NULL)
+        var field = fieldTypes.TryGetValue(fieldId, out var info) ? info : null;
+
+        if (field is not null && !field.IsFilterable)
+        {
+            failures.Add(new(nameof(MetricDraftDto.Filters), "אחד משדות הסינון אינו מורשה לסינון."));
+            return null;
+        }
+
+        if (!op.NeedsValue && field is not null && field.IsNullable != true)
+        {
+            failures.Add(new(nameof(MetricDraftDto.Filters), "אופרטור ל-NULL מותר רק לשדה שמאפשר ערך ריק."));
+            return null;
+        }
+
+        var inputType = ResolveInputType(field);
+
+        if (inputType.Length > 0
+            && inputTypesByCode.TryGetValue(op.Code, out var allowedTypes)
+            && allowedTypes.Count > 0
+            && !allowedTypes.Contains(inputType, StringComparer.OrdinalIgnoreCase))
+        {
+            failures.Add(new(nameof(MetricDraftDto.Filters), "אחד מאופרטורי הסינון אינו מתאים לסוג השדה שנבחר."));
+            return null;
+        }
+
         if (!op.NeedsValue)
         {
             return new MetricFilterNodeDto
@@ -162,7 +198,6 @@ public static class MetricFilterTree
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-            // בורר מרובה ריק — אין תנאי, ולא נשמר תנאי חסר
             if (values.Count == 0)
             {
                 return null;
@@ -203,6 +238,34 @@ public static class MetricFilterTree
             OperatorCode = op.Code,
             Value = value
         };
+    }
+
+    private static readonly string[] NumberTypes =
+    [
+        "int", "bigint", "smallint", "tinyint", "decimal", "numeric",
+        "money", "smallmoney", "float", "real"
+    ];
+
+    private static string ResolveInputType(FilterFieldInfo? field)
+    {
+        if (field is null)
+        {
+            return string.Empty;
+        }
+
+        var declared = (field.FilterInputType ?? string.Empty).Trim().ToUpperInvariant();
+        if (declared.Length > 0)
+        {
+            return declared;
+        }
+
+        var dataType = (field.DataType ?? string.Empty).Trim();
+        if (MetricDraftShapeValidator.IsDateType(dataType))
+        {
+            return "DATE";
+        }
+
+        return NumberTypes.Contains(dataType, StringComparer.OrdinalIgnoreCase) ? "NUMBER" : "TEXT";
     }
 
     private static bool IsCondition(MetricFilterNodeDto node) =>
@@ -329,7 +392,6 @@ public static class MetricFilterTree
 
         var node = BuildNode(root, filtersByGroup, childrenByParent, valuesByFilter, codesById);
 
-        // נתון שנשמר בעבר עם תנאים בלי קבוצת שורש — אין עץ לקרוא
         return node.Children.Count > 0 ? node : null;
     }
 
@@ -346,7 +408,6 @@ public static class MetricFilterTree
             Logic = NormalizeLogic(group.LogicalOperator)
         };
 
-        // אותו סדר שבו נכתבו — קודם התנאים של הקבוצה, אחר כך קבוצותיה
         foreach (var filter in filtersByGroup[group.GroupID].OrderBy(filter => filter.DisplayOrder))
         {
             var code = codesById.TryGetValue(filter.OperatorID, out var found) ? found : filter.OperatorID.ToString();
@@ -363,7 +424,6 @@ public static class MetricFilterTree
                 .Select(value => value.Value)
                 .ToList();
 
-            // תנאי מרובה נשמר בעבר כרשימה מופרדת בפסיק — גם כשאין שורות בטבלת הערכים
             if (values.Count == 0 && IsMultiValueOperator(code) && !string.IsNullOrWhiteSpace(filter.FilterValue))
             {
                 values = filter.FilterValue

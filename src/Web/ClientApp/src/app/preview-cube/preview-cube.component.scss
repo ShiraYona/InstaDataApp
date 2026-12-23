@@ -1,119 +1,174 @@
-/* ===== כרטיס התצוגה המקדימה — בנוי על p-card ועל ה-preset של PrimeNG ===== */
-
-.preview-card {
+:host {
   display: block;
 }
 
-/* הכרטיס עצמו — רק רדיוס, צל וריווח על גבי ה-preset */
-:host ::ng-deep .preview-card.p-card {
-  border-radius: var(--p-border-radius-xl, 14px);
-  box-shadow: var(--p-overlay-popover-shadow, 0 4px 16px rgba(23, 51, 79, 0.06));
-  padding: 0;
+.metric {
+  background: #fff;
+  border: 1px solid #e2eaf4;
+  border-radius: 16px;
+  padding: 20px 22px;
+  min-height: 180px;
+  box-shadow: 0 5px 16px rgba(23, 51, 79, 0.04);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #19304d;
 }
 
-:host ::ng-deep .preview-card .p-card-body {
-  padding: 1.25rem;
+.mgroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
 }
 
-/* ---- כותרת ---- */
-.hrow {
+.mgroup-label {
+  color: #6e8198;
+  white-space: nowrap;
+}
+
+.mgroup-value {
+  font-weight: 700;
+  color: #19304d;
+  background: #edf4fe;
+  border-radius: 999px;
+  padding: 2px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mh {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 12px;
 }
 
 .mname {
   font-weight: 700;
-  font-size: 1rem;
-  color: var(--p-text-color);
+  font-size: 15px;
+  color: #425774;
 }
 
 .micon {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: var(--p-border-radius-md, 8px);
-  background: var(--p-primary-50, #f0f4fa);
-  color: var(--p-primary-600, #2f5289);
+  background: #eaf3ff;
+  color: #2464ad;
+  border-radius: 11px;
+  width: 39px;
+  height: 39px;
+  font-size: 19px;
+  flex: 0 0 auto;
 
   .pi {
-    font-size: 1.05rem;
+    font-size: 19px;
     line-height: 1;
+    display: block;
   }
 }
 
-/* ---- ערך קבוצה ---- */
-.mgroup {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
-  font-size: 0.75rem;
-}
-
-.mgroup-label {
-  color: var(--p-text-muted-color);
-  white-space: nowrap;
-}
-
-/* ---- ערך מרכזי ---- */
 .value {
-  margin-top: 0.85rem;
-  font-size: 2rem;
+  font-size: 32px;
   font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.5px;
-  color: var(--p-text-color);
+  letter-spacing: -1px;
+  margin-top: 15px;
   direction: ltr;
   text-align: right;
-
-  .unit {
-    font-size: 0.875rem;
-    font-weight: 400;
-    color: var(--p-text-muted-color);
-    margin-inline-start: 0.5rem;
-  }
-
-  .sign {
-    font-size: 0.8em;
-    font-weight: 500;
-    color: var(--p-text-muted-color);
-    margin-inline-start: 0.25rem;
-  }
+  color: #19304d;
 }
 
-/* ---- מקור ---- */
+.unit {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #6e839c;
+  margin-right: 8px;
+}
+
+.sign {
+  font-size: 0.8em;
+  font-weight: 500;
+  color: #666;
+  margin-inline-start: 4px;
+}
+
 .mf {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 0.75rem;
-  font-size: 0.75rem;
-  color: var(--p-text-muted-color);
+  color: #8b9aab;
+  font-size: 12px;
+  gap: 10px;
+  margin-top: 13px;
 }
 
-/* ---- שורות תגיות ---- */
-.tagrow {
+.minirow {
   display: flex;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
+  margin-top: 10px;
+}
+
+.chip {
+  font-size: 11px;
+  background: #edf3fa;
+  border-radius: 16px;
+  padding: 5px 9px;
+  color: #365676;
+  white-space: nowrap;
+
+  &.warn {
+    background: #fff0db;
+    color: #915614;
+  }
+
+  &.bad {
+    background: #fee8e7;
+    color: #a6373a;
+  }
+
+  &.ok {
+    background: #e5f6ed;
+    color: #26744a;
+  }
 }
 
 .micro {
-  font-size: 0.75rem;
-  color: var(--p-text-muted-color);
+  font-size: 12px;
+  color: #687e96;
+}
 
-  &.trendup {
-    color: var(--p-green-600, #2e7d4f);
-    font-weight: 700;
-  }
+.trendup {
+  color: #138452;
+  font-weight: 700;
+}
 
-  &.trenddown {
-    color: var(--p-red-600, #b03a3a);
-    font-weight: 700;
-  }
+.trenddown {
+  color: #af4d36;
+  font-weight: 700;
+}
+
+.card-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.4rem 0.6rem;
+  margin-bottom: 0.5rem;
+  border-radius: 8px;
+  background: #fdecea;
+  color: #b42318;
+  font-size: 0.85rem;
+}
+
+.card-error-detail {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  opacity: 0.85;
+  word-break: break-word;
 }

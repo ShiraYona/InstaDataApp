@@ -15,6 +15,13 @@ public static class SourceColumns
         var full = $"{schema}.{source.ObjectName}";
         if (Cache.TryGetValue(full, out var cached)) return cached;
 
+        if (ProcedureSource.IsProcedure(source))
+        {
+            var catalog = await CatalogColumnsAsync(conn, source, ct);
+            Cache[full] = catalog;
+            return catalog;
+        }
+
         await using var cmd = conn.CreateCommand();
         cmd.CommandType = CommandType.Text;
         cmd.CommandTimeout = 30;
@@ -32,6 +39,27 @@ public static class SourceColumns
         }
 
         Cache[full] = map;
+        return map;
+    }
+
+    private static async Task<Dictionary<string, string>> CatalogColumnsAsync(
+        DbConnection conn, CtrlDataSource source, CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandType = CommandType.Text;
+        cmd.CommandTimeout = 30;
+        cmd.CommandText =
+            "SELECT FieldName, DataType FROM CTRL_DataSourceFields " +
+            "WHERE SourceID = @sid AND IsActive = 1";
+        AddParam(cmd, "@sid", source.SourceID);
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            map[reader.GetString(0)] = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+        }
+
         return map;
     }
 
