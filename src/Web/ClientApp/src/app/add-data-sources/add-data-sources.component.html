@@ -15,7 +15,10 @@
   [style]="{ width: 'min(1180px, calc(100vw - 32px))' }">
 
   <div class="modalHead">
-    <strong class="modalHead__title">הוספת מקור מידע</strong>
+    <div class="modalHead__titles">
+      <strong class="modalHead__title">הוספת מקור מידע</strong>
+      <span class="modalHead__subtitle">בחירת מקור מאושר והגדרת פרטי המידע שלו.</span>
+    </div>
     <button type="button" class="modalHead__close" aria-label="סגירה" (click)="close()">×</button>
   </div>
 
@@ -26,6 +29,10 @@
   }
 
   <!-- ---------- בחירת המקור ---------- -->
+  <section class="formPanel">
+    <div class="formPanel__head">
+      <h2 class="formPanel__title">הגדרת המקור</h2>
+    </div>
   <div class="addSource__grid">
     <div class="addSource__field">
       <label class="addSource__label" for="approvedSource">מקור מאושר <span class="req">*</span></label>
@@ -95,10 +102,16 @@
       }
     </div>
   </div>
+  </section>
 
   <!-- ---------- טבלת השדות ---------- -->
   @if (selected()) {
-    <div class="fieldsBlock">
+    <section class="formPanel formPanel--table">
+      <div class="formPanel__head">
+        <h2 class="formPanel__title">פרטי המידע</h2>
+        <span class="countPill">{{ fields().length }} שדות</span>
+      </div>
+      <div class="fieldsBlock">
       <div class="fieldsBlock__toolbar">
         <span class="fieldsBlock__count">
           נבחרו <strong>{{ activeCount() }}</strong> מתוך {{ fields().length }} פרטי מידע
@@ -129,24 +142,21 @@
         dataKey="fieldName"
         [scrollable]="true"
         scrollHeight="380px"
-        styleClass="p-datatable-sm fieldsTable"
-        [stripedRows]="false"
-        [showGridlines]="false"
-        [rowHover]="false"
+        styleClass="catalogTable fieldsTable"
         [tableStyle]="{ 'min-width': '1080px' }">
         <ng-template pTemplate="header">
           <tr>
-            <th style="width: 4rem">שימוש</th>
-            <th>שם השדה</th>
-            <th style="width: 7rem">סוג</th>
-            <th>שם לתצוגה</th>
-            <th style="width: 4.5rem" pTooltip="רק שדות מספריים">סכימה</th>
-            <th style="width: 4.5rem">קיבוץ</th>
-            <th style="width: 4.5rem">סינון</th>
-            <th style="width: 4.5rem" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
-            <th style="width: 4.5rem" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
-            <th style="width: 9rem">סוג קלט</th>
-            <th style="width: 9rem">מקור ערכים</th>
+            <th class="colCheck">שימוש</th>
+            <th class="colName">שם השדה</th>
+            <th class="colType">סוג</th>
+            <th class="colDisplay">שם לתצוגה</th>
+            <th class="colCheck" pTooltip="רק שדות מספריים">סכימה</th>
+            <th class="colCheck">קיבוץ</th>
+            <th class="colCheck">סינון</th>
+            <th class="colCheck" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
+            <th class="colCheck" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
+            <th class="colInput">סוג קלט</th>
+            <th class="colInput">מקור ערכים</th>
           </tr>
         </ng-template>
 
@@ -242,7 +252,8 @@
           </tr>
         </ng-template>
       </p-table>
-    </div>
+      </div>
+    </section>
   } @else if (!loading() && sources().length === 0) {
     <p class="addSource__placeholder">כל המקורות המאושרים כבר הוגדרו. לעריכת הגדרה קיימת יש לעבור למסך ניהול מקורות נתונים.</p>
   } @else {
@@ -255,12 +266,12 @@
     <p-button
       label="שמירה"
       icon="pi pi-save"
-      styleClass="addSourceButton"
+      styleClass="actionButton actionButton--primary"
       [loading]="saving()"
       (onClick)="save()" />
     <p-button
       label="ביטול"
-      styleClass="addSourceButton addSourceButton--light"
+      styleClass="actionButton actionButton--light"
       (onClick)="close()" />
   </div>
 </p-dialog>
