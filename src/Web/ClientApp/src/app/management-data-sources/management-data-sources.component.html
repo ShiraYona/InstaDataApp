@@ -83,6 +83,7 @@
             <th class="colType" pSortableColumn="sourceType">סוג המקור <p-sortIcon field="sourceType" /></th>
             <th class="colOutput" pSortableColumn="outputType">סוג פלט <p-sortIcon field="outputType" /></th>
             <th class="colFields" pSortableColumn="activeFieldCount">שדות זמינים <p-sortIcon field="activeFieldCount" /></th>
+            <th class="colStatus" pSortableColumn="isActive">סטטוס <p-sortIcon field="isActive" /></th>
             <th class="colApprovedBy" pSortableColumn="approvedBy">אושר ע"י <p-sortIcon field="approvedBy" /></th>
             <th class="colDate" pSortableColumn="updatedDate">עודכן לאחרונה <p-sortIcon field="updatedDate" /></th>
             <th class="colActions">פעולות</th>
@@ -103,6 +104,11 @@
               }
             </td>
             <td class="colFields">{{ fieldsLabel(source) }}</td>
+            <td>
+              <span class="typeChip" [class.typeChip--inactive]="!source.isActive">
+                {{ source.isActive ? 'פעיל' : 'מושבת' }}
+              </span>
+            </td>
             <td class="colApprovedBy">{{ source.approvedBy || '—' }}</td>
             <td class="colDate">{{ source.updatedDate ? (source.updatedDate | date: 'dd/MM/yyyy') : '—' }}</td>
             <td class="colActions">
@@ -120,7 +126,7 @@
                 </p-button>
 
                 <p-button
-                  label="השבתה"
+                  [label]="source.isActive ? 'השבתה' : 'הפעלה'"
                   styleClass="actionButton actionButton--light"
                   (onClick)="onToggleSourceActive(source)">
                 </p-button>
@@ -131,7 +137,7 @@
 
         <ng-template pTemplate="emptymessage">
           <tr>
-            <td colspan="7" class="emptyMessage">{{ hasNoRows() ? 'לא הוגדרו מקורות מידע' : '' }}</td>
+            <td colspan="8" class="emptyMessage">{{ hasNoRows() ? 'לא הוגדרו מקורות מידע' : '' }}</td>
           </tr>
         </ng-template>
       </p-table>

@@ -146,7 +146,7 @@ export interface SourceApproval {
 
 export interface ManagedDataSource {
   key: string;
-  sourceId: number | null;
+  sourceId: number;
   sourceName: string;
   sourceType: string;
   outputType: string | null;
@@ -155,4 +155,5 @@ export interface ManagedDataSource {
   approvedBy: string | null;
   approvedDate: string | null;
   updatedDate: string | null;
+  isActive: boolean;
 }

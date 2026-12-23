@@ -264,6 +264,7 @@
 .colType,
 .colOutput,
 .colFields,
+.colStatus,
 .colApprovedBy,
 .colDate {
   white-space: nowrap;
@@ -296,6 +297,12 @@
   background: #edf3fa;
   color: #365676;
   white-space: nowrap;
+}
+
+/* מקור מושבת — תווית אפורה */
+.typeChip--inactive {
+  background: #f0f1f3;
+  color: #8a8f98;
 }
 
 .muted {
