@@ -4,6 +4,14 @@
   direction: rtl;
   font-family: Arial, 'Segoe UI', sans-serif;
   color: #19304d;
+
+  /* פלטה שקטה לטבלת השדות — גוונים מרוככים במקום כחול/שחור מלא */
+  --soft-text: #5f7288;
+  --soft-text-strong: #3f556e;
+  --soft-muted: #aab6c4;
+  --soft-faint: #c6d0db;
+  --soft-border: #e9eef4;
+  --soft-accent: #b3c6da;
 }
 
 /* ---------- מסגרת הדיאלוג ---------- */
@@ -156,10 +164,27 @@
 }
 
 /* ---------- טבלת השדות ---------- */
+/*
+  קו עיצוב שקט: בלי מסגרת, בלי רקעים, בלי קווים אנכיים ובלי קווי הפרדה
+  בין השורות. ההפרדה הוויזואלית נעשית רק בריווח.
+*/
 .fieldsBlock {
-  border: 1px solid #e2eaf4;
-  border-radius: 10px;
-  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  margin-top: 6px;
+  padding-top: 10px;
+}
+
+/* ביטול קו הגלילה של ה-table (PrimeNG מצייר מסגרת סביב אזור הגלילה) */
+:host ::ng-deep .fieldsTable .p-datatable-table-container,
+:host ::ng-deep .fieldsTable .p-datatable-scrollable-table {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+:host ::ng-deep .fieldsTable .p-datatable-table {
+  border-collapse: collapse;
 }
 
 .fieldsBlock__toolbar {
@@ -167,49 +192,210 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
-  background: #f7fafd;
-  border-bottom: 1px solid #e2eaf4;
+  padding: 0 2px 10px;
+  background: transparent;
+  border: 0;
 }
 
 .fieldsBlock__count {
-  font-size: 13px;
-  color: #3d5673;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--soft-muted);
+}
+
+.fieldsBlock__count strong {
+  font-weight: 400;
+  color: var(--soft-text);
 }
 
 .fieldsBlock__actions {
   display: flex;
-  gap: 4px;
+  gap: 0;
 }
 
+/* כפתורי "בחר הכל" / "נקה הכל" — קישור טקסטואלי עדין, בלי אייקון בולט */
+:host ::ng-deep .fieldsBlock__actions .p-button.p-button-text {
+  height: auto;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--soft-muted);
+  border-radius: 4px;
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button.p-button-text:not(:disabled):hover {
+  background: transparent;
+  color: var(--soft-text);
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button .p-button-icon {
+  font-size: 0.6rem;
+  opacity: 0.7;
+}
+
+:host ::ng-deep .fieldsBlock__actions .p-button:disabled {
+  color: #dbe2ea;
+}
+
+/* כותרת הטבלה — כמעט לא נראית: אפור בהיר, משקל רגיל, בלי רקע */
 :host ::ng-deep .fieldsTable .p-datatable-thead > tr > th {
-  font-size: 12px;
-  font-weight: 700;
-  color: #3d5673;
-  background: #eef4fb;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  color: var(--soft-faint);
+  background: transparent;
+  border: 0;
+  padding: 2px 8px 10px;
   white-space: nowrap;
 }
 
+/* שורות — בלי גבולות בכלל, רק ריווח */
 :host ::ng-deep .fieldsTable .p-datatable-tbody > tr > td {
-  font-size: 13px;
-  padding: 6px 8px;
+  font-size: 12.5px;
+  padding: 3px 8px;
   vertical-align: middle;
+  border: 0;
+  background: transparent;
+  color: var(--soft-text);
+}
+
+:host ::ng-deep .fieldsTable .p-datatable-tbody > tr:hover > td {
+  background: transparent;
+}
+
+/* ביטול קווי הרקע של PrimeNG (גם כשמוגדר showGridlines/פסים) */
+:host ::ng-deep .fieldsTable.p-datatable .p-datatable-thead > tr > th,
+:host ::ng-deep .fieldsTable.p-datatable .p-datatable-tbody > tr > td {
+  border: 0 !important;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* שדות הזנה בטבלה — שקופים לגמרי עד ל-hover */
+:host ::ng-deep .fieldsTable .p-inputtext,
+:host ::ng-deep .fieldsTable .p-select {
+  font-size: 12px;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 5px;
+  box-shadow: none;
+  color: var(--soft-text);
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext {
+  padding: 2px 6px;
+}
+
+:host ::ng-deep .fieldsTable .p-select .p-select-label {
+  padding: 2px 6px;
+  color: var(--soft-text);
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext::placeholder,
+:host ::ng-deep .fieldsTable .p-select .p-select-label.p-placeholder {
+  color: var(--soft-faint);
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext:hover,
+:host ::ng-deep .fieldsTable .p-select:hover {
+  border-color: #f2f5f9;
+}
+
+:host ::ng-deep .fieldsTable .p-inputtext:enabled:focus,
+:host ::ng-deep .fieldsTable .p-select:not(.p-disabled).p-focus {
+  border-color: var(--soft-border);
+  background: #fff;
+  box-shadow: none;
+}
+
+:host ::ng-deep .fieldsTable .p-select .p-select-dropdown {
+  width: 1.6rem;
+  color: var(--soft-faint);
+}
+
+/* סלקטים וקלטים מנוטרלים — שקופים, בלי רקע אפור של PrimeNG */
+:host ::ng-deep .fieldsTable .p-select.p-disabled,
+:host ::ng-deep .fieldsTable .p-inputtext:disabled {
+  background: transparent;
+  border-color: transparent;
+  opacity: 1;
+}
+
+:host ::ng-deep .fieldsTable .p-select.p-disabled .p-select-dropdown {
+  color: #eef2f7;
+}
+
+/* צ'קבוקסים — קטנים, גבול בהיר מאוד, סימון בגוון מרוכך */
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box {
+  width: 13px;
+  height: 13px;
+  border-color: var(--soft-border);
+  border-radius: 3px;
+  background: transparent;
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box.p-highlight {
+  background: var(--soft-accent);
+  border-color: var(--soft-accent);
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box.p-highlight:hover {
+  background: #a3b9d0;
+  border-color: #a3b9d0;
+}
+
+:host ::ng-deep .fieldsTable .p-checkbox .p-checkbox-box .p-checkbox-icon {
+  font-size: 7px;
+}
+
+/* תג סוג השדה — טקסט אפור בלבד, בלי רקע */
+.typeTag {
+  display: inline-block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--soft-faint);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .rowInactive {
-  background: #fbfcfe;
-  color: #8a9bb0;
+  background: transparent;
+  color: #cfd8e2;
+}
+
+.rowInactive .typeTag {
+  color: #dbe2ea;
+}
+
+.rowInactive .mono {
+  color: #cfd8e2;
+}
+
+/* שדות בשורה לא פעילה — דהויים, בלי רקע */
+:host ::ng-deep .fieldsTable .rowInactive .p-inputtext,
+:host ::ng-deep .fieldsTable .rowInactive .p-select .p-select-label {
+  color: #cfd8e2;
+}
+
+:host ::ng-deep .fieldsTable .rowInactive .p-inputtext:disabled,
+:host ::ng-deep .fieldsTable .rowInactive .p-select.p-disabled {
+  background: transparent;
+  border-color: transparent;
+  opacity: 1;
 }
 
 .mono {
   font-family: Consolas, 'Courier New', monospace;
-  font-size: 12px;
+  font-size: 11.5px;
+  color: var(--soft-muted);
   direction: ltr;
   text-align: right;
 }
 
 .na {
-  color: #b6c3d2;
+  color: var(--soft-faint);
 }
 
 .empty {

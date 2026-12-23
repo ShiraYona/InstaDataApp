@@ -108,6 +108,7 @@
             label="בחר הכל"
             icon="pi pi-check-square"
             severity="secondary"
+            size="small"
             [text]="true"
             [disabled]="fields().length === 0 || allActive()"
             (onClick)="setAllActive(true)" />
@@ -115,6 +116,7 @@
             label="נקה הכל"
             icon="pi pi-times"
             severity="secondary"
+            size="small"
             [text]="true"
             [disabled]="activeCount() === 0"
             (onClick)="setAllActive(false)" />
@@ -128,6 +130,9 @@
         [scrollable]="true"
         scrollHeight="380px"
         styleClass="p-datatable-sm fieldsTable"
+        [stripedRows]="false"
+        [showGridlines]="false"
+        [rowHover]="false"
         [tableStyle]="{ 'min-width': '1080px' }">
         <ng-template pTemplate="header">
           <tr>
@@ -138,8 +143,8 @@
             <th style="width: 4.5rem" pTooltip="רק שדות מספריים">סכימה</th>
             <th style="width: 4.5rem">קיבוץ</th>
             <th style="width: 4.5rem">סינון</th>
-            <th style="width: 4.5rem">תצוגה</th>
-            <th style="width: 4.5rem">ריק</th>
+            <th style="width: 4.5rem" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
+            <th style="width: 4.5rem" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
             <th style="width: 9rem">סוג קלט</th>
             <th style="width: 9rem">מקור ערכים</th>
           </tr>
@@ -154,7 +159,7 @@
                 (ngModelChange)="row.isActive = $event; onActiveChange(row)" />
             </td>
             <td class="mono">{{ row.fieldName }}</td>
-            <td><p-tag [value]="row.dataType" severity="secondary" /></td>
+            <td><span class="typeTag">{{ row.dataType }}</span></td>
             <td>
               <input
                 pInputText

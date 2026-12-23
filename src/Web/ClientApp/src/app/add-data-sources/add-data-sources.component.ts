@@ -324,7 +324,8 @@ export class AddDataSourcesComponent {
     const dataType = f.dataType ?? '';
     return {
       fieldName: f.fieldName ?? '',
-      displayName: f.label ?? f.fieldName ?? '',
+      // ריק בכוונה — השם לתצוגה מוזן על ידי המשתמש (השדה מציג placeholder)
+      displayName: '',
       dataType,
       isActive: false,
       isVisible: true,
