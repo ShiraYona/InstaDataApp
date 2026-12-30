@@ -1050,11 +1050,17 @@ export class DataDefinitionsClient {
         return _observableOf(null as any);
     }
 
-    getFilterValueOptions(fieldId: number): Observable<FilterValueOptionDto[]> {
-        let url_ = this.baseUrl + "/api/data-definitions/filter-value-options/{fieldId}";
+    getFilterValueOptions(fieldId: number, search: string | null | undefined, page: number | undefined): Observable<FilterValueOptionDto[]> {
+        let url_ = this.baseUrl + "/api/data-definitions/filter-value-options/{fieldId}?";
         if (fieldId === undefined || fieldId === null)
             throw new Error("The parameter 'fieldId' must be defined.");
         url_ = url_.replace("{fieldId}", encodeURIComponent("" + fieldId));
+        if (search !== undefined && search !== null)
+            url_ += "search=" + encodeURIComponent("" + search) + "&";
+        if (page === null)
+            throw new Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {

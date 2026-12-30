@@ -6,14 +6,15 @@ using InstaDataApp.Domain.Entities;
 
 namespace InstaDataApp.Application.Modules.DataDefinitions;
 
-public record GetFilterValueOptionsQuery(int FieldId) : IRequest<List<FilterValueOptionDto>>;
+public record GetFilterValueOptionsQuery(int FieldId, string? Search = null, int Page = 0)
+    : IRequest<List<FilterValueOptionDto>>;
 
 public class GetFilterValueOptionsQueryHandler
     : IRequestHandler<GetFilterValueOptionsQuery, List<FilterValueOptionDto>>
 {
     private static readonly Regex Safe = new("^[A-Za-z_][A-Za-z0-9_$#]*$", RegexOptions.Compiled);
 
-    private const int MaxOptions = 500;
+    private const int PageSize = 10;
     private readonly IApplicationDbContext _context;
     public GetFilterValueOptionsQueryHandler(IApplicationDbContext context) => _context = context;
 
@@ -41,11 +42,13 @@ public class GetFilterValueOptionsQueryHandler
                 .ToListAsync(cancellationToken);
         }
 
-        return await LoadFromCatalogAsync(list, cancellationToken);
+        return await LoadFromCatalogAsync(list, request.Search, request.Page, cancellationToken);
     }
 
     private async Task<List<FilterValueOptionDto>> LoadFromCatalogAsync(
         CtrlFilterValueList list,
+        string? search,
+        int page,
         CancellationToken cancellationToken)
     {
         var source = await _context.CtrlDataSources
@@ -92,14 +95,32 @@ public class GetFilterValueOptionsQueryHandler
         await using var command = connection.CreateCommand();
         command.CommandType = CommandType.Text;
         command.CommandTimeout = 30;
+
+        var normalizedSearch = (search ?? string.Empty).Trim();
+        var offset = Math.Max(0, page) * PageSize;
+        var searchClause = normalizedSearch.Length > 0
+            ? $"AND CONVERT(NVARCHAR(400), [{labelColumn}]) LIKE @search"
+            : string.Empty;
+
         command.CommandText = $"""
-            SELECT DISTINCT TOP ({MaxOptions})
+            SELECT DISTINCT
                    CONVERT(NVARCHAR(400), [{valueColumn}]) AS FilterValue,
                    CONVERT(NVARCHAR(400), [{labelColumn}]) AS FilterLabel
             FROM {fullName}
             WHERE [{valueColumn}] IS NOT NULL
+              {searchClause}
             ORDER BY FilterLabel, FilterValue
+            OFFSET {offset} ROWS FETCH NEXT {PageSize} ROWS ONLY
             """;
+
+        if (normalizedSearch.Length > 0)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@search";
+            parameter.DbType = DbType.String;
+            parameter.Value = $"%{normalizedSearch}%";
+            command.Parameters.Add(parameter);
+        }
 
         var options = new List<FilterValueOptionDto>();
 

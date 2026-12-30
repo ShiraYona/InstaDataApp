@@ -165,7 +165,7 @@ public static class MetricDraftCheck
             .AsNoTracking()
             .Where(f => f.SourceID == draft.SourceId && f.IsActive)
             .Select(f => new SourceField(
-                f.FieldID, f.DataType, f.IsSummable, f.IsGroupable, f.IsFilterable, f.IsNullable))
+                f.FieldID, f.DataType, f.IsSummable, f.IsGroupable, f.IsFilterable, f.IsNullable, f.IsVisible))
             .ToListAsync(cancellationToken);
 
         var sourceFieldIds = sourceFields.Select(field => field.FieldId).ToHashSet();
@@ -187,6 +187,14 @@ public static class MetricDraftCheck
             && !sourceFieldsById[summableFieldId].IsSummable)
         {
             failures.Add(new(nameof(MetricDraftDto.SumFieldId), "שדה הסיכום שנבחר אינו מורשה לסכימה."));
+        }
+
+        if (calculationTypeCode == MetricConstants.CalculationSum
+            && draft.SumFieldId is { } numericFieldId
+            && sourceFieldIds.Contains(numericFieldId)
+            && !MetricDraftShapeValidator.IsNumericType(sourceFieldsById[numericFieldId].DataType))
+        {
+            failures.Add(new(nameof(MetricDraftDto.SumFieldId), "שדה הסיכום שנבחר אינו מספרי."));
         }
 
         var hasExplicitRange = draft.DateFromFieldId is not null || draft.DateToFieldId is not null;
@@ -268,6 +276,12 @@ public static class MetricDraftCheck
             {
                 failures.Add(new(nameof(MetricDraftDto.DetailFieldIds), "אחד משדות הפירוט אינו שייך למקור שנבחר."));
             }
+
+            if (draft.DetailFieldIds.Any(fieldId =>
+                sourceFieldsById.TryGetValue(fieldId, out var detailField) && !detailField.IsVisible))
+            {
+                failures.Add(new(nameof(MetricDraftDto.DetailFieldIds), "אחד משדות הפירוט אינו מורשה להצגה."));
+            }
         }
 
         if (failures.Count > 0)
@@ -328,7 +342,8 @@ public sealed record SourceField(
     bool IsSummable,
     bool IsGroupable,
     bool IsFilterable,
-    bool? IsNullable);
+    bool? IsNullable,
+    bool IsVisible);
 public sealed record MetricCanonicalValues(
     CtrlCalculationType CalculationType,
     string CalculationTypeCode,
@@ -443,4 +458,10 @@ public class MetricDraftShapeValidator : AbstractValidator<MetricDraftDto>
             || normalized.Contains("time", StringComparison.OrdinalIgnoreCase)
             || normalized.Contains("תאריך", StringComparison.Ordinal);
     }
+
+    private static readonly string[] NumericTypes =
+        ["int", "bigint", "smallint", "tinyint", "decimal", "numeric", "money", "smallmoney", "float", "real"];
+
+    public static bool IsNumericType(string? dataType) =>
+        NumericTypes.Contains((dataType ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase);
 }

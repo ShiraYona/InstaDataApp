@@ -80,10 +80,10 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
             .Where(value => filterIds.Contains(value.FilterID))
             .ToListAsync(cancellationToken);
 
-        var codesById = (await _context.FilterOperators.AsNoTracking()
-                .Select(op => new { op.ID, op.Nome })
+        var operatorsById = (await _context.FilterOperators.AsNoTracking()
+                .Select(op => new { op.ID, op.Nome, op.IsMultiValue })
                 .ToListAsync(cancellationToken))
-            .ToDictionary(op => op.ID, op => op.Nome);
+            .ToDictionary(op => op.ID, op => (Code: op.Nome, IsMultiValue: op.IsMultiValue));
 
         var valuesByFilter = values.ToLookup(value => value.FilterID);
         var groupsByMetric = groups.ToLookup(group => group.MetricID);
@@ -115,7 +115,7 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
                 row.Metric.DataRangingType == null
                     ? null
                     : periodNamesById.GetValueOrDefault(row.Metric.DataRangingType.Value),
-                ToFilters(row.Metric.MetricID, groupsByMetric, filters, valuesByFilter, codesById)))
+                ToFilters(row.Metric.MetricID, groupsByMetric, filters, valuesByFilter, operatorsById)))
             .ToList();
     }
 
@@ -124,7 +124,7 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
         ILookup<int, CtrlMetricFilterGroup> groupsByMetric,
         List<CtrlMetricFilter> filters,
         ILookup<int, CtrlMetricFilterValue> valuesByFilter,
-        IReadOnlyDictionary<int, string> codesById)
+        IReadOnlyDictionary<int, (string Code, bool IsMultiValue)> operatorsById)
     {
         var groups = groupsByMetric[metricId].ToList();
 
@@ -139,7 +139,7 @@ public class GetMetricsQueryHandler : IRequestHandler<GetMetricsQuery, List<Metr
             groups,
             filters.Where(filter => groupIds.Contains(filter.GroupID)),
             valuesByFilter,
-            codesById);
+            operatorsById);
     }
 
     private static string? ToRowVersion(byte[] rowVersion) =>

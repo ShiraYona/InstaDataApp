@@ -1,3 +1,4 @@
+using System.Globalization;
 using InstaDataApp.Application.Common.Interfaces;
 using InstaDataApp.Domain.Entities;
 
@@ -49,7 +50,7 @@ public static class MetricFilterTree
         var operators = await LoadOperatorsAsync(context, cancellationToken);
 
         var fieldTypes = await context.CtrlDataSourceFields.AsNoTracking()
-            .Where(field => field.SourceID == sourceId)
+            .Where(field => field.SourceID == sourceId && field.IsActive)
             .Select(field => new FilterFieldInfo(
                 field.FieldID, field.DataType, field.IsFilterable, field.IsNullable, field.FilterInputType))
             .ToDictionaryAsync(field => field.FieldId);
@@ -121,6 +122,11 @@ public static class MetricFilterTree
 
         if (children.Count == 0)
         {
+            if (depth == 1 && node.Children.Count > 0)
+            {
+                failures.Add(new(nameof(MetricDraftDto.Filters), "קבוצת תנאי הסינון אינה מכילה תנאי תקין."));
+            }
+
             return null;
         }
 
@@ -209,6 +215,12 @@ public static class MetricFilterTree
                 return null;
             }
 
+            if (values.Any(value => !ValueMatchesInputType(value, inputType)))
+            {
+                failures.Add(new(nameof(MetricDraftDto.Filters), "אחד מערכי הסינון אינו תואם לסוג השדה."));
+                return null;
+            }
+
             return new MetricFilterNodeDto
             {
                 Kind = MetricFilterNodeDto.KindCondition,
@@ -228,6 +240,12 @@ public static class MetricFilterTree
         if (value.Length > MaxValueLength)
         {
             failures.Add(new(nameof(MetricDraftDto.Filters), "ערך הסינון ארוך מהמותר (עד 400 תווים)."));
+            return null;
+        }
+
+        if (!ValueMatchesInputType(value, inputType))
+        {
+            failures.Add(new(nameof(MetricDraftDto.Filters), "ערך הסינון אינו תואם לסוג השדה."));
             return null;
         }
 
@@ -254,9 +272,9 @@ public static class MetricFilterTree
         }
 
         var declared = (field.FilterInputType ?? string.Empty).Trim().ToUpperInvariant();
-        if (declared.Length > 0)
+        if (declared == "LIST")
         {
-            return declared;
+            return "LIST";
         }
 
         var dataType = (field.DataType ?? string.Empty).Trim();
@@ -266,6 +284,21 @@ public static class MetricFilterTree
         }
 
         return NumberTypes.Contains(dataType, StringComparer.OrdinalIgnoreCase) ? "NUMBER" : "TEXT";
+    }
+
+    private static bool ValueMatchesInputType(string value, string inputType)
+    {
+        if (string.Equals(inputType, "NUMBER", StringComparison.OrdinalIgnoreCase))
+        {
+            return decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out _);
+        }
+
+        if (string.Equals(inputType, "DATE", StringComparison.OrdinalIgnoreCase))
+        {
+            return DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+        }
+
+        return true;
     }
 
     private static bool IsCondition(MetricFilterNodeDto node) =>
@@ -375,7 +408,7 @@ public static class MetricFilterTree
         IEnumerable<CtrlMetricFilterGroup> groups,
         IEnumerable<CtrlMetricFilter> filters,
         ILookup<int, CtrlMetricFilterValue> valuesByFilter,
-        IReadOnlyDictionary<int, string> codesById)
+        IReadOnlyDictionary<int, (string Code, bool IsMultiValue)> operatorsById)
     {
         var groupList = groups.ToList();
         var root = groupList.FirstOrDefault(group => group.ParentGroupID is null);
@@ -390,7 +423,8 @@ public static class MetricFilterTree
             .Where(group => group.ParentGroupID is not null)
             .ToLookup(group => group.ParentGroupID!.Value);
 
-        var node = BuildNode(root, filtersByGroup, childrenByParent, valuesByFilter, codesById);
+        var node = BuildNode(
+            root, filtersByGroup, childrenByParent, valuesByFilter, operatorsById, new HashSet<int>());
 
         return node.Children.Count > 0 ? node : null;
     }
@@ -400,7 +434,8 @@ public static class MetricFilterTree
         ILookup<int, CtrlMetricFilter> filtersByGroup,
         ILookup<int, CtrlMetricFilterGroup> childrenByParent,
         ILookup<int, CtrlMetricFilterValue> valuesByFilter,
-        IReadOnlyDictionary<int, string> codesById)
+        IReadOnlyDictionary<int, (string Code, bool IsMultiValue)> operatorsById,
+        HashSet<int> visited)
     {
         var node = new MetricFilterNodeDto
         {
@@ -408,9 +443,15 @@ public static class MetricFilterTree
             Logic = NormalizeLogic(group.LogicalOperator)
         };
 
+        if (!visited.Add(group.GroupID))
+        {
+            return node;
+        }
+
         foreach (var filter in filtersByGroup[group.GroupID].OrderBy(filter => filter.DisplayOrder))
         {
-            var code = codesById.TryGetValue(filter.OperatorID, out var found) ? found : filter.OperatorID.ToString();
+            var isKnown = operatorsById.TryGetValue(filter.OperatorID, out var found);
+            var code = isKnown ? found.Code : filter.OperatorID.ToString();
 
             var condition = new MetricFilterNodeDto
             {
@@ -424,7 +465,7 @@ public static class MetricFilterTree
                 .Select(value => value.Value)
                 .ToList();
 
-            if (values.Count == 0 && IsMultiValueOperator(code) && !string.IsNullOrWhiteSpace(filter.FilterValue))
+            if (values.Count == 0 && isKnown && found.IsMultiValue && !string.IsNullOrWhiteSpace(filter.FilterValue))
             {
                 values = filter.FilterValue
                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -445,7 +486,8 @@ public static class MetricFilterTree
 
         foreach (var child in childrenByParent[group.GroupID].OrderBy(child => child.GroupOrder))
         {
-            var childNode = BuildNode(child, filtersByGroup, childrenByParent, valuesByFilter, codesById);
+            var childNode = BuildNode(
+                child, filtersByGroup, childrenByParent, valuesByFilter, operatorsById, visited);
 
             if (childNode.Children.Count > 0)
             {
@@ -455,10 +497,6 @@ public static class MetricFilterTree
 
         return node;
     }
-
-    private static bool IsMultiValueOperator(string code) =>
-        string.Equals(code, "IN", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(code, "NOT_IN", StringComparison.OrdinalIgnoreCase);
 
     private static ValidationException Fail(string message) =>
         new([new FluentValidation.Results.ValidationFailure(nameof(MetricDraftDto.Filters), message)]);

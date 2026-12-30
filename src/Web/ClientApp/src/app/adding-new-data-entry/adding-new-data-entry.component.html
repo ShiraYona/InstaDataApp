@@ -365,6 +365,8 @@
                                         placeholder="בחירת שדה"
                                         [options]="filterFields"
                                         optionLabel="label"
+                                        [filter]="true"
+                                        filterBy="label"
                                         [ngModel]="filterFieldOf(node.fieldId)"
                                         (ngModelChange)="setFilterField(group, node, $event)"
                                         [ngModelOptions]="{ standalone: true }"
@@ -396,6 +398,35 @@
                                                     label="ניסיון חוזר"
                                                     (onClick)="retryFilterValueOptions(node)" />
                                             </div>
+                                        } @else if (isDynamicFilterListField(node)) {
+                                            <div class="filter-condition__dynamic">
+                                                <p-multiSelect
+                                                    size="small"
+                                                    aria-label="ערכי הסינון"
+                                                    placeholder="הקלידו לחיפוש ערכים"
+                                                    [options]="filterValueOptionsOf(node)"
+                                                    optionLabel="label"
+                                                    optionValue="value"
+                                                    [loading]="isFilterValueOptionsLoading(node)"
+                                                    [showToggleAll]="false"
+                                                    [ngModel]="node.values"
+                                                    (ngModelChange)="setFilterValues(group, node, $event)"
+                                                    (onFilter)="onFilterValueSearch(node, $event.filter)"
+                                                    [ngModelOptions]="{ standalone: true }"
+                                                    panelStyleClass="demo-select-panel" />
+                                                @if (filterValueSearchOf(node).length < 2 && !isFilterValueOptionsLoading(node)) {
+                                                    <span class="filter-condition__hint">יש להקליד לפחות שני תווים לחיפוש</span>
+                                                }
+                                                @if (canLoadMoreFilterValues(node)) {
+                                                    <p-button
+                                                        type="button"
+                                                        size="small"
+                                                        severity="secondary"
+                                                        [text]="true"
+                                                        label="טען עוד"
+                                                        (onClick)="loadMoreFilterValues(node)" />
+                                                }
+                                            </div>
                                         } @else if (isFilterMultiValue(node)) {
                                             <p-multiSelect
                                                 size="small"
@@ -404,6 +435,8 @@
                                                 [options]="filterValueOptionsOf(node)"
                                                 optionLabel="label"
                                                 optionValue="value"
+                                                [filter]="true"
+                                                filterBy="label"
                                                 [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.values"
                                                 (ngModelChange)="setFilterValues(group, node, $event)"
@@ -417,6 +450,8 @@
                                                 [options]="filterValueOptionsOf(node)"
                                                 optionLabel="label"
                                                 optionValue="value"
+                                                [filter]="true"
+                                                filterBy="label"
                                                 [loading]="isFilterValueOptionsLoading(node)"
                                                 [ngModel]="node.value"
                                                 (ngModelChange)="setFilterValue(group, node, $event)"
