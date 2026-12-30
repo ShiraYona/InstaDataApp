@@ -70,6 +70,7 @@
             <th class="colApproval" pSortableColumn="isApproved">מאושר <p-sortIcon field="isApproved" /></th>
             <th class="colApprovedBy" pSortableColumn="approvedBy">אושר על ידי <p-sortIcon field="approvedBy" /></th>
             <th class="colDate" pSortableColumn="approvedDate">תאריך אישור <p-sortIcon field="approvedDate" /></th>
+            <th class="colActions">פעולות</th>
           </tr>
         </ng-template>
 
@@ -97,12 +98,36 @@
             </td>
             <td class="colApprovedBy">{{ source.approvedBy || '—' }}</td>
             <td class="colDate">{{ source.approvedDate ? (source.approvedDate | date: 'dd/MM/yyyy') : '—' }}</td>
+            <td class="colActions">
+              <div class="rowActions">
+                <p-button
+                  icon="pi pi-eye"
+                  [rounded]="true"
+                  [text]="true"
+                  [disabled]="sourceIdOf(source) == null"
+                  ariaLabel="צפייה"
+                  pTooltip="צפייה"
+                  tooltipPosition="top"
+                  tooltipStyleClass="sideTooltip"
+                  (onClick)="openView(source)" />
+                <p-button
+                  icon="pi pi-pencil"
+                  [rounded]="true"
+                  [text]="true"
+                  [disabled]="sourceIdOf(source) == null"
+                  ariaLabel="עריכה"
+                  pTooltip="עריכה"
+                  tooltipPosition="top"
+                  tooltipStyleClass="sideTooltip"
+                  (onClick)="openEdit(source)" />
+              </div>
+            </td>
           </tr>
         </ng-template>
 
         <ng-template pTemplate="emptymessage">
           <tr>
-            <td colspan="5" class="emptyMessage">{{ hasNoRows() ? 'אין מקורות להצגה' : '' }}</td>
+            <td colspan="6" class="emptyMessage">{{ hasNoRows() ? 'אין מקורות להצגה' : '' }}</td>
           </tr>
         </ng-template>
       </p-table>
@@ -114,4 +139,16 @@
       }
     </div>
   </section>
+
+  <app-viewing-data-sources
+    [visible]="viewVisible()"
+    [sourceId]="activeSourceId()"
+    (visibleChange)="viewVisible.set($event)"
+    (editRequested)="onEditRequested($event)" />
+
+  <app-add-data-sources
+    [visible]="editVisible()"
+    [editSourceId]="activeSourceId()"
+    (visibleChange)="editVisible.set($event)"
+    (saved)="onSourceSaved($event)" />
 </div>

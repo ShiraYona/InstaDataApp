@@ -178,7 +178,14 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
         foreach (var field in fields)
         {
             var isActive = field.IsActive;
-            var isFilterable = isActive && field.IsFilterable;
+
+            // שדה שאינו בשימוש אינו נשמר — הוא יוצג שוב בעריכה כ"לא מאושר"
+            if (!isActive)
+            {
+                continue;
+            }
+
+            var isFilterable = field.IsFilterable;
 
             _context.CtrlDataSourceFields.Add(new CtrlDataSourceField
             {
@@ -188,11 +195,11 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
                     ? field.FieldName.Trim()
                     : field.DisplayName.Trim(),
                 DataType = field.DataType,
-                IsActive = isActive,
-                IsVisible = isActive && field.IsVisible,
+                IsActive = true,
+                IsVisible = field.IsVisible,
                 IsFilterable = isFilterable,
-                IsGroupable = isActive && field.IsGroupable,
-                IsSummable = isActive && field.IsSummable,
+                IsGroupable = field.IsGroupable,
+                IsSummable = field.IsSummable,
                 IsNullable = field.IsNullable,
                 // סוג קלט ומקור ערכים רלוונטיים רק לשדה שניתן לסנן בו
                 FilterInputType = isFilterable ? field.FilterInputType : null,

@@ -16,8 +16,8 @@
 
   <div class="modalHead">
     <div class="modalHead__titles">
-      <strong class="modalHead__title">הוספת מקור מידע</strong>
-      <span class="modalHead__subtitle">בחירת מקור מאושר והגדרת פרטי המידע שלו.</span>
+      <strong class="modalHead__title">{{ title() }}</strong>
+      <span class="modalHead__subtitle">{{ subtitle() }}</span>
     </div>
     <button type="button" class="modalHead__close" aria-label="סגירה" (click)="close()">×</button>
   </div>
@@ -39,7 +39,7 @@
       <label class="addSource__label" for="approvedSource">מקור מאושר <span class="req">*</span></label>
       <p-select
         inputId="approvedSource"
-        [options]="sources()"
+        [options]="isEdit() ? [editSource()] : sources()"
         optionLabel="label"
         optionValue="value"
         [filter]="true"
@@ -48,6 +48,7 @@
         [ngModel]="selectedKey()"
         (ngModelChange)="selectedKey.set($event); onSourceChange()"
         [showClear]="true"
+        [disabled]="isEdit()"
         panelStyleClass="demo-select-panel"
         styleClass="w-full">
         <ng-template pTemplate="item" let-item>
@@ -58,6 +59,7 @@
               [severity]="item.sourceType === 'TABLE' ? 'info' : 'warn'" />
           </div>
         </ng-template>
+        <!-- במצב עריכה התצוגה מקבלת את שם האובייקט, גם כשהוא אינו ברשימת ההוספה -->
       </p-select>
     </div>
 
@@ -106,7 +108,7 @@
   </div>
 
   <!-- ---------- טבלת השדות ---------- -->
-  @if (selected()) {
+  @if (selected() || editSource()) {
     <div class="formSection formSection--table">
       <div class="formSection__head">
         <h2 class="formSection__title">פרטי המידע</h2>
@@ -143,8 +145,7 @@
         dataKey="fieldName"
         [scrollable]="true"
         scrollHeight="380px"
-        styleClass="catalogTable fieldsTable"
-        [tableStyle]="{ 'min-width': '1080px' }">
+        styleClass="catalogTable fieldsTable">
         <ng-template pTemplate="header">
           <tr>
             <th class="colCheck">שימוש</th>
@@ -169,9 +170,9 @@
                 [ngModel]="row.isActive"
                 (ngModelChange)="row.isActive = $event; onActiveChange(row)" />
             </td>
-            <td class="mono">{{ row.fieldName }}</td>
+            <td class="mono" [pTooltip]="row.fieldName">{{ row.fieldName }}</td>
             <td><span class="typeTag">{{ row.dataType }}</span></td>
-            <td>
+            <td class="colDisplay">
               <input
                 pInputText
                 class="w-full"
@@ -255,7 +256,7 @@
       </p-table>
       </div>
     </div>
-  } @else if (!loading() && sources().length === 0) {
+  } @else if (!loading() && !isEdit() && sources().length === 0) {
     <p class="addSource__placeholder">כל המקורות המאושרים כבר הוגדרו. לעריכת הגדרה קיימת יש לעבור למסך ניהול מקורות נתונים.</p>
   } @else {
     <p class="addSource__placeholder">יש לבחור מקור מאושר כדי לטעון את פרטי המידע שלו.</p>

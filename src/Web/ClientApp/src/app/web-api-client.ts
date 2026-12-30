@@ -599,6 +599,57 @@ export class DataCatalogClient {
         }
         return _observableOf(null as any);
     }
+
+    getDataSourceDetails(id: number): Observable<DataSourceDetailsDto> {
+        let url_ = this.baseUrl + "/api/DataCatalog/data-sources/{id}";
+        if (id === undefined || id === null)
+            throw new Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetDataSourceDetails(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetDataSourceDetails(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<DataSourceDetailsDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<DataSourceDetailsDto>;
+        }));
+    }
+
+    protected processGetDataSourceDetails(response: HttpResponseBase): Observable<DataSourceDetailsDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = DataSourceDetailsDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
 }
 
 @Injectable({
@@ -3820,6 +3871,242 @@ export class DataSourceParameterInput implements IDataSourceParameterInput {
 }
 
 export interface IDataSourceParameterInput {
+    parameterName?: string;
+    parameterType?: string;
+    isRequired?: boolean;
+    parameterValue?: string | undefined;
+    displayOrder?: number;
+}
+
+export class DataSourceDetailsDto implements IDataSourceDetailsDto {
+    sourceId?: number;
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    objectName?: string;
+    outputType?: string;
+    isActive?: boolean;
+    createdDate?: Date;
+    updatedDate?: Date | undefined;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    fields?: DataSourceFieldDetailDto[];
+    parameters?: DataSourceParameterDto[];
+
+    constructor(data?: IDataSourceDetailsDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.sourceId = _data["sourceId"];
+            this.sourceName = _data["sourceName"];
+            this.sourceType = _data["sourceType"];
+            this.schemaName = _data["schemaName"];
+            this.objectName = _data["objectName"];
+            this.outputType = _data["outputType"];
+            this.isActive = _data["isActive"];
+            this.createdDate = _data["createdDate"] ? new Date(_data["createdDate"].toString()) : <any>undefined;
+            this.updatedDate = _data["updatedDate"] ? new Date(_data["updatedDate"].toString()) : <any>undefined;
+            this.approvedBy = _data["approvedBy"];
+            this.approvedDate = _data["approvedDate"] ? new Date(_data["approvedDate"].toString()) : <any>undefined;
+            if (Array.isArray(_data["fields"])) {
+                this.fields = [] as any;
+                for (let item of _data["fields"])
+                    this.fields!.push(DataSourceFieldDetailDto.fromJS(item));
+            }
+            if (Array.isArray(_data["parameters"])) {
+                this.parameters = [] as any;
+                for (let item of _data["parameters"])
+                    this.parameters!.push(DataSourceParameterDto.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): DataSourceDetailsDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceDetailsDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["sourceId"] = this.sourceId;
+        data["sourceName"] = this.sourceName;
+        data["sourceType"] = this.sourceType;
+        data["schemaName"] = this.schemaName;
+        data["objectName"] = this.objectName;
+        data["outputType"] = this.outputType;
+        data["isActive"] = this.isActive;
+        data["createdDate"] = this.createdDate ? this.createdDate.toISOString() : <any>undefined;
+        data["updatedDate"] = this.updatedDate ? this.updatedDate.toISOString() : <any>undefined;
+        data["approvedBy"] = this.approvedBy;
+        data["approvedDate"] = this.approvedDate ? this.approvedDate.toISOString() : <any>undefined;
+        if (Array.isArray(this.fields)) {
+            data["fields"] = [];
+            for (let item of this.fields)
+                data["fields"].push(item.toJSON());
+        }
+        if (Array.isArray(this.parameters)) {
+            data["parameters"] = [];
+            for (let item of this.parameters)
+                data["parameters"].push(item.toJSON());
+        }
+        return data;
+    }
+}
+
+export interface IDataSourceDetailsDto {
+    sourceId?: number;
+    sourceName?: string;
+    sourceType?: string;
+    schemaName?: string;
+    objectName?: string;
+    outputType?: string;
+    isActive?: boolean;
+    createdDate?: Date;
+    updatedDate?: Date | undefined;
+    approvedBy?: string | undefined;
+    approvedDate?: Date | undefined;
+    fields?: DataSourceFieldDetailDto[];
+    parameters?: DataSourceParameterDto[];
+}
+
+export class DataSourceFieldDetailDto implements IDataSourceFieldDetailDto {
+    fieldId?: number;
+    fieldName?: string;
+    displayName?: string;
+    dataType?: string;
+    isActive?: boolean;
+    isVisible?: boolean;
+    isFilterable?: boolean;
+    isGroupable?: boolean;
+    isSummable?: boolean;
+    isNullable?: boolean | undefined;
+    filterInputType?: string | undefined;
+    valueSource?: string | undefined;
+    displayOrder?: number;
+
+    constructor(data?: IDataSourceFieldDetailDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.fieldId = _data["fieldId"];
+            this.fieldName = _data["fieldName"];
+            this.displayName = _data["displayName"];
+            this.dataType = _data["dataType"];
+            this.isActive = _data["isActive"];
+            this.isVisible = _data["isVisible"];
+            this.isFilterable = _data["isFilterable"];
+            this.isGroupable = _data["isGroupable"];
+            this.isSummable = _data["isSummable"];
+            this.isNullable = _data["isNullable"];
+            this.filterInputType = _data["filterInputType"];
+            this.valueSource = _data["valueSource"];
+            this.displayOrder = _data["displayOrder"];
+        }
+    }
+
+    static fromJS(data: any): DataSourceFieldDetailDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceFieldDetailDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["fieldId"] = this.fieldId;
+        data["fieldName"] = this.fieldName;
+        data["displayName"] = this.displayName;
+        data["dataType"] = this.dataType;
+        data["isActive"] = this.isActive;
+        data["isVisible"] = this.isVisible;
+        data["isFilterable"] = this.isFilterable;
+        data["isGroupable"] = this.isGroupable;
+        data["isSummable"] = this.isSummable;
+        data["isNullable"] = this.isNullable;
+        data["filterInputType"] = this.filterInputType;
+        data["valueSource"] = this.valueSource;
+        data["displayOrder"] = this.displayOrder;
+        return data;
+    }
+}
+
+export interface IDataSourceFieldDetailDto {
+    fieldId?: number;
+    fieldName?: string;
+    displayName?: string;
+    dataType?: string;
+    isActive?: boolean;
+    isVisible?: boolean;
+    isFilterable?: boolean;
+    isGroupable?: boolean;
+    isSummable?: boolean;
+    isNullable?: boolean | undefined;
+    filterInputType?: string | undefined;
+    valueSource?: string | undefined;
+    displayOrder?: number;
+}
+
+export class DataSourceParameterDto implements IDataSourceParameterDto {
+    parameterName?: string;
+    parameterType?: string;
+    isRequired?: boolean;
+    parameterValue?: string | undefined;
+    displayOrder?: number;
+
+    constructor(data?: IDataSourceParameterDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.parameterName = _data["parameterName"];
+            this.parameterType = _data["parameterType"];
+            this.isRequired = _data["isRequired"];
+            this.parameterValue = _data["parameterValue"];
+            this.displayOrder = _data["displayOrder"];
+        }
+    }
+
+    static fromJS(data: any): DataSourceParameterDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new DataSourceParameterDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["parameterName"] = this.parameterName;
+        data["parameterType"] = this.parameterType;
+        data["isRequired"] = this.isRequired;
+        data["parameterValue"] = this.parameterValue;
+        data["displayOrder"] = this.displayOrder;
+        return data;
+    }
+}
+
+export interface IDataSourceParameterDto {
     parameterName?: string;
     parameterType?: string;
     isRequired?: boolean;

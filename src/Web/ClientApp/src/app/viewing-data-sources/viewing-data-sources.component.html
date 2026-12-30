@@ -1,0 +1,185 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+  [modal]="true"
+  [draggable]="true"
+  [resizable]="false"
+  [rtl]="true"
+  [showHeader]="false"
+  [closable]="false"
+  [dismissableMask]="false"
+  [baseZIndex]="10000"
+  appendTo="body"
+  styleClass="view-source-dialog"
+  maskStyleClass="view-source-dialog-mask"
+  [style]="{ width: 'min(1080px, calc(100vw - 32px))' }">
+
+  <div class="modalHead">
+    <div class="modalHead__titles">
+      <strong class="modalHead__title">צפייה במקור מידע</strong>
+      <span class="modalHead__subtitle">ההגדרה כפי שנשמרה — ללא אפשרות שינוי.</span>
+    </div>
+    <button type="button" class="modalHead__close" aria-label="סגירה" (click)="close()">×</button>
+  </div>
+
+  <div class="viewSource" dir="rtl">
+    @if (error(); as message) {
+      <p-message severity="error" [text]="message" styleClass="viewSource__message" />
+    }
+
+    @if (loading()) {
+      <div class="viewSource__loading">
+        <i class="pi pi-spin pi-spinner"></i>
+        <span>טוען את הגדרת המקור…</span>
+      </div>
+    } @else {
+      @if (details(); as source) {
+      <div class="viewPanel">
+      <!-- ---------- פרטי המקור ---------- -->
+      <section class="viewSection">
+        <div class="viewSection__head">
+          <h2 class="viewSection__title">פרטי המקור</h2>
+          <p-tag
+            [value]="source.isActive ? 'פעיל' : 'לא פעיל'"
+            [severity]="source.isActive ? 'success' : 'danger'" />
+        </div>
+
+        <dl class="infoGrid">
+          <div class="infoGrid__item">
+            <dt>שם לתצוגה</dt>
+            <dd>{{ source.sourceName }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>סוג מקור</dt>
+            <dd>{{ sourceTypeLabel(source.sourceType) }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>סוג פלט</dt>
+            <dd>{{ outputTypeLabel(source.outputType) }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>אובייקט במסד</dt>
+            <dd class="mono">{{ source.schemaName }}.{{ source.objectName }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>מאושר</dt>
+            <dd>{{ source.approvedBy ? 'כן' : 'לא' }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>אושר על ידי</dt>
+            <dd>{{ source.approvedBy || '—' }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>תאריך אישור</dt>
+            <dd>{{ source.approvedDate ? (source.approvedDate | date: 'dd/MM/yyyy') : '—' }}</dd>
+          </div>
+          <div class="infoGrid__item">
+            <dt>עודכן לאחרונה</dt>
+            <dd>{{ source.updatedDate ? (source.updatedDate | date: 'dd/MM/yyyy') : '—' }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- ---------- פרמטרים (פרוצדורה) ---------- -->
+      @if (source.parameters.length > 0) {
+        <section class="viewSection">
+          <div class="viewSection__head">
+            <h2 class="viewSection__title">פרמטרים</h2>
+            <span class="countPill">{{ source.parameters.length }}</span>
+          </div>
+          <p-table [value]="source.parameters" styleClass="catalogTable" [tableStyle]="{ 'min-width': '480px' }">
+            <ng-template pTemplate="header">
+              <tr>
+                <th>שם הפרמטר</th>
+                <th>סוג</th>
+                <th>חובה</th>
+                <th>ערך</th>
+              </tr>
+            </ng-template>
+            <ng-template pTemplate="body" let-parameter>
+              <tr>
+                <td class="mono">{{ parameter.parameterName }}</td>
+                <td><span class="typeTag">{{ parameter.parameterType }}</span></td>
+                <td>{{ parameter.isRequired ? 'כן' : 'לא' }}</td>
+                <td>{{ parameter.parameterValue || '—' }}</td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </section>
+      }
+
+      <!-- ---------- פרטי המידע ---------- -->
+      <section class="viewSection">
+        <div class="viewSection__head">
+          <h2 class="viewSection__title">פרטי המידע</h2>
+          <span class="countPill">
+            {{ activeFields().length }} בשימוש מתוך {{ source.fields.length }}
+          </span>
+        </div>
+
+        <p-table
+          [value]="source.fields"
+          dataKey="fieldId"
+          [scrollable]="true"
+          scrollHeight="340px"
+          styleClass="catalogTable viewTable"
+          [tableStyle]="{ 'min-width': '900px' }">
+          <ng-template pTemplate="header">
+            <tr>
+              <th class="colCheck">שימוש</th>
+              <th>שם השדה</th>
+              <th>סוג</th>
+              <th>שם לתצוגה</th>
+              <th class="colCheck">סכימה</th>
+              <th class="colCheck">קיבוץ</th>
+              <th class="colCheck">סינון</th>
+              <th class="colCheck">תצוגה</th>
+              <th>סוג קלט</th>
+              <th>מקור ערכים</th>
+            </tr>
+          </ng-template>
+
+          <ng-template pTemplate="body" let-field>
+            <tr [class.rowInactive]="!field.isActive">
+              <td>
+                <p-tag
+                  [value]="field.isActive ? 'בשימוש' : 'לא בשימוש'"
+                  [severity]="field.isActive ? 'success' : 'secondary'" />
+              </td>
+              <td class="mono">{{ field.fieldName }}</td>
+              <td><span class="typeTag">{{ field.dataType }}</span></td>
+              <td>{{ field.displayName || '—' }}</td>
+              <td>{{ field.isSummable ? '✓' : '—' }}</td>
+              <td>{{ field.isGroupable ? '✓' : '—' }}</td>
+              <td>{{ field.isFilterable ? '✓' : '—' }}</td>
+              <td>{{ field.isVisible ? '✓' : '—' }}</td>
+              <td>{{ filterInputLabel(field.filterInputType) }}</td>
+              <td>{{ valueSourceLabel(field.valueSource) }}</td>
+            </tr>
+          </ng-template>
+
+          <ng-template pTemplate="emptymessage">
+            <tr>
+              <td colspan="10" class="empty">לא הוגדרו פרטי מידע עבור מקור זה.</td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </section>
+      </div>
+      }
+    }
+  </div>
+
+  <div class="modalFoot">
+    <p-button
+      label="עריכה"
+      icon="pi pi-pencil"
+      styleClass="actionButton actionButton--primary"
+      [disabled]="!details()"
+      (onClick)="edit()" />
+    <p-button
+      label="סגירה"
+      styleClass="actionButton actionButton--light"
+      (onClick)="close()" />
+  </div>
+</p-dialog>

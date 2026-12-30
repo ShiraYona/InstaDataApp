@@ -104,6 +104,12 @@ public class DataCatalogController : ControllerBase
     public async Task<ActionResult<int>> SaveDataSource(
         [FromBody] SaveDataSourceCommand body, CancellationToken ct) =>
         Ok(await _sender.Send(body, ct));
+
+    /// <summary>הגדרה מלאה של מקור מידע — לצפייה ולעריכה</summary>
+    [HttpGet("data-sources/{id:int}")]
+    public async Task<ActionResult<DataSourceDetailsDto>> GetDataSourceDetails(
+        int id, CancellationToken ct) =>
+        Ok(await _sender.Send(new GetDataSourceDetailsQuery(id), ct));
 }
 
 public record SetMetricActiveRequest(bool IsActive);

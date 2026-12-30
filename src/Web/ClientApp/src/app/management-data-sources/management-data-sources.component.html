@@ -149,3 +149,15 @@
   [visible]="addDialogVisible()"
   (visibleChange)="addDialogVisible.set($event)"
   (saved)="onSourceSaved($event)" />
+
+<app-add-data-sources
+  [visible]="editVisible()"
+  [editSourceId]="activeSourceId()"
+  (visibleChange)="editVisible.set($event)"
+  (saved)="onSourceSaved($event)" />
+
+<app-viewing-data-sources
+  [visible]="viewVisible()"
+  [sourceId]="activeSourceId()"
+  (visibleChange)="viewVisible.set($event)"
+  (editRequested)="onEditRequested($event)" />

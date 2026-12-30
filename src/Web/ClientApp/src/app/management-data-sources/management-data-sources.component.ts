@@ -13,6 +13,7 @@ import * as ExcelJS from 'exceljs';
 import { ManagedDataSource } from '../shared/models/data-definition.model';
 import { DataDefinitionService } from '../shared/services/data-definition.service';
 import { AddDataSourcesComponent } from '../add-data-sources/add-data-sources.component';
+import { ViewingDataSourcesComponent } from '../viewing-data-sources/viewing-data-sources.component';
 
 interface TypeFilterOption {
   label: string;
@@ -30,7 +31,8 @@ interface TypeFilterOption {
     MessageModule,
     SelectButtonModule,
     TableModule,
-    AddDataSourcesComponent
+    AddDataSourcesComponent,
+    ViewingDataSourcesComponent
   ],
   templateUrl: './management-data-sources.component.html',
   styleUrl: './management-data-sources.component.scss'
@@ -303,10 +305,35 @@ export class ManagementDataSourcesComponent {
     return `${now.getFullYear()}-${month}-${day}`;
   }
 
-  onViewSource(_source: ManagedDataSource): void {
+  // ---------- צפייה ועריכה ----------
+
+  readonly viewVisible = signal(false);
+  readonly editVisible = signal(false);
+  readonly activeSourceId = signal<number | null>(null);
+
+  onViewSource(source: ManagedDataSource): void {
+    if (source.sourceId == null) {
+      this.error.set('המקור טרם הוגדר — אין מה להציג.');
+      return;
+    }
+    this.activeSourceId.set(source.sourceId);
+    this.viewVisible.set(true);
   }
 
-  onEditSource(_source: ManagedDataSource): void {
+  onEditSource(source: ManagedDataSource): void {
+    if (source.sourceId == null) {
+      this.error.set('המקור טרם הוגדר — יש להוסיף אותו לפני העריכה.');
+      return;
+    }
+    this.activeSourceId.set(source.sourceId);
+    this.editVisible.set(true);
+  }
+
+  /** מעבר מהצפייה לעריכה */
+  onEditRequested(id: number): void {
+    this.viewVisible.set(false);
+    this.activeSourceId.set(id);
+    this.editVisible.set(true);
   }
 
   onToggleSourceActive(_source: ManagedDataSource): void {

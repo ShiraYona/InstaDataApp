@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
@@ -11,31 +11,13 @@ import { MessageModule } from 'primeng/message';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import {
-  DataCatalogClient, DataSourceFieldDto, DataSourceFieldInput, SaveDataSourceCommand
+  DataCatalogClient, DataSourceFieldDto, DataSourceFieldInput, DataSourceParameterInput, SaveDataSourceCommand
 } from '../web-api-client';
-
-/** סוגי מקור — חייבים להתאים ל-MetricConstants בצד השרת */
-const SOURCE_TYPE_LABELS: Record<string, string> = {
-  TABLE: 'טבלה',
-  PROCEDURE: 'שאילתה מחושבת'
-};
-
-const OUTPUT_TYPE_LABELS: Record<string, string> = {
-  ROWS: 'רשימת נתונים',
-  SCALAR: 'ערך מחושב'
-};
-
-const FILTER_INPUT_TYPES = [
-  { value: 'TEXT', label: 'טקסט' },
-  { value: 'NUMBER', label: 'מספר' },
-  { value: 'DATE', label: 'תאריך' },
-  { value: 'LIST', label: 'רשימה' }
-];
-
-const VALUE_SOURCES = [
-  { value: 'CATALOG', label: 'קטלוג' },
-  { value: 'FIXED', label: 'ערכים קבועים' }
-];
+import {
+  FILTER_INPUT_TYPES, OUTPUT_TYPE_LABELS, SOURCE_TYPE_LABELS, VALUE_SOURCES
+} from '../shared/models/data-source-labels';
+import { DataSourceDetails, DataSourceParameter } from '../shared/models/data-definition.model';
+import { SourceCatalogService } from '../shared/services/source-catalog.service';
 
 const NUMERIC_TYPES = /^(int|bigint|smallint|tinyint|decimal|numeric|money|smallmoney|float|real)$/i;
 const DATE_TYPES = /^(date|datetime|datetime2|smalldatetime|datetimeoffset)$/i;
@@ -69,12 +51,22 @@ export interface FieldRow {
 })
 export class AddDataSourcesComponent {
   private readonly client = inject(DataCatalogClient);
+  private readonly sourceCatalog = inject(SourceCatalogService);
 
   /** האם הדיאלוג פתוח — נשלט על ידי המסך המארח */
   readonly visible = input(false);
+  /** מספר המקור לעריכה — null = הוספת מקור חדש */
+  readonly editSourceId = input<number | null>(null);
   readonly visibleChange = output<boolean>();
   /** נשלח אחרי שמירה מוצלחת, כדי שהמסך המארח ירענן את הרשימה */
   readonly saved = output<number>();
+
+  /** מצב עריכה — נקבע לפי מספר המקור שנשלח */
+  readonly isEdit = computed(() => this.editSourceId() != null);
+  readonly title = computed(() => (this.isEdit() ? 'עריכת מקור מידע' : 'הוספת מקור מידע'));
+  readonly subtitle = computed(() => (this.isEdit()
+    ? 'עדכון ההגדרה של מקור המידע. סוג המקור והאובייקט במסד אינם ניתנים לשינוי.'
+    : 'בחירת מקור מאושר והגדרת פרטי המידע שלו.'));
 
   readonly filterInputTypes = FILTER_INPUT_TYPES;
   readonly valueSources = VALUE_SOURCES;
@@ -93,6 +85,8 @@ export class AddDataSourcesComponent {
   readonly sourceName = signal('');
   readonly outputType = signal<'ROWS' | 'SCALAR'>('ROWS');
   readonly fields = signal<FieldRow[]>([]);
+  /** הפרמטרים שנשמרו — נשלחים חזרה כפי שהם בעריכה (אין להם ממשק עריכה) */
+  private readonly savedParameters = signal<DataSourceParameter[]>([]);
 
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -102,18 +96,162 @@ export class AddDataSourcesComponent {
 
   /** המקור הנבחר — נגזר מהמפתח */
   readonly selected = computed(() => this.allSources().find(s => s.value === this.selectedKey()) ?? null);
-  readonly sourceType = computed(() => this.selected()?.sourceType ?? 'TABLE');
+  readonly sourceType = computed(() => (this.selected() ?? this.editSource())?.sourceType ?? 'TABLE');
   readonly isProcedure = computed(() => this.sourceType() === 'PROCEDURE');
   readonly objectLabel = computed(() => {
-    const s = this.selected();
+    const s = this.selected() ?? this.editSource();
     return s ? `${s.schemaName}.${s.label}` : '';
   });
+
+  /** המקור שנטען לעריכה — שם פיזי וסוג, גם כשאינו ברשימת ההוספה */
+  readonly editSource = signal<{
+    label: string; value: string; sourceType: string; schemaName: string;
+    isConfigured: boolean; configuredCount: number; sourceId: number | null;
+  } | null>(null);
 
   readonly activeCount = computed(() => this.fields().filter(f => f.isActive).length);
   readonly allActive = computed(() => this.fields().length > 0 && this.activeCount() === this.fields().length);
 
   constructor() {
     this.loadSources();
+
+    // בכל פתיחה: במצב עריכה טוענים את ההגדרה הקיימת, אחרת מאפסים לטופס הוספה
+    effect(() => {
+      if (!this.visible()) {
+        return;
+      }
+      const id = this.editSourceId();
+      if (id != null) {
+        this.loadForEdit(id);
+      } else {
+        this.reset();
+      }
+    }, { allowSignalWrites: true });
+  }
+
+  /**
+   * טעינת ההגדרה הקיימת לטופס העריכה.
+   * מוצגים כל השדות של הטבלה בפועל; השדות שנשמרו מסומנים כבשימוש,
+   * וכל שדה אחר בטבלה מוצג כ"לא מאושר" וניתן להוסיף אותו.
+   */
+  private loadForEdit(sourceId: number): void {
+    this.reset();
+    this.loading.set(true);
+
+    this.sourceCatalog.getSourceDetails(sourceId).subscribe({
+      next: details => {
+        this.applyDetails(details);
+        this.loadTableFields(details);
+      },
+      error: () => {
+        this.error.set('טעינת מקור המידע נכשלה.');
+        this.loading.set(false);
+      }
+    });
+  }
+
+  private loadTableFields(details: DataSourceDetails): void {
+    this.client.getApprovedSourceFields(details.schemaName, details.objectName, details.sourceType).subscribe({
+      next: list => {
+        this.fields.set(this.mergeFields(list ?? [], details.fields));
+        this.loading.set(false);
+      },
+      error: () => {
+        // הטבלה לא זמינה — מציגים לפחות את מה שנשמר
+        this.fields.set(details.fields.map((f, index) => ({
+          fieldName: f.fieldName,
+          displayName: f.displayName ?? '',
+          dataType: f.dataType ?? '',
+          isActive: f.isActive,
+          isVisible: f.isVisible,
+          isFilterable: f.isFilterable,
+          isGroupable: f.isGroupable,
+          isSummable: f.isSummable,
+          isNullable: f.isNullable,
+          filterInputType: f.filterInputType,
+          valueSource: f.valueSource,
+          displayOrder: f.displayOrder || index + 1
+        })));
+        this.loading.set(false);
+      }
+    });
+  }
+
+  /** איחוד שדות הטבלה עם ההגדרה השמורה — לפי שם השדה */
+  private mergeFields(tableFields: DataSourceFieldDto[], saved: DataSourceDetails['fields']): FieldRow[] {
+    const savedByName = new Map(saved.map(f => [f.fieldName.toUpperCase(), f]));
+
+    const rows = tableFields.map((f, index) => {
+      const row = this.toFieldRow(f, index);
+      const match = savedByName.get(row.fieldName.toUpperCase());
+      if (!match) {
+        return row;
+      }
+      savedByName.delete(row.fieldName.toUpperCase());
+      return {
+        ...row,
+        displayName: match.displayName ?? '',
+        isActive: match.isActive,
+        isVisible: match.isVisible,
+        isFilterable: match.isFilterable,
+        isGroupable: match.isGroupable,
+        isSummable: match.isSummable,
+        isNullable: match.isNullable,
+        filterInputType: match.filterInputType,
+        valueSource: match.valueSource
+      };
+    });
+
+    // שדה שנשמר אך אינו קיים יותר בטבלה — מוצג בסוף כדי שלא ייעלם בשקט
+    for (const match of savedByName.values()) {
+      rows.push({
+        fieldName: match.fieldName,
+        displayName: match.displayName ?? '',
+        dataType: match.dataType ?? '',
+        isActive: match.isActive,
+        isVisible: match.isVisible,
+        isFilterable: match.isFilterable,
+        isGroupable: match.isGroupable,
+        isSummable: match.isSummable,
+        isNullable: match.isNullable,
+        filterInputType: match.filterInputType,
+        valueSource: match.valueSource,
+        displayOrder: rows.length + 1
+      });
+    }
+
+    return rows;
+  }
+
+  private applyDetails(details: DataSourceDetails): void {
+    // המפתח נבנה מהשם הפיזי (ObjectName) — ולא משם התצוגה (SourceName)
+    this.selectedKey.set(`${details.sourceType}|${details.objectName}`);
+    this.savedParameters.set(details.parameters ?? []);
+    this.editSource.set({
+      label: details.objectName,
+      value: `${details.sourceType}|${details.objectName}`,
+      sourceType: details.sourceType,
+      schemaName: details.schemaName,
+      isConfigured: true,
+      configuredCount: 1,
+      sourceId: details.sourceId
+    });
+    this.sourceName.set(details.sourceName);
+    this.outputType.set(details.outputType === 'SCALAR' ? 'SCALAR' : 'ROWS');
+    this.fields.set(details.fields.map((f, index) => ({
+      fieldName: f.fieldName,
+      displayName: f.displayName ?? '',
+      dataType: f.dataType ?? '',
+      isActive: f.isActive,
+      isVisible: f.isVisible,
+      isFilterable: f.isFilterable,
+      isGroupable: f.isGroupable,
+      isSummable: f.isSummable,
+      isNullable: f.isNullable,
+      filterInputType: f.filterInputType,
+      valueSource: f.valueSource,
+      displayOrder: f.displayOrder || index + 1
+    })));
   }
 
   /** סגירת הדיאלוג — מודיע למסך המארח ומאפס את הטופס */
@@ -220,7 +358,8 @@ export class AddDataSourcesComponent {
   }
 
   save(): void {
-    const source = this.selected();
+    // במצב עריכה המקור נשמר לפי ההגדרה שנטענה — גם אם הוא אינו ברשימת ההוספה
+    const source = this.isEdit() ? this.editSource() : this.selected();
     if (!source) {
       this.showValidation(['יש לבחור מקור מאושר.']);
       return;
@@ -236,7 +375,8 @@ export class AddDataSourcesComponent {
     this.error.set(null);
 
     this.client.saveDataSource(new SaveDataSourceCommand({
-      sourceId: undefined,
+      // במצב עריכה שולחים את המזהה — השרת מעדכן במקום ליצור מקור חדש
+      sourceId: this.editSourceId() ?? undefined,
       sourceName: this.sourceName().trim(),
       sourceType: source.sourceType,
       schemaName: source.schemaName,
@@ -257,7 +397,14 @@ export class AddDataSourcesComponent {
         valueSource: f.isActive && f.isFilterable && f.filterInputType === 'LIST' ? f.valueSource ?? undefined : undefined,
         displayOrder: index + 1
       })),
-      parameters: []
+      // בעריכה נשמרים הפרמטרים הקיימים — אחרת הם נמחקים בשמירה
+      parameters: this.savedParameters().map(p => new DataSourceParameterInput({
+        parameterName: p.parameterName,
+        parameterType: p.parameterType,
+        isRequired: p.isRequired,
+        parameterValue: p.parameterValue ?? undefined,
+        displayOrder: p.displayOrder
+      }))
     })).subscribe({
       next: (sourceId: number) => {
         this.saving.set(false);
@@ -273,6 +420,8 @@ export class AddDataSourcesComponent {
   }
 
   reset(): void {
+    this.editSource.set(null);
+    this.savedParameters.set([]);
     this.selectedKey.set(null);
     this.sourceName.set('');
     this.outputType.set('ROWS');

@@ -13,6 +13,8 @@ import { TooltipModule } from 'primeng/tooltip';
 import { SourceApproval } from '../shared/models/data-definition.model';
 import { DisplayLayoutService } from '../shared/services/display-layout.service';
 import { SourceCatalogService } from '../shared/services/source-catalog.service';
+import { AddDataSourcesComponent } from '../add-data-sources/add-data-sources.component';
+import { ViewingDataSourcesComponent } from '../viewing-data-sources/viewing-data-sources.component';
 
 interface TypeFilterOption {
   label: string;
@@ -30,7 +32,9 @@ interface TypeFilterOption {
     MessageModule,
     SelectButtonModule,
     TableModule,
-    TooltipModule
+    TooltipModule,
+    AddDataSourcesComponent,
+    ViewingDataSourcesComponent
   ],
   templateUrl: './catalog-of-sources.component.html',
   styleUrl: './catalog-of-sources.component.scss'
@@ -112,6 +116,7 @@ export class CatalogOfSourcesComponent {
     ).subscribe(refresh => this.startLoad(refresh));
 
     this.load();
+    this.loadConfiguredIds();
   }
 
   private startLoad(refresh: boolean): void {
@@ -147,6 +152,7 @@ export class CatalogOfSourcesComponent {
 
   load(): void {
     this.loadTrigger.next(this.sources().length > 0);
+    this.loadConfiguredIds();
   }
 
   setTypeFilter(type: 'ALL' | 'TABLE' | 'PROCEDURE'): void {
@@ -243,5 +249,65 @@ export class CatalogOfSourcesComponent {
       copy.delete(sourceName);
       return copy;
     });
+  }
+
+  // ---------- צפייה ועריכה ----------
+
+  readonly viewVisible = signal(false);
+  readonly editVisible = signal(false);
+  readonly activeSourceId = signal<number | null>(null);
+
+  /** מספר המקור המוגדר עבור השורה — null כשהמקור טרם הוגדר */
+  sourceIdOf(source: SourceApproval): number | null {
+    return this.configuredIds().get(`${source.sourceType}|${source.sourceName}`) ?? null;
+  }
+
+  /** מיפוי "סוג|שם" למזהה ההגדרה — נטען מרשימת המקורות המאושרים */
+  private readonly configuredIds = signal<ReadonlyMap<string, number>>(new Map());
+
+  private loadConfiguredIds(): void {
+    this.sourceCatalog.getApprovedSources().subscribe({
+      next: list => {
+        const map = new Map<string, number>();
+        for (const item of list ?? []) {
+          if (item.sourceId != null) {
+            map.set(`${item.sourceType}|${item.sourceName}`, item.sourceId);
+          }
+        }
+        this.configuredIds.set(map);
+      }
+    });
+  }
+
+  openView(source: SourceApproval): void {
+    const id = this.sourceIdOf(source);
+    if (id == null) {
+      this.error.set('המקור טרם הוגדר — יש להוסיף אותו לפני הצפייה.');
+      return;
+    }
+    this.activeSourceId.set(id);
+    this.viewVisible.set(true);
+  }
+
+  openEdit(source: SourceApproval): void {
+    const id = this.sourceIdOf(source);
+    if (id == null) {
+      this.error.set('המקור טרם הוגדר — יש להוסיף אותו לפני העריכה.');
+      return;
+    }
+    this.activeSourceId.set(id);
+    this.editVisible.set(true);
+  }
+
+  /** מעבר מהצפייה לעריכה */
+  onEditRequested(id: number): void {
+    this.viewVisible.set(false);
+    this.activeSourceId.set(id);
+    this.editVisible.set(true);
+  }
+
+  onSourceSaved(_sourceId: number): void {
+    this.loadConfiguredIds();
+    this.load();
   }
 }

@@ -199,6 +199,17 @@
   white-space: nowrap;
 }
 
+.colActions {
+  width: 8rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
 .cellName {
   color: #19304d;
 }

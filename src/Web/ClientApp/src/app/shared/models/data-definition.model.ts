@@ -144,6 +144,48 @@ export interface SourceApproval {
 }
 
 
+/** שדה בהגדרת מקור מידע — כולל שדות שאינם בשימוש */
+export interface DataSourceFieldDetail {
+  fieldId: number;
+  fieldName: string;
+  displayName: string;
+  dataType: string;
+  isActive: boolean;
+  isVisible: boolean;
+  isFilterable: boolean;
+  isGroupable: boolean;
+  isSummable: boolean;
+  isNullable: boolean | null;
+  filterInputType: string | null;
+  valueSource: string | null;
+  displayOrder: number;
+}
+
+export interface DataSourceParameter {
+  parameterName: string;
+  parameterType: string;
+  isRequired: boolean;
+  parameterValue: string | null;
+  displayOrder: number;
+}
+
+/** הגדרה מלאה של מקור מידע — לצפייה ולעריכה */
+export interface DataSourceDetails {
+  sourceId: number;
+  sourceName: string;
+  sourceType: string;
+  schemaName: string;
+  objectName: string;
+  outputType: string;
+  isActive: boolean;
+  createdDate: string;
+  updatedDate: string | null;
+  approvedBy: string | null;
+  approvedDate: string | null;
+  fields: DataSourceFieldDetail[];
+  parameters: DataSourceParameter[];
+}
+
 export interface ManagedDataSource {
   key: string;
   sourceId: number | null;
