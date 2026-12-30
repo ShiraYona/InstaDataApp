@@ -39,9 +39,12 @@
       <section class="viewSection">
         <div class="viewSection__head">
           <h2 class="viewSection__title">פרטי המקור</h2>
-          <p-tag
-            [value]="source.isActive ? 'פעיל' : 'לא פעיל'"
-            [severity]="source.isActive ? 'success' : 'danger'" />
+          <span class="softTagWrap">
+            <p-tag
+              [value]="source.isActive ? 'פעיל' : 'לא פעיל'"
+              [severity]="source.isActive ? 'success' : 'secondary'"
+              styleClass="softTag" />
+          </span>
         </div>
 
         <dl class="infoGrid">
@@ -142,9 +145,12 @@
           <ng-template pTemplate="body" let-field>
             <tr [class.rowInactive]="!field.isActive">
               <td>
-                <p-tag
-                  [value]="field.isActive ? 'בשימוש' : 'לא בשימוש'"
-                  [severity]="field.isActive ? 'success' : 'secondary'" />
+                <span class="softTagWrap">
+                  <p-tag
+                    [value]="field.isActive ? 'בשימוש' : 'לא בשימוש'"
+                    [severity]="field.isActive ? 'success' : 'secondary'"
+                    styleClass="softTag" />
+                </span>
               </td>
               <td class="mono">{{ field.fieldName }}</td>
               <td><span class="typeTag">{{ field.dataType }}</span></td>
@@ -172,14 +178,14 @@
 
   <div class="modalFoot">
     <p-button
-      label="עריכה"
-      icon="pi pi-pencil"
-      styleClass="actionButton actionButton--primary"
-      [disabled]="!details()"
-      (onClick)="edit()" />
-    <p-button
       label="סגירה"
       styleClass="actionButton actionButton--light"
       (onClick)="close()" />
+    <p-button
+      label="עריכה"
+      icon="pi pi-pencil"
+      styleClass="actionButton actionButton--outlined"
+      [disabled]="!details()"
+      (onClick)="edit()" />
   </div>
 </p-dialog>

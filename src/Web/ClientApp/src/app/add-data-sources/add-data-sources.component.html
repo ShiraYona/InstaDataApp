@@ -152,13 +152,13 @@
             <th class="colName">שם השדה</th>
             <th class="colType">סוג</th>
             <th class="colDisplay">שם לתצוגה</th>
-            <th class="colCheck" pTooltip="רק שדות מספריים">סכימה</th>
+            <th class="colCheck">סכימה</th>
             <th class="colCheck">קיבוץ</th>
             <th class="colCheck">סינון</th>
-            <th class="colCheck" pTooltip="האם השדה יוצג למשתמש (חובה כשהשדה בשימוש)">תצוגה</th>
-            <th class="colCheck" pTooltip="האם השדה יכול להיות ריק (NULL)">ריק</th>
+            <th class="colCheck">תצוגה</th>
+            <th class="colCheck">ריק</th>
             <th class="colInput">סוג קלט</th>
-            <th class="colInput" pTooltip=" קובע מאיפה יבואו האפשרויות בתפריט הסינון: מרשימה שהמנהל מקליד (FIXED) או מטבלה קיימת במסד (CATALOG).">מקור ערכים</th>
+            <th class="colInput">מקור ערכים</th>
           </tr>
         </ng-template>
 
@@ -170,7 +170,7 @@
                 [ngModel]="row.isActive"
                 (ngModelChange)="row.isActive = $event; onActiveChange(row)" />
             </td>
-            <td class="mono" [pTooltip]="row.fieldName">{{ row.fieldName }}</td>
+            <td class="mono">{{ row.fieldName }}</td>
             <td><span class="typeTag">{{ row.dataType }}</span></td>
             <td class="colDisplay">
               <input

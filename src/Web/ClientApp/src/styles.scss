@@ -791,3 +791,120 @@ p-button.actionButton {
   border-bottom: 1px solid #eef2f8;
   background: #fff;
 }
+
+/* ---------- תגי מצב עדינים (דיאלוג הצפייה) ---------- */
+/*
+  עוטף את ה-p-tag ומעלה את הספציפיות, כך שהכללים גוברים על ערכת הנושא
+  של PrimeNG גם כשהרכיב נטען לפניה.
+*/
+.softTagWrap .p-tag.softTag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 50px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.softTagWrap .p-tag.softTag.p-tag-success {
+  background: #f0f7f2;
+  border-color: #dcebe1;
+  color: #4a7a5c;
+}
+
+.softTagWrap .p-tag.softTag.p-tag-secondary {
+  background: #f4f7fb;
+  border-color: #e8eef6;
+  color: #7b8da3;
+}
+
+/* ---------- כפתורי דיאלוגי צפייה / הוספה / עריכה ---------- */
+/*
+  .modalFoot נמצא מחוץ ל-.catalogTable, ולכן גרסאות ה-outlined/light
+  הגלובליות לא חלות בו. כאן העיצוב המלא — עדין, בגוון המסך.
+*/
+.modalFoot .actionButton.p-button,
+.modalFoot .actionButton.p-button:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 2.25rem;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #d7e1ee;
+  color: #2b4d77;
+  box-shadow: none;
+  outline: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.modalFoot .actionButton.p-button .p-button-label {
+  flex: initial;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.modalFoot .actionButton.p-button .p-button-icon {
+  font-size: 13px;
+  color: inherit;
+}
+
+.modalFoot .actionButton.p-button:not(:disabled):hover {
+  background: #e8f0f9;
+  border-color: #9fbcdb;
+  color: #1f5fa8;
+}
+
+.modalFoot .actionButton.p-button:not(:disabled):active,
+.modalFoot .actionButton.p-button:not(:disabled):focus,
+.modalFoot .actionButton.p-button:not(:disabled):focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+/* פעולה ראשית — הכחול היחיד בתחתית הדיאלוג */
+.modalFoot .actionButton--primary.p-button,
+.modalFoot .actionButton--primary.p-button:not(:disabled) {
+  background: #1f5fa8;
+  border-color: #1f5fa8;
+  color: #ffffff;
+}
+
+.modalFoot .actionButton--primary.p-button:not(:disabled):hover {
+  background: #17497f;
+  border-color: #17497f;
+  color: #ffffff;
+}
+
+/* עריכה — מודגש בגבול ובטקסט בלבד */
+.modalFoot .actionButton--outlined.p-button,
+.modalFoot .actionButton--outlined.p-button:not(:disabled) {
+  border-color: #b6cbe4;
+  color: #1f5fa8;
+}
+
+.modalFoot .actionButton--outlined.p-button:not(:disabled):hover {
+  background: #f2f7fd;
+  border-color: #9fbcdb;
+  color: #17497f;
+}
+
+.modalFoot .actionButton.p-button:disabled {
+  background: #f6f8fa;
+  border-color: #e4eaf1;
+  color: #a9b8c8;
+  opacity: 1;
+}
