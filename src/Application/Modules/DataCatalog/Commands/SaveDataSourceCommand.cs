@@ -45,7 +45,7 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
     private static readonly string[] NumericTypes =
         ["int", "bigint", "smallint", "tinyint", "decimal", "numeric", "money", "smallmoney", "float", "real"];
 
-    private static readonly string[] FilterInputTypes = ["TEXT", "NUMBER", "DATE", "LIST"];
+    private static readonly string[] FilterInputTypes = ["MANUAL", "LIST"];
     private static readonly string[] ValueSources = ["CATALOG", "FIXED"];
 
     private readonly IApplicationDbContext _context;
@@ -67,7 +67,6 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
             throw Validation("SourceType", "סוג מקור או סוג פלט אינו תקין.");
         }
 
-        // טבלה מחזירה תמיד רשימת נתונים
         if (sourceType == MetricConstants.SourceTypeTable)
         {
             outputType = MetricConstants.OutputTypeRows;
@@ -92,7 +91,6 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
         }
         else
         {
-            // כל טבלה / פרוצדורה ניתנת להגדרה פעם אחת בלבד
             var alreadyConfigured = await _context.CtrlDataSources
                 .AnyAsync(s => s.IsActive
                                && s.SourceType == sourceType
@@ -113,7 +111,6 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
         source.OutputType = outputType;
         source.IsActive = true;
 
-        // צריך SourceID לפני הוספת השדות והפרמטרים
         await _context.SaveChangesAsync(cancellationToken);
 
         ReplaceFields(source.SourceID, fields);
@@ -149,7 +146,6 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
                 throw Validation("Fields", $"שם התצוגה של השדה {field.FieldName} ארוך מדי.");
             }
 
-            // סכימה — רק על שדה מספרי (הטופס לא מציג את האפשרות בכלל בשדות אחרים)
             if (field.IsSummable && !IsNumeric(field.DataType))
             {
                 throw Validation("Fields", $"שדה {field.FieldName} אינו מספרי ולכן אינו יכול לשמש לסכימה.");
@@ -194,7 +190,6 @@ public class SaveDataSourceCommandHandler : IRequestHandler<SaveDataSourceComman
                 IsGroupable = isActive && field.IsGroupable,
                 IsSummable = isActive && field.IsSummable,
                 IsNullable = field.IsNullable,
-                // סוג קלט ומקור ערכים רלוונטיים רק לשדה שניתן לסנן בו
                 FilterInputType = isFilterable ? field.FilterInputType : null,
                 ValueSource = isFilterable && field.FilterInputType == "LIST" ? field.ValueSource : null,
                 DisplayOrder = field.DisplayOrder > 0 ? field.DisplayOrder : ++order

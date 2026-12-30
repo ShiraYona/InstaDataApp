@@ -11,7 +11,7 @@ import { InputGroupAddonModule } from 'primeng/inputgroupaddon';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, debounceTime, finalize, switchMap } from 'rxjs';
 import {
   CalculationTypeChoice,
   CalculationTypeId,
@@ -76,7 +76,7 @@ const DASHBOARD_PERIOD_LABEL = 'טווח תאריכים מהטבלה';
 const LEGACY_LOOKUP_LABELS: Record<string, string> = {};
 
 const MAX_FILTER_DEPTH = 3;
-const MULTI_VALUE_OPERATORS = ['IN', 'NOT_IN'];
+const FILTER_VALUE_PAGE_SIZE = 10;
 const FILTER_INPUT_LIST = 'LIST';
 
 const FILTER_INPUT_TEXT = 'TEXT';
@@ -187,6 +187,16 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   private readonly filterValueLoads = new Set<number>();
 
   private readonly filterValueErrors = new Set<number>();
+
+  private readonly filterValueHasMore = new Map<number, boolean>();
+
+  private readonly filterValuePages = new Map<number, number>();
+
+  private readonly filterValueSearches = new Map<number, string>();
+
+  private readonly filterValueSearchTriggers = new Map<number, Subject<string>>();
+
+  private readonly filterValueSearchSubs = new Map<number, Subscription>();
 
   private readonly filterDateBounds = new Map<string, { min: Date | null; max: Date | null }>();
 
@@ -778,7 +788,9 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
 
 
   get summaryFields(): DataSourceFieldOption[] {
-    return this.selectedSource ? this.selectedSource.fields.filter(f => f.isSummable) : [];
+    return this.selectedSource
+      ? this.selectedSource.fields.filter(f => f.isSummable && isNumberType(f.dataType))
+      : [];
   }
 
   get groupByOptions(): Array<{ fieldId: number; label: string }> {
@@ -972,6 +984,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   ngOnDestroy(): void {
+    this.clearFilterValueCaches();
     this.subscriptions.unsubscribe();
   }
 
@@ -1494,9 +1507,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
     this.pendingEditMetric = null;
     this.editFillVersion = 0;
     this.filterRoot = null;
-    this.filterValueOptions.clear();
-    this.filterValueLoads.clear();
-    this.filterValueErrors.clear();
+    this.clearFilterValueCaches();
     this.filterDateBoundsLoads.forEach(sub => sub.unsubscribe());
     this.filterDateBoundsLoads.clear();
     this.filterDateCache.clear();
@@ -1551,9 +1562,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return;
     }
 
-    this.filterValueOptions.clear();
-    this.filterValueLoads.clear();
-    this.filterValueErrors.clear();
+    this.clearFilterValueCaches();
 
     this.form.patchValue({
       name: edit.metricName ?? '',
@@ -1833,7 +1842,7 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       if (!operator?.needsValue) {
         updated.value = null;
         updated.values = [];
-      } else if (this.filterIsMultiValue(updated)) {
+      } else if (operator.isMultiValue) {
         updated.value = null;
       } else {
         updated.values = [];
@@ -1886,9 +1895,8 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return false;
     }
 
-    const declared = (field.filterInputType ?? '').trim().toUpperCase();
-    if (declared.length > 0) {
-      return declared === FILTER_INPUT_DATE;
+    if ((field.filterInputType ?? '').trim().toUpperCase() === FILTER_INPUT_LIST) {
+      return false;
     }
 
     return isDateType(field.dataType);
@@ -2016,14 +2024,19 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
       return null;
     }
 
-    return this.filterOperators.find(operator =>
-        (operator.code ?? '').toUpperCase() === normalized.toUpperCase())
-      ?? {
-        code: normalized,
-        label: normalized,
-        needsValue: true,
-        isMultiValue: MULTI_VALUE_OPERATORS.includes(normalized.toUpperCase())
-      };
+    const known = this.filterOperators.find(operator =>
+      (operator.code ?? '').toUpperCase() === normalized.toUpperCase());
+
+    if (known) {
+      return known;
+    }
+
+    return {
+      code: normalized,
+      label: normalized,
+      needsValue: true,
+      isMultiValue: false
+    };
   }
 
   private filterOperatorOf(condition: FilterCondition): FilterOperator | null {
@@ -2031,38 +2044,193 @@ export class AddingNewDataEntryComponent implements OnChanges, OnDestroy, AfterV
   }
 
   private loadFilterValueOptions(fieldId: number): void {
-    if (this.filterValueOptions.has(fieldId) || this.filterValueLoads.has(fieldId)) {
+    if ((this.filterValueOptions.get(fieldId) ?? []).length > 0 || this.filterValueLoads.has(fieldId)) {
       return;
     }
+
+    if (this.isDynamicFilterListField(fieldId)) {
+      this.initFilterValueSearch(fieldId);
+      this.prefillFilterValueSearch(fieldId);
+      return;
+    }
+
+    this.fetchFilterValueOptions(fieldId, undefined, 0, false);
+  }
+
+  private fetchFilterValueOptions(
+    fieldId: number, search: string | undefined, page: number, append: boolean): void {
     this.filterValueLoads.add(fieldId);
     this.filterValueErrors.delete(fieldId);
 
     this.subscriptions.add(
-      this.service.getFilterValueOptions(fieldId).subscribe({
-        next: options => {
-          this.filterValueOptions.set(fieldId, options);
-          this.filterValueLoads.delete(fieldId);
-          this.filterValueErrors.delete(fieldId);
-        },
-        error: (error: unknown) => {
-          this.filterValueLoads.delete(fieldId);
-          this.filterValueErrors.add(fieldId);
-          this.notifications.errorFromServer(error, 'טעינת ערכי הסינון נכשלה');
-        }
-      })
+      this.service.getFilterValueOptions(fieldId, search, page)
+        .pipe(finalize(() => this.filterValueLoads.delete(fieldId)))
+        .subscribe({
+          next: options => {
+            const merged = append
+              ? mergeFilterValueOptions(this.filterValueOptions.get(fieldId) ?? [], options)
+              : mergeFilterValueOptions(this.selectedFilterValues(fieldId), options);
+            this.filterValueOptions.set(fieldId, merged);
+            this.filterValuePages.set(fieldId, page);
+            this.filterValueHasMore.set(fieldId, options.length === FILTER_VALUE_PAGE_SIZE);
+            this.filterValueErrors.delete(fieldId);
+          },
+          error: (error: unknown) => {
+            this.filterValueErrors.add(fieldId);
+            this.notifications.errorFromServer(error, 'טעינת ערכי הסינון נכשלה');
+          }
+        })
     );
+  }
+
+  private initFilterValueSearch(fieldId: number): void {
+    if (this.filterValueSearchTriggers.has(fieldId)) {
+      return;
+    }
+
+    const trigger = new Subject<string>();
+    this.filterValueSearchTriggers.set(fieldId, trigger);
+
+    const sub = trigger.pipe(
+      debounceTime(300),
+      switchMap(search => {
+        this.filterValueLoads.add(fieldId);
+        this.filterValueErrors.delete(fieldId);
+        return this.service.getFilterValueOptions(fieldId, search, 0)
+          .pipe(finalize(() => this.filterValueLoads.delete(fieldId)));
+      })
+    ).subscribe({
+      next: options => {
+        this.filterValueOptions.set(fieldId, mergeFilterValueOptions(this.selectedFilterValues(fieldId), options));
+        this.filterValuePages.set(fieldId, 0);
+        this.filterValueHasMore.set(fieldId, options.length === FILTER_VALUE_PAGE_SIZE);
+        this.filterValueErrors.delete(fieldId);
+      },
+      error: (error: unknown) => {
+        this.filterValueErrors.add(fieldId);
+        this.notifications.errorFromServer(error, 'טעינת ערכי הסינון נכשלה');
+      }
+    });
+
+    this.filterValueSearchSubs.set(fieldId, sub);
+  }
+
+  private selectedFilterValues(fieldId: number): FilterValueOption[] {
+    const selected = new Set<string>();
+    for (const condition of collectFilterConditions(this.filterRoot)) {
+      if (condition.fieldId !== fieldId) {
+        continue;
+      }
+      if (condition.value) {
+        selected.add(condition.value);
+      }
+      for (const value of condition.values) {
+        selected.add(value);
+      }
+    }
+
+    const known = this.filterValueOptions.get(fieldId) ?? [];
+    return [...selected].map(value =>
+      known.find(option => option.value === value) ?? { value, label: value });
+  }
+
+  onFilterValueSearch(condition: FilterCondition, search: string | null): void {
+    if (condition.fieldId === null) {
+      return;
+    }
+
+    const normalized = (search ?? '').trim();
+    this.filterValueSearches.set(condition.fieldId, normalized);
+
+    if (normalized.length < 2) {
+      this.filterValueOptions.set(condition.fieldId, this.selectedFilterValues(condition.fieldId));
+      this.filterValuePages.set(condition.fieldId, 0);
+      this.filterValueHasMore.set(condition.fieldId, false);
+      return;
+    }
+
+    this.initFilterValueSearch(condition.fieldId);
+    this.filterValueSearchTriggers.get(condition.fieldId)?.next(normalized);
+  }
+
+  filterValueSearchOf(condition: FilterCondition): string {
+    return condition.fieldId === null ? '' : this.searchOfField(condition.fieldId);
+  }
+
+  private searchOfField(fieldId: number): string {
+    return (this.filterValueSearches.get(fieldId) ?? '').trim();
+  }
+
+  canLoadMoreFilterValues(condition: FilterCondition): boolean {
+    if (condition.fieldId === null) {
+      return false;
+    }
+
+    return this.filterValueHasMore.get(condition.fieldId) === true
+      && this.searchOfField(condition.fieldId).length >= 2;
+  }
+
+  loadMoreFilterValues(condition: FilterCondition): void {
+    if (condition.fieldId === null || this.filterValueLoads.has(condition.fieldId)) {
+      return;
+    }
+
+    const search = this.searchOfField(condition.fieldId);
+    if (search.length < 2) {
+      return;
+    }
+
+    const page = (this.filterValuePages.get(condition.fieldId) ?? 0) + 1;
+    this.fetchFilterValueOptions(condition.fieldId, search, page, true);
+  }
+
+  private prefillFilterValueSearch(fieldId: number): void {
+    if (!this.isDynamicFilterListField(fieldId) || this.searchOfField(fieldId).length >= 2) {
+      return;
+    }
+
+    this.initFilterValueSearch(fieldId);
+    this.filterValueSearchTriggers.get(fieldId)?.next(' ');
+  }
+
+  private clearFilterValueCaches(): void {
+    this.filterValueOptions.clear();
+    this.filterValueLoads.clear();
+    this.filterValueErrors.clear();
+    this.filterValuePages.clear();
+    this.filterValueHasMore.clear();
+    this.filterValueSearches.clear();
+    this.filterValueSearchSubs.forEach(sub => sub.unsubscribe());
+    this.filterValueSearchSubs.clear();
+    this.filterValueSearchTriggers.clear();
+  }
+
+  isDynamicFilterListField(fieldId: number): boolean {
+    const field = this.filterFieldOf(fieldId);
+    return field !== null
+      && (field.filterInputType ?? '').toUpperCase() === FILTER_INPUT_LIST
+      && (field.valueSource ?? '').toUpperCase() !== 'FIXED';
   }
 
   hasFilterValueOptionsError(condition: FilterCondition): boolean {
     return condition.fieldId !== null
       && this.filterValueErrors.has(condition.fieldId)
-      && !this.filterValueOptions.has(condition.fieldId);
+      && (this.filterValueOptions.get(condition.fieldId) ?? []).length === 0;
   }
 
   retryFilterValueOptions(condition: FilterCondition): void {
-    if (condition.fieldId === null || this.filterValueOptions.has(condition.fieldId)) {
+    if (condition.fieldId === null) {
       return;
     }
+
+    if (this.isDynamicFilterListField(condition.fieldId)) {
+      const search = this.searchOfField(condition.fieldId);
+      if (search.length >= 2) {
+        this.filterValueSearchTriggers.get(condition.fieldId)?.next(search);
+      }
+      return;
+    }
+
     this.loadFilterValueOptions(condition.fieldId);
   }
 
@@ -2272,8 +2440,8 @@ function filterInputTypeOf(field: DataSourceField | null): string | null {
     return null;
   }
   const declared = (field.filterInputType ?? '').trim().toUpperCase();
-  if (declared.length > 0) {
-    return declared;
+  if (declared === FILTER_INPUT_LIST) {
+    return FILTER_INPUT_LIST;
   }
   if (isDateType(field.dataType)) {
     return FILTER_INPUT_DATE;
@@ -2358,6 +2526,12 @@ function collectFilterConditions(node: FilterNode | null): FilterCondition[] {
     return [node];
   }
   return node.children.flatMap(collectFilterConditions);
+}
+
+function mergeFilterValueOptions(
+  base: FilterValueOption[], incoming: FilterValueOption[]): FilterValueOption[] {
+  const seen = new Set(base.map(option => option.value));
+  return [...base, ...incoming.filter(option => !seen.has(option.value))];
 }
 
 function toFilterRoot(node: MetricFilterNodeDto | null): FilterGroup | null {

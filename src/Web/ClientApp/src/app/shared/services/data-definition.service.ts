@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, defer, map, shareReplay, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -51,12 +51,10 @@ export class DataDefinitionService {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
   }
 
-  /** כל המקורות המאושרים — לטבלת ניהול מקורות נתונים */
   getManagedSources(): Observable<ManagedDataSource[]> {
     return this.http.get<ManagedDataSource[]>(`${this.baseUrl}/managed-sources`);
   }
 
-  /** תקופות החישוב לטופס הנתון — כולל "טווח תאריכים" */
   getCalculationPeriods(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
       this.calculationPeriods$ = this.shareOnce(this.lookupFactories['calculationPeriods$']);
@@ -64,10 +62,6 @@ export class DataDefinitionService {
     return this.calculationPeriods$;
   }
 
-  /**
-   * "תקופת נתונים" של לוח הבקרה — ישירות מטבלת תקופות החישוב, מסודר לפי מספר הימים.
-   * אין "טווח תאריכים": הוא אינו תקופה ואין לו משמעות בסינון לוח הבקרה.
-   */
   getDateRangeTypes(forceReload = false): Observable<LookupOption[]> {
     if (forceReload) {
       this.dateRangeTypes$ = this.shareOnce(this.lookupFactories['dateRangeTypes$']);
@@ -90,9 +84,13 @@ export class DataDefinitionService {
     return this.filterOperatorList$;
   }
 
-  getFilterValueOptions(fieldId: number): Observable<FilterValueOption[]> {
+  getFilterValueOptions(fieldId: number, search?: string, page = 0): Observable<FilterValueOption[]> {
+    let params = new HttpParams().set('page', page);
+    if (search) {
+      params = params.set('search', search);
+    }
     return this.http.get<FilterValueOption[]>(
-      `${this.baseUrl}/filter-value-options/${fieldId}`);
+      `${this.baseUrl}/filter-value-options/${fieldId}`, { params });
   }
 
 

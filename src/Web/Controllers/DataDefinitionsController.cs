@@ -44,8 +44,8 @@ public class DataDefinitionsController : ControllerBase
 
     [HttpGet("filter-value-options/{fieldId:int}")]
     public async Task<ActionResult<List<FilterValueOptionDto>>> GetFilterValueOptions(
-        int fieldId, CancellationToken cancellationToken)
-        => Ok(await _sender.Send(new GetFilterValueOptionsQuery(fieldId), cancellationToken));
+        int fieldId, [FromQuery] string? search, [FromQuery] int page, CancellationToken cancellationToken)
+        => Ok(await _sender.Send(new GetFilterValueOptionsQuery(fieldId, search, page), cancellationToken));
 
     [HttpGet("source-date-bounds/{sourceId:int}")]
     public async Task<ActionResult<SourceDateBoundsDto>> GetSourceDateBounds(
