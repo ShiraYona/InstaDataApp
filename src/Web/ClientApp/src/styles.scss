@@ -10,6 +10,19 @@ body {
   color: #19304d;
   background: #f3f6fb;
 }
+
+@media (max-width: 760px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  app-root {
+    display: block;
+    height: 100%;
+  }
+}
 .p-component {
   font-family: 'Heebo', Arial, sans-serif;
 }
@@ -264,7 +277,7 @@ body {
   box-shadow: none;
 }
 .catalogTable .p-datatable-thead > tr > th .p-datatable-column-header-content,
-.catalogTable .p-datatable-thead > tr > th .p-datatable-sortable-column-icon {
+.catalogTable .p-datatable-thead > tr > th .p-sortable-column-icon {
   padding: 0;
   margin: 0;
   font-family: inherit;
@@ -273,6 +286,22 @@ body {
   line-height: inherit;
   color: inherit;
   text-align: inherit;
+}
+
+.catalogTable .p-datatable-thead > tr > th .p-sortable-column-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-inline-start: 0.55rem;
+  vertical-align: middle;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.catalogTable .p-datatable-thead > tr > th:hover .p-sortable-column-icon,
+.catalogTable .p-datatable-thead > tr > th.p-datatable-column-sorted .p-sortable-column-icon {
+  opacity: 0.9;
 }
 .catalogTable .p-datatable-tbody > tr > td {
   height: 52px;
@@ -460,6 +489,7 @@ p-button.actionButton {
 .sideTooltip.p-tooltip .p-tooltip-arrow {
   display: none;
 }
+
 .demoToast.p-toast {
   z-index: 2200 !important;
 }
@@ -609,7 +639,6 @@ p-button.actionButton {
 
 .tasks-dd-overlay {
   margin-top: 4px;
-  /* הרשימה מוצגת ב-body מעל חלון "משימה חדשה" (z-index 2000) */
   z-index: 5000 !important;
 }
 
@@ -626,6 +655,7 @@ p-button.actionButton {
   cursor: pointer;
 }
 
+
 .demo-select-panel.p-datepicker-panel td.p-datepicker-today > span {
   background: #eef4fc;
   color: #2f5d9e;
@@ -641,7 +671,6 @@ p-button.actionButton {
   white-space: nowrap;
 }
 
-/* שורת "מזהה נתון": המזהה בולט, השם לצידו באפור */
 .tasks-dd .p-select-option .metric-option {
   display: flex;
   align-items: baseline;
