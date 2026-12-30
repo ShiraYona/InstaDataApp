@@ -124,12 +124,14 @@
                           [readonlyInput]="true"
                           [minDate]="dueMinDate()"
                           [class.invalid]="formErrors().due"
-                          [class.filled]="isFilled('due')"
+                          [class.filled]="dueFilled()"
                           [attr.aria-invalid]="formErrors().due ? 'true' : null"
                           [ngModel]="dueDate()"
-                          (onShow)="onSelectOpen('due'); pinOverlay(ctDuePicker)"
+                          (pointerdown)="onDuePointerDown()"
+                          (onFocus)="onDueClick()"
+                          (onShow)="onDueClick(); pinOverlay(ctDuePicker)"
                           (onHide)="onSelectClosed('due')"
-                          (ngModelChange)="onSelectChange('due', toIsoDate($event))" />
+                          (ngModelChange)="onDueChange($event)" />
             @if (formErrors().due) {
               <p-message severity="error" size="small" variant="simple" [text]="formErrors().due" />
             }
@@ -151,7 +153,6 @@
           </div>
           <div class="field">
             <label class="field__label" for="ctMetric">מזהה נתון</label>
-            <!-- שדה הקלדה במקום הרשימה: ההקלדה מסננת את הרשימה שנפתחת, והבחירה היא מהרשימה בלבד -->
             <p-select #metricSelect inputId="ctMetric"
                       fluid
                       [baseZIndex]="3000"
@@ -188,7 +189,6 @@
               </ng-template>
             </p-select>
             @if (metricChip(); as chip) {
-              <!-- overlays על השדה הקיים: שדה ה-editable נשאר במקומו (המיקום ב-DOM וריכוז הפוקוס לא זזים) -->
               <span class="metric-chip"
                     role="button"
                     tabindex="0"

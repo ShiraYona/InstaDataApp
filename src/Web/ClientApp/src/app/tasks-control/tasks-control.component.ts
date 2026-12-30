@@ -23,9 +23,6 @@ import {
 } from './task-api.service';
 import { CreateTaskComponent } from '../create-task/create-task.component';
 import { metricLabel, sourceTypeLabel, sourceViewOf, TaskSourceView } from './task-source';
-// מודל התצוגה מוגדר במקום אחד בלבד (task.model.ts) ומיובא לכאן — כולל
-// סוגי הבסיס שהוא נשען עליהם. ייצוא חוזר (re-export) שומר על ה-API הקיים
-// למי שממשיך לייבא אותם מהקומפוננטה.
 export type { Priority, Source, Status } from './task.model';
 import type { Priority, Source, Status } from './task.model';
 import { Task } from './task.model';
@@ -349,6 +346,66 @@ function commentFromDto(dto: TaskCommentDto): CommentEntry {
   providers: [ConfirmationService],
   templateUrl: './tasks-control.component.html',
   styleUrl: './tasks-control.component.scss',
+  styles: [
+    `
+      /* תיבה רגילה בפריסת שורה אחת: הכיתוב מימין, החץ משמאל,
+         שניהם באותו קו אנכי — בדיוק כמו שאר שדות הבחירה במסך. */
+      .periodline p-select.period .p-select {
+        display: inline-flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        width: 100% !important;
+        height: 40px !important;
+        border-radius: 9px !important;
+        font-size: 14px !important;
+        padding: 0 12px !important;
+        direction: rtl;
+      }
+      .periodline p-select.period .p-select-label {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+        font-size: 14px !important;
+        font-weight: 400 !important;
+        color: #243b58 !important;
+        text-align: right !important;
+        font-family: Arial, 'Segoe UI', sans-serif !important;
+      }
+      .periodline p-select.period .p-select-label .dd-label {
+        display: block !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        text-align: right !important;
+      }
+      .periodline p-select.period .p-select-dropdown {
+        flex: 0 0 auto !important;
+        width: 1.6rem !important;
+        min-width: 1.6rem !important;
+        height: auto !important;
+        margin: 0 6px 0 0 !important;
+        padding: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        align-self: center !important;
+        color: #7c91ab !important;
+      }
+      .periodline p-select.period .p-select-dropdown svg,
+      .periodline p-select.period .p-select-dropdown .p-icon {
+        display: block !important;
+        flex: 0 0 auto !important;
+        width: 10px !important;
+        height: 10px !important;
+      }
+    `,
+  ],
 })
 export class TasksControlComponent implements OnInit, OnDestroy {
   private readonly api = inject(TaskApiService);
@@ -433,16 +490,13 @@ export class TasksControlComponent implements OnInit, OnDestroy {
   readonly metricFocus = signal<MetricKey | ''>('');
   readonly commentsDraft = signal('');
   readonly modalTitle = signal<string | null>(null);
-  /** האם חלון "משימה חדשה" (קומפוננטת create-task) פתוח */
   readonly showCreateTask = signal(false);
-  /** בחירת טווח תאריך יעד בלוח השנה — נשמרת כאובייקט תאריך לתצוגת p-datepicker */
   readonly dueFromDate = signal<Date | null>(null);
   readonly dueToDate = signal<Date | null>(null);
   readonly dueFromMax = computed<Date | null>(() => this.dueToDate());
   readonly dueToMin = computed<Date | null>(() => this.dueFromDate());
   readonly detailId = signal<number | null>(null);
   readonly detailTab = signal('info');
-  /** סעיף 7.4.3 — תפריט "שינוי סטטוס" בראש מסך הפרטים */
   readonly statusMenuOpen = signal(false);
   readonly editingId = signal<number | null>(null);
   readonly form = signal<FormModel | null>(null);
@@ -915,10 +969,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
     return item == null ? '' : String(item);
   }
-  /**
-   * ערכי כל הפריטים במסנן (ללא "הכל") — לחישוב מצב "הכל" ולסימון הפריטים.
-   * הרשימה נגזרת מהאפשרויות המוצגות כעת, ולכן משתנה יחד עם הצוות הפעיל.
-   */
   filterOptionValues(key: MultiFilterKey): string[] {
     switch (key) {
       case 'status':
@@ -951,7 +1001,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     if (!this.isAllItem(item)) return;
     const allValues = this.filterOptionValues(key);
     const wasAll = this.allChecked(this.selected()[key], allValues);
-    this.applyMultiSelection(key, wasAll ? [] : allValues);
+    this.applyMultiSelection(key, wasAll ? [] : [ALL_VALUE, ...allValues]);
   }
 
   toggleOption(key: MultiFilterKey, value: string): void {
@@ -959,15 +1009,19 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     const next = current.includes(value)
       ? current.filter((v) => v !== value)
       : [...current, value];
-    this.applyMultiSelection(key, next);
+    this.applyMultiSelection(key, this.withAllMarker(key, next));
   }
   private applyMultiSelection(key: MultiFilterKey, values: readonly string[]): void {
     const checked = [...values];
     this.selected.update((s) => ({ ...s, [key]: checked }));
-    // הרשימה המסומנת וה-ngModel הם אותו דבר; הסינון נגזר ממנה כאן ומיד,
-    // בלי לעבור דרך מצב ביניים שבו filters מכיל את כל הערכים.
     this.filters.update((f) => ({ ...f, [key]: this.effectiveFilterValues(key, checked) }));
     this.loaded.set(PAGE_SIZE);
+  }
+  private withAllMarker(key: MultiFilterKey, values: readonly string[]): string[] {
+    const real = this.realFilterValues(values);
+    const allValues = this.filterOptionValues(key);
+    const allChecked = allValues.length > 0 && allValues.every((v) => real.includes(v));
+    return allChecked ? [ALL_VALUE, ...allValues] : real;
   }
   private effectiveFilterValues(key: MultiFilterKey, checked: readonly string[]): string[] {
     const real = this.realFilterValues(checked);
@@ -1003,7 +1057,7 @@ export class TasksControlComponent implements OnInit, OnDestroy {
       ? allValues
       : this.sameMembers(incoming, this.realFilterValues(this.selected()[key]))
         ? this.selected()[key]
-        : incoming;
+        : this.withAllMarker(key, incoming);
     this.applyMultiSelection(key, next);
   }
   sizePanelOverlay(): void {
@@ -1043,7 +1097,6 @@ export class TasksControlComponent implements OnInit, OnDestroy {
     }
     return real.map((v) => labels[v] ?? v).join(', ');
   }
-  /** מסננים בעלי ערך יחיד — טווח תאריך יעד בלבד. */
   setFilter(key: 'dueFrom' | 'dueTo', value: string | null): void {
     this.filters.update((f) => ({ ...f, [key]: value == null ? '' : String(value) }));
     this.loaded.set(PAGE_SIZE);

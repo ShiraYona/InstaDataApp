@@ -33,7 +33,7 @@
   </div>
 
         <div class="filter filter--cards">
-        <label class="filter__label" for="period">תקופת מדדי ההשלמה</label>
+        <label class="filter__label" for="period">תקופת מדדי ההשלמה:    </label>
     <p-select
       overlayStyleClass="tasks-dd-overlay"
       (onShow)="sizePanelOverlay()"
@@ -56,7 +56,10 @@
       </ng-template>
     </p-select>
   </div>
-
+<div>
+        <h1> </h1>
+                <h1> </h1>
+</div>
   <div
     class="metrics-error"
     role="alert"
@@ -370,7 +373,6 @@
       </div>
     </div>
 
-    <!-- סעיף 7.2.6 — המשימה נוצרה אך אינה מוצגת בסינון/בתצוגה הנוכחית -->
     @if (createdOutsideList(); as created) {
       <div class="created-notice" role="status">
         <span class="created-notice__text">
@@ -403,7 +405,6 @@
           </tr>
         </thead>
         <tbody>
-          <!-- סעיף 7.3.6 — לחיצה על השורה פותחת את מסך הפרטים -->
           <tr
             *ngFor="let t of visibleTasks()"
             class="clickable-row"
@@ -518,8 +519,6 @@
 
     <div class="modalbody">
       <ng-container *ngIf="detailTask as t">
-        <!-- מצב עריכה בתוך מסך הפרטים עצמו (סעיף 7.4.4): הכותרת והלשוניות נשארות במקומן,
-             ורק אזור "פרטי משימה" מוחלף בטופס -->
         <form *ngIf="editMode() && form() as f; else viewTabs" (ngSubmit)="saveTaskForm()">
         <div class="formgrid">
           <div class="field full">
@@ -643,7 +642,6 @@
           </div>
         </div>
 
-        <!-- סעיף 7.2.3 — שדות המקור: קריאה-בלבד, אינם ניתנים לעריכה -->
         <div class="source-block" style="margin-top: 16px" *ngIf="editSourceView() as src">
           <div class="source-block__title">מקור המשימה (לקריאה בלבד)</div>
           <dl class="source-block__grid">
@@ -861,8 +859,6 @@
             </div>
           </ng-container>
         </ng-template>
-
-        <!-- הקשר מצב עריכה: הטופס מחליף את אזור "פרטי משימה", והסגירה/כיבוי נשארים למעלה -->
         <p class="muted edit-hint" *ngIf="editMode()">מצב עריכה — השינויים יישמרו בלחיצה על "שמירה"</p>
       </ng-container>
     </div>

@@ -2,12 +2,6 @@
 :host {
   display: contents;
 }
-
-/* ---------- p-select / p-datepicker ----------
-   עיצוב זהה ל-control-panel-filters.component.scss: גובה 43px,
-   מסגרת #d4dfeb, רדיוס 8px, ריחוף #b9cbe7, פוקוס #3684e7.
-   ::ng-deep נדרש כי ה-DOM הפנימי של PrimeNG נוצר מחוץ לקומפוננטה
-   ואינו נושא את ה-attribute של Emulated encapsulation. */
 .field ::ng-deep .p-select,
 .field ::ng-deep .p-datepicker {
   width: 100%;
@@ -44,9 +38,6 @@
   width: 2.25rem;
   color: #7c8fa6;
 }
-
-/* ה-datepicker מציג את אייקון לוח השנה בתוך השדה (iconDisplay="input"),
-   ולכן הקלט הפנימי מקבל את הריפוד והגופן של שדה רגיל. */
 .field ::ng-deep .p-datepicker .p-datepicker-input {
   padding: 10px 12px;
   font-size: 14px;
@@ -60,21 +51,27 @@
   color: #8c9db1;
 }
 
-/* מצב "מלא" — מסגרת כהה כפולה, כמו בשאר השדות בטופס */
+.field ::ng-deep p-select.filled .p-select,
+.field ::ng-deep p-datepicker.filled .p-datepicker,
 .field ::ng-deep .p-select.filled,
 .field ::ng-deep .p-datepicker.filled {
-  border: 2px solid #1c314d;
+  border: 1.5px solid #1c314d;
+  padding: 0;
+}
+.field ::ng-deep .p-select.filled .p-select-label,
+.field ::ng-deep .p-select.filled > input.p-inputtext,
+.field ::ng-deep .p-datepicker.filled .p-datepicker-input,
+.field ::ng-deep p-datepicker.filled .p-datepicker-input {
+  color: #0b1b2e;
+  font-weight: 700;
 }
 
-/* מצב שגיאה */
 .field ::ng-deep .p-select.invalid,
 .field ::ng-deep .p-datepicker.invalid {
   border-color: #d64545;
   background: #fff7f7;
 }
 
-/* במצב editable הקלט הפנימי הוא ילד ישיר של .p-select ולא נושא את המחלקה
-   p-select-label — ולכן הסגנון הגלובלי של input היה יוצר לו מסגרת שנייה. */
 .field ::ng-deep .p-select > input.p-inputtext {
   flex: 1 1 auto;
   width: auto;
@@ -240,14 +237,14 @@ input.filled,
 select.filled,
 textarea.filled {
   width: 100%;
-  border: 2px solid #1c314d;
+  border: 1.5px solid #1c314d; /* כמו ב-p-select/p-datepicker — הדגשה דקה */
   border-radius: 9px;
   background: #fff;
   color: #0b1b2e;
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  padding: 9px 11px; /* מפצה על התוספת של 1px בכל צד, כדי שהשדה לא "יקפוץ" בגודל */
+  padding: 9.5px 11.5px; /* מפצה על חצי ה-px הנוסף בכל צד, כדי שהשדה לא "יקפוץ" בגודל */
   outline-color: #2676d8;
 }
 
@@ -294,10 +291,6 @@ textarea.invalid:focus {
   margin-top: 2px;
 }
 
-/* ---------- "מזהה נתון" (p-select עם editable) ----------
-   במצב editable ה-p-select מכיל שדה קלט פנימי, והסגנון הגלובלי של input
-   (מסגרת, רדיוס ורקע) שלו היה יוצר מלבן בתוך מלבן. הקלט הפנימי מתמזג עם
-   המסגרת של תיבת הבחירה, ונשארת מסגרת אחת בלבד — זו של ה-p-select. */
 .field p-select .p-select {
   width: 100%;
   height: 40px;
@@ -316,8 +309,6 @@ textarea.invalid:focus {
   box-shadow: 0 0 0 2px #2676d822;
 }
 
-/* במצב editable הקלט הפנימי (#editableInput) הוא ילד ישיר של .p-select ולא נושא
-   את המחלקה p-select-label — ולכן הסגנון הגלובלי של input יוצר לו מסגרת שנייה. */
 .field p-select .p-select > input.p-inputtext {
   flex: 1 1 auto;
   width: auto;
