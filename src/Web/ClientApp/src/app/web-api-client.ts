@@ -3890,7 +3890,7 @@ export interface ILookupOptionDto {
 }
 
 export class ManagedDataSourceDto implements IManagedDataSourceDto {
-    sourceId?: number | undefined;
+    sourceId?: number;
     sourceName?: string;
     sourceType?: string;
     outputType?: string | undefined;
@@ -3899,6 +3899,7 @@ export class ManagedDataSourceDto implements IManagedDataSourceDto {
     approvedBy?: string | undefined;
     approvedDate?: Date | undefined;
     updatedDate?: Date | undefined;
+    isActive?: boolean;
 
     constructor(data?: IManagedDataSourceDto) {
         if (data) {
@@ -3920,6 +3921,7 @@ export class ManagedDataSourceDto implements IManagedDataSourceDto {
             this.approvedBy = _data["approvedBy"];
             this.approvedDate = _data["approvedDate"] ? new Date(_data["approvedDate"].toString()) : <any>undefined;
             this.updatedDate = _data["updatedDate"] ? new Date(_data["updatedDate"].toString()) : <any>undefined;
+            this.isActive = _data["isActive"];
         }
     }
 
@@ -3941,12 +3943,13 @@ export class ManagedDataSourceDto implements IManagedDataSourceDto {
         data["approvedBy"] = this.approvedBy;
         data["approvedDate"] = this.approvedDate ? this.approvedDate.toISOString() : <any>undefined;
         data["updatedDate"] = this.updatedDate ? this.updatedDate.toISOString() : <any>undefined;
+        data["isActive"] = this.isActive;
         return data;
     }
 }
 
 export interface IManagedDataSourceDto {
-    sourceId?: number | undefined;
+    sourceId?: number;
     sourceName?: string;
     sourceType?: string;
     outputType?: string | undefined;
@@ -3955,6 +3958,7 @@ export interface IManagedDataSourceDto {
     approvedBy?: string | undefined;
     approvedDate?: Date | undefined;
     updatedDate?: Date | undefined;
+    isActive?: boolean;
 }
 
 export class DataSourceDto implements IDataSourceDto {

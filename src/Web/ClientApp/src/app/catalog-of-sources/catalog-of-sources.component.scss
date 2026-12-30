@@ -1,10 +1,7 @@
-// מסך קטלוג מקורות — אותו עיצוב של מסך "ניהול נתונים" ושאר הטבלאות באתר.
-// עיצוב הטבלה והכפתורים עצמו מוגדר גלובלית ב-src/styles.scss (\u200E.catalogTable /
-// \u200E.actionButton); כאן רק מסגרת המסך, סרגל הסינון וסימון האישור (וי / איקס).
 :host {
   display: block;
   width: 100%;
-  min-height: 100vh;
+  min-height: 100%;
   direction: rtl;
   font-family: Arial, 'Segoe UI', sans-serif;
   color: #19304d;
@@ -23,7 +20,6 @@
   box-sizing: border-box;
 }
 
-/* ---------- כותרת המסך ---------- */
 .screenHeader {
   display: flex;
   align-items: center;
@@ -46,7 +42,6 @@
   line-height: 1.55;
 }
 
-/* ---------- פאנל ---------- */
 .panel {
   margin-top: 23px;
   padding: 22px;
@@ -83,7 +78,6 @@
   white-space: nowrap;
 }
 
-/* ---------- סרגל סינון ---------- */
 .panel__filters {
   display: flex;
   align-items: center;
@@ -118,7 +112,6 @@
   font-size: 13px;
 }
 
-/* ---------- טבלה ---------- */
 .panel__table {
   position: relative;
   width: 100%;

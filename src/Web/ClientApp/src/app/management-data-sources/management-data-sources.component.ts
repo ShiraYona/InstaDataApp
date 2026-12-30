@@ -77,6 +77,7 @@ export class ManagementDataSourcesComponent {
       this.sourceTypeLabel(source.sourceType),
       source.outputType ? this.outputTypeLabel(source.outputType) : '',
       this.fieldsLabel(source),
+      source.isActive ? 'פעיל' : 'מושבת',
       source.approvedBy,
       this.formatDate(source.approvedDate),
       this.formatDate(source.updatedDate)
@@ -230,8 +231,8 @@ export class ManagementDataSourcesComponent {
     this.error.set(null);
 
     try {
-      const headers = ['שם המקור', 'סוג המקור', 'סוג פלט', 'שדות זמינים', 'אושר ע"י', 'עודכן לאחרונה'];
-      const widths = [28, 14, 16, 16, 20, 16];
+      const headers = ['שם המקור', 'סוג המקור', 'סוג פלט', 'שדות זמינים', 'סטטוס', 'אושר ע"י', 'עודכן לאחרונה'];
+      const widths = [28, 14, 16, 16, 12, 20, 16];
 
       const book = new ExcelJS.Workbook();
       book.creator = 'InstaDataApp';
@@ -259,6 +260,7 @@ export class ManagementDataSourcesComponent {
           this.sourceTypeLabel(source.sourceType),
           source.outputType ? this.outputTypeLabel(source.outputType) : '',
           this.fieldsLabel(source),
+          source.isActive ? 'פעיל' : 'מושבת',
           source.approvedBy ?? '',
           this.formatDate(source.updatedDate)
         ]);

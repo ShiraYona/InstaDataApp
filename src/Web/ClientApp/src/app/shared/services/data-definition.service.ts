@@ -51,8 +51,11 @@ export class DataDefinitionService {
     return this.http.get<DataSource>(`${this.baseUrl}/sources/${sourceId}`);
   }
 
+  /** כל השורות מ-CTRL_DataSources — לטבלת ניהול מקורות נתונים */
   getManagedSources(): Observable<ManagedDataSource[]> {
-    return this.http.get<ManagedDataSource[]>(`${this.baseUrl}/managed-sources`);
+    return this.http.get<ManagedDataSource[]>(`${this.baseUrl}/managed-sources`).pipe(
+      map(rows => rows.map(row => ({ ...row, key: String(row.sourceId) })))
+    );
   }
 
   getCalculationPeriods(forceReload = false): Observable<LookupOption[]> {

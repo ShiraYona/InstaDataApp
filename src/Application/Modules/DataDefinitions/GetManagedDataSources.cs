@@ -4,7 +4,7 @@ namespace InstaDataApp.Application.Modules.DataDefinitions;
 
 
 public record ManagedDataSourceDto(
-    int? SourceId,
+    int SourceId,
     string SourceName,
     string SourceType,
     string? OutputType,
@@ -12,9 +12,11 @@ public record ManagedDataSourceDto(
     int FieldCount,
     string? ApprovedBy,
     DateTime? ApprovedDate,
-    DateTime? UpdatedDate);
+    DateTime? UpdatedDate,
+    bool IsActive);
 
 public record GetManagedDataSourcesQuery : IRequest<List<ManagedDataSourceDto>>;
+
 
 public class GetManagedDataSourcesQueryHandler
     : IRequestHandler<GetManagedDataSourcesQuery, List<ManagedDataSourceDto>>
@@ -30,10 +32,11 @@ public class GetManagedDataSourcesQueryHandler
             .Select(a => new { a.ApprovalSourceID, a.SourceName, a.SourceType, a.UserName, a.CreatedDate })
             .ToListAsync(cancellationToken);
 
-        var approvedSources = approvals
+        var approvalByKey = approvals
             .GroupBy(a => (Name: a.SourceName.Trim().ToUpperInvariant(), Type: a.SourceType.Trim().ToUpperInvariant()))
-            .Select(g => g.OrderBy(a => a.CreatedDate).ThenBy(a => a.ApprovalSourceID).First())
-            .ToList();
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(a => a.CreatedDate).ThenBy(a => a.ApprovalSourceID).First());
 
         var fieldCounts = await _context.CtrlDataSourceFields.AsNoTracking()
             .GroupBy(f => f.SourceID)
@@ -45,51 +48,37 @@ public class GetManagedDataSourcesQueryHandler
             })
             .ToDictionaryAsync(x => x.SourceID, x => x, cancellationToken);
 
-        var definitions = await _context.CtrlDataSources.AsNoTracking()
+        var sources = await _context.CtrlDataSources.AsNoTracking()
             .Select(s => new
             {
                 s.SourceID,
                 s.SourceName,
                 s.SourceType,
-                s.ObjectName,
                 s.OutputType,
+                s.IsActive,
                 s.UpdatedDate
             })
             .ToListAsync(cancellationToken);
 
-        var definitionByObject = definitions
-            .GroupBy(d => (Name: d.ObjectName.Trim().ToUpperInvariant(), Type: d.SourceType.Trim().ToUpperInvariant()))
-            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.SourceID).First());
-
-        var definitionByName = definitions
-            .GroupBy(d => (Name: d.SourceName.Trim().ToUpperInvariant(), Type: d.SourceType.Trim().ToUpperInvariant()))
-            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.SourceID).First());
-
-        return approvedSources
-            .Select(a =>
+        return sources
+            .Select(s =>
             {
-                var key = (Name: a.SourceName.Trim().ToUpperInvariant(), Type: a.SourceType.Trim().ToUpperInvariant());
+                var key = (Name: s.SourceName.Trim().ToUpperInvariant(), Type: s.SourceType.Trim().ToUpperInvariant());
+                approvalByKey.TryGetValue(key, out var approval);
 
-                if (!definitionByObject.TryGetValue(key, out var definition))
-                {
-                    definitionByName.TryGetValue(key, out definition);
-                }
-
-                var counts = definition is not null && fieldCounts.TryGetValue(definition.SourceID, out var found)
-                    ? found
-                    : null;
+                var counts = fieldCounts.TryGetValue(s.SourceID, out var found) ? found : null;
 
                 return new ManagedDataSourceDto(
-                    definition?.SourceID,
-                    // שם המקור הפיזי במסד (ObjectName) — ולא שם התצוגה.
-                    definition?.ObjectName ?? a.SourceName,
-                    definition?.SourceType ?? a.SourceType,
-                    definition?.OutputType,
+                    s.SourceID,
+                    s.SourceName,
+                    s.SourceType,
+                    s.OutputType,
                     counts?.Active ?? 0,
                     counts?.Total ?? 0,
-                    a.UserName,
-                    a.CreatedDate,
-                    definition?.UpdatedDate);
+                    approval?.UserName,
+                    approval?.CreatedDate,
+                    s.UpdatedDate,
+                    s.IsActive);
             })
             .OrderBy(d => d.SourceName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
