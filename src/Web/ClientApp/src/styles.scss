@@ -10,6 +10,19 @@ body {
   color: #19304d;
   background: #f3f6fb;
 }
+
+@media (max-width: 760px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  app-root {
+    display: block;
+    height: 100%;
+  }
+}
 .p-component {
   font-family: 'Heebo', Arial, sans-serif;
 }
@@ -476,13 +489,7 @@ p-button.actionButton {
 .sideTooltip.p-tooltip .p-tooltip-arrow {
   display: none;
 }
-/* דיאלוג האישור של PrimeNG (ביטול שינויים) מוצג בשכבת mask משלו.
-   ה-z-index שלו נקבע דינמית ב-JS (baseZIndex) ולא ב-CSS —
-   ראו [baseZIndex]="2100" ב-create-task.component.html.
-   החלון עצמו מקבל `dm-confirm-dialog`, השכבה `dm-confirm-mask`. */
 
-/* ההודעות הקופצות (p-toast) חייבות להיות מעל כל חלון (modalback = 2000)
-   ומעל דיאלוג האישור (2100), אחרת הן לא נראות. */
 .demoToast.p-toast {
   z-index: 2200 !important;
 }
@@ -608,9 +615,6 @@ p-button.actionButton {
   outline-offset: 2px;
 }
 
-/* ---------- לוח השנה (p-datepicker) בדיאלוג "נתון חדש" ----------
-   הפאנל מרונדר ב-body (appendTo), ולכן העיצוב חייב להיות גלובלי.
-   מחלקת הפאנל היא p-datepicker-panel; p-datepicker היא מחלקת השדה עצמו. */
 .demo-select-panel.p-datepicker-panel {
   direction: rtl;
   border: 1px solid #e2e7ef;
@@ -634,7 +638,6 @@ p-button.actionButton {
 
 .tasks-dd-overlay {
   margin-top: 4px;
-  /* הרשימה מוצגת ב-body מעל חלון "משימה חדשה" (z-index 2000) */
   z-index: 5000 !important;
 }
 
@@ -651,7 +654,7 @@ p-button.actionButton {
   cursor: pointer;
 }
 
-/* היום הנוכחי — הבחנה עדינה, לא רקע כהה */
+
 .demo-select-panel.p-datepicker-panel td.p-datepicker-today > span {
   background: #eef4fc;
   color: #2f5d9e;
@@ -667,7 +670,6 @@ p-button.actionButton {
   white-space: nowrap;
 }
 
-/* שורת "מזהה נתון": המזהה בולט, השם לצידו באפור */
 .tasks-dd .p-select-option .metric-option {
   display: flex;
   align-items: baseline;
@@ -701,7 +703,6 @@ p-button.actionButton {
   height: 18px;
 }
 
-/* תאריכים חסומים (maxDate / minDate) */
 .demo-select-panel.p-datepicker-panel td > span.p-disabled {
   background: transparent;
   color: #b4bcc7;
@@ -731,7 +732,6 @@ p-button.actionButton {
   font-weight: 700;
 }
 
-/* ---------- פאנל הבחירה (p-select / p-multiSelect) בדיאלוג "נתון חדש" ---------- */
 .demo-select-panel.p-select-overlay,
 .demo-select-panel.p-multiselect-overlay {
   box-sizing: border-box;
@@ -746,7 +746,6 @@ p-button.actionButton {
   height: auto;
 }
 
-/* הרשימה עצמה נגללת בתוך הפאנל, ולא נפתחת כלפי מטה בלי גבול */
 .demo-select-panel.p-select-overlay .p-select-list-container,
 .demo-select-panel.p-multiselect-overlay .p-multiselect-list-container {
   padding: 0;
@@ -801,7 +800,6 @@ p-button.actionButton {
   flex-shrink: 0;
 }
 
-/* הכותרת העליונה של ה-multiSelect (סינון) */
 .demo-select-panel.p-multiselect-overlay .p-multiselect-header {
   padding: 6px 8px;
   border-bottom: 1px solid #eef2f8;

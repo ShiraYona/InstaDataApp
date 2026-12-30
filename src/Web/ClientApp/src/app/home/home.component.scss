@@ -37,15 +37,16 @@ app-top-bar {
 @media (max-width: 760px) {
   .app-shell {
     height: 100vh;
-    overflow: visible;
+    overflow: hidden;
   }
 
   .app-content {
-    height: auto;
-    min-height: 100vh;
+    height: 100vh;
+    min-height: 0;
   }
 
   .page-contect {
-    overflow: visible;
+    overflow-y: auto;
+    overflow-x: clip;
   }
 }
