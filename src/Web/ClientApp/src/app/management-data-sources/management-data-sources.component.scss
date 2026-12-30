@@ -1,7 +1,7 @@
 :host {
   display: block;
   width: 100%;
-  min-height: 100vh;
+  min-height: 100%;
   direction: rtl;
   font-family: Arial, 'Segoe UI', sans-serif;
   color: #19304d;
@@ -58,7 +58,6 @@
   border-color: #17497f;
 }
 
-/* ---------- פאנל ---------- */
 .panel {
   margin-top: 23px;
   padding: 22px;
@@ -95,7 +94,6 @@
   white-space: nowrap;
 }
 
-/* ---------- סרגל סינון ---------- */
 .panel__filters {
   display: flex;
   align-items: center;
@@ -104,7 +102,6 @@
   margin-bottom: 15px;
 }
 
-/* ---------- כפתור ייצוא לאקסל — עדין, בגוון כחול-אפור של המסך ---------- */
 :host ::ng-deep .exportButton.p-button {
   display: inline-flex;
   align-items: center;
@@ -201,7 +198,6 @@
   font-size: 13px;
 }
 
-/* ---------- טבלה ---------- */
 .panel__table {
   position: relative;
   width: 100%;
@@ -256,7 +252,6 @@
   }
 }
 
-/* ---------- עמודות ---------- */
 .colName {
   min-width: 200px;
 }
@@ -288,7 +283,6 @@
   font-weight: 700;
 }
 
-/* תווית סוג הפלט — כמו .chip בדמו */
 .typeChip {
   display: inline-block;
   padding: 5px 9px;
@@ -299,7 +293,6 @@
   white-space: nowrap;
 }
 
-/* מקור מושבת — תווית אפורה */
 .typeChip--inactive {
   background: #f0f1f3;
   color: #8a8f98;
@@ -309,7 +302,6 @@
   color: #7c8fa6;
 }
 
-/* פס מצב — כמו .statusPill במסך ניהול הנתונים */
 .statusPill {
   display: inline-block;
   padding: 5px 9px;
@@ -326,7 +318,6 @@
   color: #687c95;
 }
 
-/* שלושת הכפתורים בשורה אחת, צמודים לימין התא */
 .actions {
   display: flex;
   flex-direction: row;

@@ -17,7 +17,6 @@
   overflow: hidden;
 }
 
-/* הסרגל העליון קבוע בראש (flex-shrink: 0), ורק התוכן שלמטה גולל */
 app-top-bar {
   flex: 0 0 auto;
 }
@@ -27,22 +26,23 @@ app-top-bar {
   min-height: 0;
   overflow-y: auto;
   overflow-x: clip;
-  scrollbar-width: none;      /* Firefox */
-  -ms-overflow-style: none;   /* Edge ישן / IE */
+  scrollbar-width: none;     
+  -ms-overflow-style: none;   
 }
 
-/* הסתרת פס הגלילה של אזור התוכן (Chrome / Edge / Safari) */
 .page-contect::-webkit-scrollbar {
   display: none;
 }
 
 @media (max-width: 760px) {
-  /* במסכים צרים ניתן מקום לגלילה של כל העמוד */
-  .app-shell,
+  .app-shell {
+    height: 100vh;
+    overflow: visible;
+  }
+
   .app-content {
     height: auto;
     min-height: 100vh;
-    overflow: visible;
   }
 
   .page-contect {
