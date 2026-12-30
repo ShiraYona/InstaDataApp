@@ -1,49 +1,62 @@
 @if (card; as c) {
-  <p-card dir="rtl" class="preview-card">
+  <article class="metric" dir="rtl">
     @if (c.isError) {
-      <p-message severity="error" text="שגיאה בחישוב הנתון" class="block mb-2" />
+      <div class="card-error">
+        <span>⚠ שגיאה בחישוב הנתון</span>
+        @if (c.targetText) {
+          <span class="card-error-detail">{{ c.targetText }}</span>
+        }
+      </div>
     }
 
-    <div class="hrow">
-      <span class="mname">{{ c.title || 'ללא שם' }}</span>
-      <span class="micon">
+    <div class="mh">
+      <div class="mname">{{ c.title || 'ללא שם' }}</div>
+      <div class="micon">
         <i [class]="c.icon || 'pi pi-chart-line'"></i>
-      </span>
+      </div>
     </div>
 
     @if (c.groupValue !== undefined) {
       <div class="mgroup">
         <span class="mgroup-label">{{ c.groupFieldLabel ?? 'קבוצה' }}</span>
-        <p-tag [value]="c.groupValue || '—'" severity="info" [rounded]="true" />
+        <span class="mgroup-value">{{ c.groupValue || '—' }}</span>
       </div>
     }
 
-    <div class="value">
-      {{ c.value }}
-      @if (c.unit) {
-        <span class="unit">{{ c.unit }}</span>
+    <div>
+      <div class="value">
+        {{ c.value }}
+        @if (c.unit) {
+          <span class="unit">{{ c.unit }}</span>
+        }
+        @if (c.signType) {
+          <span class="sign">{{ c.signType }}</span>
+        }
+      </div>
+
+      <div class="mf">
+        <span>מקור : {{ c.source || 'ללא' }}</span>
+      </div>
+    </div>
+
+    <div class="minirow">
+      @switch (c.status) {
+        @case ('ok') { <span class="chip ok">ללא חריגה</span> }
+        @case ('warn') { <span class="chip warn">⚠ חריגה קלה</span> }
+        @default { <span class="chip bad">⚠ חריגה מסף</span> }
       }
-      @if (c.signType) {
-        <span class="sign">{{ c.signType }}</span>
+      @if (c.updated) {
+        <span class="chip ok">● מעודכן</span>
+      } @else {
+        <span class="chip warn">◷ מידע ישן</span>
       }
     </div>
 
-    <div class="mf">
-      <span>מקור : {{ c.source }}</span>
-    </div>
-
-    <div class="tagrow">
-      <p-tag [value]="statusLabel" [severity]="statusSeverity" [rounded]="true" />
-      <p-tag [value]="freshnessLabel" [severity]="freshnessSeverity" [rounded]="true" />
-    </div>
-
-    <div class="tagrow">
+    <div class="minirow">
       @if (c.hasComparison === false) {
         <span class="micro">ללא נתון להשוואה</span>
       } @else {
-        <span class="micro"
-              [class.trendup]="c.trendPositive"
-              [class.trenddown]="!c.trendPositive">
+        <span class="micro" [class.trendup]="c.trendPositive" [class.trenddown]="!c.trendPositive">
           {{ c.trendPositive ? '▲' : '▼' }} {{ c.trend | number: '1.1-1' }}% מול תקופה קודמת
         </span>
       }
@@ -51,5 +64,5 @@
         <span class="micro">{{ c.targetText }}</span>
       }
     </div>
-  </p-card>
+  </article>
 }

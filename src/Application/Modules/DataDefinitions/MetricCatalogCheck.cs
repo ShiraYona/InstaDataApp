@@ -154,6 +154,9 @@ public static class MetricDraftCheck
         var dateRange = await MetricCatalogCheck.ResolveDateRangeAsync(
             context, draft.CalculationDayId, cancellationToken);
 
+        var isProcedureSource = string.Equals(
+            source.SourceType, MetricConstants.SourceTypeProcedure, StringComparison.OrdinalIgnoreCase);
+
         var iconCode = string.IsNullOrWhiteSpace(draft.IconCode)
             ? null
             : await MetricCatalogCheck.ResolveIconCodeAsync(context, draft.IconCode, cancellationToken);
@@ -161,10 +164,13 @@ public static class MetricDraftCheck
         var sourceFields = await context.CtrlDataSourceFields
             .AsNoTracking()
             .Where(f => f.SourceID == draft.SourceId && f.IsActive)
-            .Select(f => new SourceField(f.FieldID, f.DataType))
+            .Select(f => new SourceField(
+                f.FieldID, f.DataType, f.IsSummable, f.IsGroupable, f.IsFilterable, f.IsNullable))
             .ToListAsync(cancellationToken);
 
         var sourceFieldIds = sourceFields.Select(field => field.FieldId).ToHashSet();
+
+        var sourceFieldsById = sourceFields.ToDictionary(field => field.FieldId);
 
         var failures = new List<FluentValidation.Results.ValidationFailure>();
 
@@ -173,6 +179,14 @@ public static class MetricDraftCheck
             && !sourceFieldIds.Contains(sumFieldId))
         {
             failures.Add(new(nameof(MetricDraftDto.SumFieldId), "שדה הסיכום אינו שייך למקור שנבחר."));
+        }
+
+        if (calculationTypeCode == MetricConstants.CalculationSum
+            && draft.SumFieldId is { } summableFieldId
+            && sourceFieldIds.Contains(summableFieldId)
+            && !sourceFieldsById[summableFieldId].IsSummable)
+        {
+            failures.Add(new(nameof(MetricDraftDto.SumFieldId), "שדה הסיכום שנבחר אינו מורשה לסכימה."));
         }
 
         var hasExplicitRange = draft.DateFromFieldId is not null || draft.DateToFieldId is not null;
@@ -191,7 +205,7 @@ public static class MetricDraftCheck
             failures.Add(new(nameof(MetricDraftDto.DateFieldId), "עמודת התאריך אינה שדה תאריך של המקור שנבחר."));
         }
 
-        if (dateRange.CalculationDayId is null && dateFieldId is null)
+        if (!isProcedureSource && dateRange.CalculationDayId is null && dateFieldId is null)
         {
             failures.Add(new(
                 nameof(MetricDraftDto.CalculationDayId),
@@ -241,6 +255,13 @@ public static class MetricDraftCheck
             if (draft.GroupFieldId is { } groupFieldId && !sourceFieldIds.Contains(groupFieldId))
             {
                 failures.Add(new(nameof(MetricDraftDto.GroupFieldId), "שדה הקיבוץ אינו שייך למקור שנבחר."));
+            }
+
+            if (draft.GroupFieldId is { } groupableFieldId
+                && sourceFieldIds.Contains(groupableFieldId)
+                && !sourceFieldsById[groupableFieldId].IsGroupable)
+            {
+                failures.Add(new(nameof(MetricDraftDto.GroupFieldId), "שדה הקיבוץ שנבחר אינו מורשה לקיבוץ."));
             }
 
             if (draft.DetailFieldIds.Any(fieldId => !sourceFieldIds.Contains(fieldId)))
@@ -301,7 +322,13 @@ public static class MetricDraftCheck
     }
 }
 
-public sealed record SourceField(int FieldId, string DataType);
+public sealed record SourceField(
+    int FieldId,
+    string DataType,
+    bool IsSummable,
+    bool IsGroupable,
+    bool IsFilterable,
+    bool? IsNullable);
 public sealed record MetricCanonicalValues(
     CtrlCalculationType CalculationType,
     string CalculationTypeCode,
