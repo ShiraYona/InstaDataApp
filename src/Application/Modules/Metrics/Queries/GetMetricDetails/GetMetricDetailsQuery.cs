@@ -77,14 +77,17 @@ ValueFieldName = sumField?.FieldName,
         var (fromDate, toDate) = await ResolvePeriodAsync(
             connection, source, metric, dateFieldName, sourceColumns, request, ct);
 
-        var (periodWhere, periodParams) = PeriodWhere(dateExpr, fromDate, toDate);
+        var filterTree = await MetricFilterSql.LoadStoredTreeAsync(context, metric.MetricID, ct);
+        var (filterClause, filterParams) = await BuildFilterWhereAsync(source, fields, filterTree, ct);
+
+        var (periodWhere, periodParams) = PeriodWhere(dateExpr, fromDate, toDate, filterClause, filterParams);
 
         logger.LogInformation(
             "DETAIL PERIOD: metric={Metric} from={From} to={To} dateField={DateField} dateExpr={DateExpr} where={Where}",
             metricId, fromDate, toDate, dateFieldName, dateExpr, periodWhere);
 
         dto.DataValue = await CardValueAsync(connection, source, metric, sumField?.FieldName, groupField?.FieldName,
-            periodWhere, periodParams, ct);
+            periodWhere, periodParams, fromDate, toDate, ct);
 
         var groupFieldName = groupField?.FieldName;
         var sumFieldName = sumField?.FieldName;
@@ -99,14 +102,14 @@ ValueFieldName = sumField?.FieldName,
         }
 
         if (groupFieldName is null || dto.Systems.Count == 0)
-            dto.TotalRecords = await CountAsync(connection, source, periodWhere, periodParams, ct);
+            dto.TotalRecords = await CountAsync(connection, source, periodWhere, periodParams, fromDate, toDate, ct);
 
         dto.Columns = await BuildColumnsAsync(connection, source, fields, metric, ct);
         var order = await OrderBySqlAsync(connection, source, dto.Columns, dateExpr, ct);
 
         dto.Records = await RecordsAsync(connection, source, groupFieldName,
             request.GroupValue, request.Search, request.MaxRowsOverride ?? MaxRows, dto.Columns,
-            periodWhere, periodParams, order, ct);
+            periodWhere, periodParams, order, fromDate, toDate, ct);
         dto.RecordsInSample = dto.Records.Count;
         return dto;
 
@@ -165,6 +168,11 @@ return ordered.Select(f => new DetailColumnDto
     private static bool IsDateColumn(Dictionary<string, string> actual, string? column)
         => SourceColumns.IsDateColumn(actual, column);
 
+    private const string WherePrefix = " WHERE ";
+
+    private static string StripWherePrefix(string where) =>
+        where.StartsWith(WherePrefix, StringComparison.Ordinal) ? where[WherePrefix.Length..] : where;
+
 
     private async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
@@ -175,11 +183,35 @@ return ordered.Select(f => new DetailColumnDto
 
     private async Task<string> CardValueAsync(DbConnection conn, CtrlDataSource source, CtrlMetric metric,
         string? sumField, string? groupField, string periodWhere,
-        Dictionary<string, object?> periodParams, CancellationToken ct)
+        Dictionary<string, object?> periodParams, DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
     {
         if (!Safe.IsMatch(source.ObjectName)) return "0";
 
         var calc = (metric.CalculationType?.Value ?? "").Trim().ToUpperInvariant();
+
+        if (ProcedureSource.IsProcedure(source))
+        {
+            var connection = context.Database.GetDbConnection();
+            var valueColumn = sumField is not null && Safe.IsMatch(sumField) ? sumField : groupField;
+            var select = valueColumn is not null && Safe.IsMatch(valueColumn)
+                ? $"SELECT ISNULL(MAX(TRY_CAST([{valueColumn}] AS decimal(38,4))),0) FROM {{src}}"
+                : "SELECT CAST(COUNT_BIG(*) AS decimal(38,4)) FROM {src}";
+
+            try
+            {
+                var procedureValue = await ProcedureSource.ScalarAsync(
+                    connection, source, context, fromDate, toDate, select, ct);
+
+                return procedureValue is null or DBNull ? "0" : Convert.ToDecimal(procedureValue).ToString(
+                    calc == "COUNT" ? "N0" : "0.##", CultureInfo.GetCultureInfo("he-IL"));
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "חישוב הערך של הפרוצדורה {Object} נכשל", source.ObjectName);
+                return "0";
+            }
+        }
+
         string aggregate;
 
         if (calc == "COUNT")
@@ -199,7 +231,8 @@ return ordered.Select(f => new DetailColumnDto
             return "0";
         }
 
-               var raw = await ScalarAsync(conn, $"SELECT {aggregate} FROM [{source.ObjectName}]{periodWhere}", periodParams, ct);
+        var raw = await ScalarAsync(conn, $"SELECT {aggregate} FROM [{source.ObjectName}]{periodWhere}", periodParams, ct);
+
         return raw is null or DBNull ? "0" : Convert.ToDecimal(raw).ToString(
             calc == "COUNT" ? "N0" : "0.##", CultureInfo.GetCultureInfo("he-IL"));
 
@@ -211,6 +244,11 @@ return ordered.Select(f => new DetailColumnDto
     {
         var result = new List<SystemGroupDto>();
         if (!Safe.IsMatch(source.ObjectName) || groupFieldName is null || !Safe.IsMatch(groupFieldName))
+        {
+            return result;
+        }
+
+        if (ProcedureSource.IsProcedure(source))
         {
             return result;
         }
@@ -252,12 +290,30 @@ ORDER BY COUNT_BIG(*) DESC";
         }
         return result;
     }
-    private static async Task<long> CountAsync(DbConnection conn, CtrlDataSource source, string periodWhere,
-        Dictionary<string, object?> periodParams, CancellationToken ct)
+    private async Task<long> CountAsync(DbConnection conn, CtrlDataSource source, string periodWhere,
+        Dictionary<string, object?> periodParams, DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
     {
         if (!Safe.IsMatch(source.ObjectName)) return 0;
-        var raw = await ScalarAsync(conn, $"SELECT COUNT_BIG(*) FROM [{source.ObjectName}]{periodWhere}", periodParams, ct);
-        return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
+
+        if (ProcedureSource.IsProcedure(source))
+        {
+            try
+            {
+                var connection = context.Database.GetDbConnection();
+                var raw = await ProcedureSource.ScalarAsync(
+                    connection, source, context, fromDate, toDate,
+                    "SELECT COUNT_BIG(*) FROM {src}", ct);
+                return raw is null or DBNull ? 0 : Convert.ToInt64(raw);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "ספירת הרשומות של הפרוצדורה {Object} נכשלה", source.ObjectName);
+                return 0;
+            }
+        }
+
+        var value = await ScalarAsync(conn, $"SELECT COUNT_BIG(*) FROM [{source.ObjectName}]{periodWhere}", periodParams, ct);
+        return value is null or DBNull ? 0 : Convert.ToInt64(value);
     }
 
     private async Task<(DateOnly? From, DateOnly? To)> ResolvePeriodAsync(
@@ -293,29 +349,51 @@ ORDER BY COUNT_BIG(*) DESC";
     }
 
     private static (string Where, Dictionary<string, object?> Params) PeriodWhere(
-        string? dateExpr, DateOnly? fromDate, DateOnly? toDate)
+        string? dateExpr, DateOnly? fromDate, DateOnly? toDate, string filterClause,
+        Dictionary<string, object?> filterParams)
     {
-        var parameters = new Dictionary<string, object?>();
-        if (dateExpr is null) return ("", parameters);
-
+        var parameters = new Dictionary<string, object?>(filterParams);
         var conditions = new List<string>();
-        if (fromDate is not null)
+
+        if (filterClause.Length > 0)
+        {
+            conditions.Add(filterClause);
+        }
+
+        if (dateExpr is not null && fromDate is not null)
         {
             conditions.Add($"{dateExpr} >= @pFrom");
             parameters["@pFrom"] = fromDate.Value.ToDateTime(TimeOnly.MinValue);
         }
-        if (toDate is not null)
+
+        if (dateExpr is not null && toDate is not null)
         {
             conditions.Add($"{dateExpr} < @pTo");
             parameters["@pTo"] = toDate.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
         }
 
-        return (conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "", parameters);
+        return (conditions.Count > 0 ? WherePrefix + string.Join(" AND ", conditions) : "", parameters);
+    }
+
+    private async Task<(string Clause, Dictionary<string, object?> Params)> BuildFilterWhereAsync(
+        CtrlDataSource source,
+        List<CtrlDataSourceField> fields,
+        MetricFilterNodeDto? tree,
+        CancellationToken ct)
+    {
+        if (tree is null)
+        {
+            return (string.Empty, new Dictionary<string, object?>());
+        }
+
+        var operators = await MetricFilterSql.LoadOperatorRulesAsync(context, ct);
+        return MetricFilterSql.Build(tree, MetricFilterSql.ActiveFieldNames(fields, source.SourceID), operators);
     }
 
     private async Task<List<Dictionary<string, object?>>> RecordsAsync(DbConnection conn, CtrlDataSource source,
         string? groupField, string? groupValue, string? search, int maxRows, List<DetailColumnDto> columns,
-        string periodWhere, Dictionary<string, object?> periodParams, string? orderBy, CancellationToken ct)
+        string periodWhere, Dictionary<string, object?> periodParams, string? orderBy,
+        DateOnly? fromDate, DateOnly? toDate, CancellationToken ct)
     {
         if (!Safe.IsMatch(source.ObjectName)) return new();
         if (columns.Count == 0) return new();
@@ -325,7 +403,7 @@ ORDER BY COUNT_BIG(*) DESC";
         var conditions = new List<string>();
 
         if (!string.IsNullOrEmpty(periodWhere))
-            conditions.Add(periodWhere.Replace(" WHERE ", ""));
+            conditions.Add(StripWherePrefix(periodWhere));
 
         if (groupField is not null && !string.IsNullOrWhiteSpace(groupValue)
             && Safe.IsMatch(groupField) && columns.Any(c => c.FieldName == groupField))
@@ -345,6 +423,34 @@ ORDER BY COUNT_BIG(*) DESC";
 
         var where = conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "";
         var order = orderBy is not null ? $" ORDER BY {orderBy}" : "";
+
+        if (ProcedureSource.IsProcedure(source))
+        {
+            var connection = context.Database.GetDbConnection();
+            var select = $"SELECT TOP ({maxRows}) {cols} FROM {{src}}{where}{order}";
+
+            await using var procedureCommand = await ProcedureSource.CreateCommandAsync(
+                connection, source, context, fromDate, toDate, select, ct);
+
+            foreach (var (name, value) in parameters)
+            {
+                var parameter = procedureCommand.CreateParameter();
+                parameter.ParameterName = name;
+                parameter.Value = value ?? DBNull.Value;
+                procedureCommand.Parameters.Add(parameter);
+            }
+
+            try
+            {
+                return await ReadRowsAsync(procedureCommand, columns, ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "שליפת רשומות הפרוצדורה {Object} נכשלה", source.ObjectName);
+                return new();
+            }
+        }
+
         var sql = $"SELECT TOP ({maxRows}) {cols} FROM [{source.ObjectName}]{where}{order}";
 
         return await ReadRowsAsync(conn, sql, parameters, columns, ct);
@@ -353,18 +459,25 @@ ORDER BY COUNT_BIG(*) DESC";
     private async Task<string?> OrderBySqlAsync(DbConnection conn, CtrlDataSource source,
         List<DetailColumnDto> columns, string? dateExpr, CancellationToken ct)
     {
+        if (columns.Count == 0)
+        {
+            return null;
+        }
+
         var parts = new List<string>();
         if (dateExpr is not null) parts.Add($"{dateExpr} DESC");
 
-        var keyCols = await PrimaryKeyColumnsAsync(conn, source.ObjectName, source.SchemaName ?? "dbo", ct);
+        var keyCols = ProcedureSource.IsProcedure(source)
+            ? new List<string>()
+            : await PrimaryKeyColumnsAsync(conn, source.ObjectName, source.SchemaName ?? "dbo", ct);
         foreach (var k in keyCols)
             if (columns.Any(c => c.FieldName.Equals(k, StringComparison.OrdinalIgnoreCase)))
                 parts.Add($"[{k}] ASC");
 
-        if (parts.Count == 0 || (keyCols.Count == 0 && dateExpr is null))
+        if (parts.Count == 0)
             parts.Add($"[{columns[0].FieldName}] ASC");
 
-        return parts.Count > 0 ? string.Join(", ", parts) : null;
+        return string.Join(", ", parts);
     }
 
     private static readonly Dictionary<string, List<string>> KeyColumnsCache = new();
@@ -415,6 +528,12 @@ ORDER BY ic.key_ordinal",
         Dictionary<string, object?> parameters, List<DetailColumnDto> columns, CancellationToken ct)
     {
         await using var cmd = CreateCommand(conn, sql, parameters);
+        return await ReadRowsAsync(cmd, columns, ct);
+    }
+
+    private static async Task<List<Dictionary<string, object?>>> ReadRowsAsync(DbCommand cmd,
+        List<DetailColumnDto> columns, CancellationToken ct)
+    {
         var result = new List<Dictionary<string, object?>>();
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -427,6 +546,7 @@ ORDER BY ic.key_ordinal",
         }
         return result;
     }
+
 
     private static DbCommand CreateCommand(DbConnection conn, string sql, Dictionary<string, object?>? parameters)
     {

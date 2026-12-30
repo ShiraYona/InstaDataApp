@@ -615,6 +615,7 @@ p-button.actionButton {
   outline-offset: 2px;
 }
 
+
 .demo-select-panel.p-datepicker-panel {
   direction: rtl;
   border: 1px solid #e2e7ef;
@@ -735,7 +736,6 @@ p-button.actionButton {
 .demo-select-panel.p-select-overlay,
 .demo-select-panel.p-multiselect-overlay {
   box-sizing: border-box;
-  min-width: 0 !important;
   max-width: 100%;
   padding: 5px;
   border: 1px solid #e2e7ef;
@@ -749,7 +749,7 @@ p-button.actionButton {
 .demo-select-panel.p-select-overlay .p-select-list-container,
 .demo-select-panel.p-multiselect-overlay .p-multiselect-list-container {
   padding: 0;
-  max-height: min(320px, calc(100vh - 120px));
+  max-height: min(200px, 30vh);
   overflow-y: auto;
   overflow-x: hidden;
 }

@@ -113,4 +113,8 @@ public class PreviewResultDto
     public List<PreviewRowDto> Rows { get; init; } = new();
 
     public long Total { get; init; }
+
+    public bool IsError { get; init; }
+
+    public string? Message { get; init; }
 }

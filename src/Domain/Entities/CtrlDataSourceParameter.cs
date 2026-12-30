@@ -9,4 +9,5 @@ public class CtrlDataSourceParameter
     public string? ParameterValue { get; set; }
     public bool IsRequired { get; set; }
     public int DisplayOrder { get; set; }
+    public string? ValueSource { get; set; }
 }

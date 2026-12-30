@@ -36,6 +36,11 @@ public class GetSourceDateBoundsQueryHandler : IRequestHandler<GetSourceDateBoun
             return null;
         }
 
+        if (ProcedureSource.IsProcedure(source))
+        {
+            return null;
+        }
+
         var fieldId = request.FieldId ?? source.DateFieldID;
         if (fieldId is null)
         {
